@@ -2814,14 +2814,17 @@
     FOPT = { deck: S.deck, tab: sheet().id, g, t, ctrl: !!ctrl, mode: "auto", before, top: S.undo[S.undo.length - 1] };  // 자동 채우기 옵션 단추 - 다음 편집 · 범위 밖 선택 · Esc · 탭 전환 때 사라진다
     S.sel = unionRange(g, t.area); renderSel();
   }
+  let fillDblAt = -1e9;  // 핸들을 두 번 눌러(mousedown detail 2) 채운 때 - 뒤따르는 dblclick 이 한 번 더 채우지 않게
   function startFill(e) {
     e.preventDefault(); e.stopPropagation();
+    closeMenu(); if (FOPT) fillOptHide();  // 열린 채우기 옵션 메뉴 · 단추 - 이 mousedown 은 document 의 메뉴 닫기에 가지 않는다(stopPropagation)
     if (S.edit) endEdit(true);
-    const g = clampRange(S.sel), box = $("#fillBox"), tip = $("#fillTip"), H = $("#fillHandle");
-    let tgt = null;
-    H.style.pointerEvents = "none";
+    if (e.detail >= 2) { fillDblAt = performance.now(); fillDownAuto(); return; }  // 두 번 누르기 = 아래로 자동 채우기(실제 마우스의 dblclick 은 핸들에 오지 않을 수 있어 두 번째 누름에서 바로)
+    const g = clampRange(S.sel), box = $("#fillBox"), tip = $("#fillTip"), H = $("#fillHandle"), x0 = e.clientX, y0 = e.clientY;
+    let tgt = null, moved = false;
     const onMove = (ev) => {
       if (ev.buttons === 0) { onUp(ev); return; }  // 마우스를 뗀 것을 놓쳤다 - 여기서 끝낸다
+      if (!moved) { if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 4) return; moved = true; H.style.pointerEvents = "none"; }  // 실제로 끌기 시작한 뒤에만 핸들을 뚫는다(그 전에 뚫으면 두 번 누르기의 대상이 핸들이 아니게 된다)
       const el = document.elementFromPoint(ev.clientX, ev.clientY), d = el && el.closest("td[data-r]"); if (!d) return;
       tgt = fillTarget(g, +d.dataset.r, +d.dataset.c);
       if (!tgt) { box.hidden = tip.hidden = true; return; }
@@ -3719,7 +3722,7 @@
     W.addEventListener("contextmenu", (e) => { if (e.target.closest("#fillOptBtn")) { e.preventDefault(); return; } gridMenu(e); });
     W.addEventListener("dblclick", (e) => {
       if (e.target.closest("#fillOptBtn")) { e.preventDefault(); return; }
-      if (e.target.closest("#fillHandle")) { e.preventDefault(); fillDownAuto(); return; }
+      if (e.target.closest("#fillHandle")) { e.preventDefault(); if (performance.now() - fillDblAt > 800) fillDownAuto(); return; }  // 두 번째 누름에서 이미 채웠으면 건너뛴다(합성 dblclick 만 온 경우는 여기서 채운다)
       const rz = e.target.closest("[data-rzc]"); if (rz) { e.preventDefault(); autoFitCols(+rz.dataset.rzc); return; }  // 열 경계 두 번 = 내용에 맞춤(고른 열 모두)
       const rr = e.target.closest("[data-rzr]"); if (rr) { e.preventDefault(); autoFitRows(+rr.dataset.rzr); return; }  // 행 경계 두 번 = 기본 높이(줄바꿈 칸은 줄 수만큼)
       const td = e.target.closest("td[data-r]"); if (td) { e.preventDefault(); startEdit("edit"); }

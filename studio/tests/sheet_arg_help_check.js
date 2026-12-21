@@ -92,9 +92,15 @@ eq("argAt 인수 글 자리 - 쉼표 · 닫는 괄호 사이", [span("=VLOOKUP(A
   eq("MATCH 일치 방식 1 · 0 · -1 · '-' 로 거름", [v("MATCH", 2, ""), v("MATCH", 2, "-")], [["1", "0", "-1"], ["-1"]]);
   eq("XLOOKUP 일치 · 검색 방식", [v("XLOOKUP", 4, ""), v("XLOOKUP", 5, "")], [["0", "-1", "1", "2"], ["1", "-1", "2", "-2"]]);
   eq("DATEDIF 단위 - 따옴표 있든 없든", [v("DATEDIF", 2, ""), v("DATEDIF", 2, '"Y'), v("DATEDIF", 2, "m")], [['"Y"', '"M"', '"D"', '"MD"', '"YM"', '"YD"'], ['"Y"', '"YM"', '"YD"'], ['"M"', '"MD"']]);
-  eq("SUBTOTAL 1 로 거름 · 모두 22개(1~11 · 101~111)", [v("SUBTOTAL", 0, "1"), v("SUBTOTAL", 0, "").length], [["1", "10", "11", "101", "102", "103", "104", "105", "106", "107", "108", "109", "110", "111"], 22]);
+  eq("SUBTOTAL 1 로 거름(다 친 1 은 뺌) · 모두 22개(1~11 · 101~111)", [v("SUBTOTAL", 0, "1"), v("SUBTOTAL", 0, "").length], [["10", "11", "101", "102", "103", "104", "105", "106", "107", "108", "109", "110", "111"], 22]);
   eq("값 목록 없는 인수 · 모르는 함수 · 없는 자리", [v("ROUND", 1, ""), v("FOO", 0, ""), v("VLOOKUP", 9, "")], [[], [], []]);
-  eq("설명 함께", A.suggest("MATCH", 2, "0")[0], { v: "0", d: "정확히 일치" });
+  eq("설명 함께", A.suggest("MATCH", 2, "-")[0], { v: "-1", d: "크거나 같은 값 중 가장 작은 값 - 내림차순" });
+  eq("다 친 값은 뺀다 - TRUE · true · \"Y\" · 따옴표 없는 Y 는 남음 · 0 은 남는 것 없음", [v("VLOOKUP", 3, "TRUE"), v("VLOOKUP", 3, "true"), v("DATEDIF", 2, "\"Y\""), v("DATEDIF", 2, "Y"), v("MATCH", 2, "0"), v("SUBTOTAL", 0, "10")], [[], [], [], ["\"Y\"", "\"YM\"", "\"YD\""], [], ["101", "102", "103", "104", "105", "106", "107", "108", "109"]]);
+  {
+    const vs2 = (s) => { const c = s.indexOf("|"), t = s.slice(0, c) + s.slice(c + 1), r = A.complete(t, c, { fns: C.FUNCS }); return [r.mode, r.items.map((o) => o.v)]; };
+    eq("값을 넣은 뒤 목록 없음(Enter = 칸 확정) - TRUE · \"Y\" · 0 · 함수 이름은 전과 같음", [vs2("=VLOOKUP(A1,B:C,2,TRUE|"), vs2("=VLOOKUP(A1,B:C,2,TRUE|)"), vs2('=DATEDIF(A1,B1,"Y"|'), vs2("=MATCH(A1,B:B,0|)"), vs2("=SUMSQ|")],
+      [["", []], ["", []], ["", []], ["", []], ["fn", ["SUMSQ"]]]);
+  }
 }
 
 // ---------------------------------------------------------------- 5. 자동 완성 후보 · 넣기
@@ -137,6 +143,7 @@ eq("argAt 인수 글 자리 - 쉼표 · 닫는 괄호 사이", [span("=VLOOKUP(A
   const sj = fs.readFileSync(path.join(dir, "sheet.js"), "utf8"), es = sj.indexOf("function edSet("), ee = sj.indexOf("\n  }", es);
   eq("point 로 참조를 넣은 뒤(edSet - input 이벤트 없음)도 도움말 갱신 · sheetx 가 acSync 를 내놓음", es > 0 && /NexaSheetX\.acSync\(\)/.test(sj.slice(es, ee)) && /acSync: acUpdate/.test(sx), true);
   eq("상자 mousedown 은 초점을 옮기지 않음(입력줄 blur 확정이 일어나지 않게)", /else if \(e\.target\.closest\("#acBox"\)\) e\.preventDefault\(\)/.test(sx) && /closest\("#acBox \[data-aci\]"\); if \(it\) \{ e\.preventDefault\(\)/.test(sx), true);
+  eq("값 · 이름을 골라 넣은 자리에서는 목록을 다시 열지 않음(함수는 열어도 됨)", /if \(o\.t !== "fn"\) AC\.shut = r\.text \+ "\\u0000" \+ r\.caret;/.test(sx), true);
   eq("server.py ENGINE_UI 에 sheetpoint.js · sheetfill.js", /ENGINE_UI = \([^)]*"sheetpoint\.js"[^)]*"sheetfill\.js"/.test(srv), true);
   eq("sheet.html - .sig 줄바꿈 · .ad · 흐림", /#acBox \.sig \{[^}]*white-space: normal/.test(html) && /#acBox \.ad \{/.test(html) && /#acBox \.sig\.over \{/.test(html), true);
 }

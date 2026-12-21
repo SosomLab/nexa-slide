@@ -1384,6 +1384,7 @@
     const o = AC.list[i], ed = acEl(); if (!o || !ed) return;
     const r = window.NexaFnArgs.applyPick(ed.value, ed.selectionStart, AC.from, o);
     ed.value = r.text; ed.setSelectionRange(r.caret, r.caret); AC.i = 0;
+    if (o.t !== "fn") AC.shut = r.text + "\u0000" + r.caret;  // 값 · 이름을 골라 넣으면 그 자리에서는 목록을 다시 열지 않는다(Excel 은 고르면 닫힘 - 다음 Enter = 칸 확정). 함수는 괄호 안 인수 목록이 바로 열려도 된다
     ed.dispatchEvent(new Event("input", { bubbles: true })); acUpdate();
   }
   /** 후보 목록이 열렸을 때의 키 - Tab = 넣기 · 값 제안이면 Enter 도 넣기 · ↑↓ 고르기 · Esc = 목록만 닫기(도움말은 남김 · 한 번 더 Esc = 편집 취소). 목록이 없으면 false(키는 편집기로) */

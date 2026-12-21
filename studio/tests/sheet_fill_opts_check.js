@@ -113,5 +113,13 @@ eq("배선 - 메뉴 문구(엑셀 한국어판)", ["셀 복사", "연속 데이�
 eq("번역 - 메뉴 · 알림 문구가 영어 사전에", ["연속 데이터 채우기", "서식만 채우기", "서식 없이 채우기", "빠른 채우기", "일 단위 채우기", "평일 단위 채우기", "월 단위 채우기", "연 단위 채우기", "빠른 채우기 패턴을 찾지 못했습니다", "자동 채우기 옵션 (Alt+Shift+F10)"].filter((s) => !en.includes(`"${s}": "`)), []);
 eq("인쇄 - 단추는 인쇄에 나오지 않는다", /@media print \{ #fillOptBtn \{ display: none/.test(html), true);
 
+{
+  const sf = fnOf(sj, "startFill"), dbl = sj.slice(sj.indexOf('W.addEventListener("dblclick"'), sj.indexOf('W.addEventListener("dblclick"') + 600);
+  eq("핸들 두 번 누르기 - 두 번째 mousedown(detail 2)에서 바로 fillDownAuto · 끌기는 시작하지 않음", /if \(e\.detail >= 2\) \{ fillDblAt = performance\.now\(\); fillDownAuto\(\); return; \}/.test(sf), true);
+  eq("핸들 - pointer-events 는 실제로 끈 뒤(4px)에만 뚫는다 · 누르자마자 뚫지 않음", [/if \(!moved\) \{[^}]*< 4\) return; moved = true; H\.style\.pointerEvents = "none"; \}/.test(sf), /^\s*H\.style\.pointerEvents = "none";$/m.test(sf)], [true, false]);
+  eq("핸들 dblclick - 두 번째 누름에서 이미 채웠으면 건너뜀(합성 dblclick 만이면 채움)", /closest\("#fillHandle"\)\) \{ e\.preventDefault\(\); if \(performance\.now\(\) - fillDblAt > 800\) fillDownAuto\(\); return; \}/.test(dbl), true);
+  eq("핸들을 누르면 열린 채우기 옵션 메뉴 · 단추를 닫는다(stopPropagation 으로 document 닫기에 안 가므로)", /closeMenu\(\); if \(FOPT\) fillOptHide\(\);/.test(sf) && sf.indexOf("closeMenu()") < sf.indexOf("e.detail >= 2"), true);
+  eq("두 번 눌러 채워도 옵션 단추 - fillDownAuto 는 doFill 로(단추 FOPT)", /doFill\(g, \{ axis: "r"/.test(fnOf(sj, "fillDownAuto")) && /FOPT = \{/.test(fnOf(sj, "doFill")), true);
+}
 console.log(`\n${n - bad}/${n} 통과`);
 process.exit(bad ? 1 : 0);
