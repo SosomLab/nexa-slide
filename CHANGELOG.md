@@ -1,5 +1,14 @@
 # 변경 이력
 
+## 0.26.29 - 2026-12-21 · 슬라이드 문단 서식 · 배경 · 글자 단위 크기
+
+- **문단 서식**(204bfb2) - 글 요소(글 상자 · 알약 · 사각형 · 타원 · 도형)에 양쪽 맞춤(`align:"justify"` · PPTX algn=just) · 문단 앞/뒤 간격(`spaceBefore` · `spaceAfter` px · a:spcBef/spcAft) · 들여쓰기(`indentLeft` · `indentFirst` px - 음수 = 내어쓰기 · marL/indent). 글머리는 `{text, sub}` 로 5단계까지(● – ● – » · 글 시작 28·48·72·96·120) · `start`(번호 시작 값 - buAutoNum startAt). 편집기: 정렬 4종 · 간격 메뉴 · 속성 칸(문단 간격 · 들여쓰기 · 시작 번호).
+- **슬라이드 배경**(9f9dbcd) - `bg` 가 글자(토큰 · #RRGGBB)면 전과 같고, 객체면 도형 채우기와 같은 모형(`{color, alpha}` · `{gradient}`) 또는 `{image}`(작업 공간 기준 경로 · cover · 밑색 surface). PPTX p:bg = gradFill · blipFill + srcRect · 단색 alpha. 썸네일 · 발표 · 인쇄/PDF · 보기 공유 모두 같은 렌더. 속성 패널에 배경 종류(단색 · 그라데이션 · 그림) · 각도 · 그림 올리기 · 대비 검사는 대표 색(그림이면 재지 않음 · DP-P179).
+- **글자 단위 크기**(4f439c2) - 인라인 표기 `[[sz:24|글]]`(색 · 형광과 한 꼴로도 `[[색,bg:색,sz:24|글]]` · px 덱 단위) · 화면 run font-size(첨자는 65%) · PPTX run sz = px × 75 · 글 편집 중 서식 줄 크기 칸(pt · 페이지와 같은 공용 칸).
+- 규칙 짝: render.paraSpec ↔ common.para_spec · BULLET_LVL · bulletRows ↔ bullet_rows · bgSpec/bgCss ↔ bg_spec · runs(sz) - check_parity 사례 추가 · 새 필드가 없으면 화면 · PPTX 그대로(engine_regress 34덱 동일).
+- 시험: 새 시나리오 `slidepara_test`(18단계 - 양쪽 · 간격 · 들여쓰기 · 글머리 5단계 · 번호 시작 · 배경 단색/그라데이션/그림 · 글자 단위 크기 · PPTX XML) · slide_para_check.js · export_pptx --selftest. 썸네일은 style 에 transform 을 덧써 브라우저가 style 을 rgb() 꼴로 다시 쓰므로 시험은 hex 로 맞춰 비교(제품 변화 아님).
+- 검증(feat/para-collab): engine_regress 34 same · check_parity 같음 · 단위 17 · 시나리오 57 · quick 51/51 · full `20261221-091006 131/131`.
+
 ## 0.26.25 - 2026-12-21 · PPTX 가져오기 충실도 - 글 서식 · 도형 · 그림 · 묶음 · 차트 · 배경 · 구분 · 마스터 도형 · 경고(PG-197)
 
 - **글 서식**(fb0d661) - run 서식을 덱 인라인 표기로(기울임 · 밑줄 · 취소선 · 위/아래 첨자 · 글자색 · 형광 · 링크(URL · 슬라이드 이동) · 줄바꿈 · 쪽 번호 필드 `{page}`) · 글 속 `*` `==` `[[` 는 막음 글자로 · 같은 서식 run 은 한 조각. 상속(제 lstStyle → 레이아웃 · 마스터 자리 표시자 → 마스터 txStyles → defaultTextStyle)으로 크기 · 굵게 · 색 · 글꼴 · 정렬 · 줄 간격 · 여백 · 세로 맞춤 · 자동 맞춤 fontScale · 테마 글꼴(+mj/+mn)을 풀고 종류 기본값과 같으면 적지 않음 · 도형 클릭 링크 · 글머리 수준별 크기 · 색 · 글꼴.

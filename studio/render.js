@@ -119,7 +119,9 @@
   const shiftRole = (face, k) => (fontFace(face) ? "body" : k);
 
   // ---------- 인라인 강조 ----------
-  const MARK = /\*\*(.+?)\*\*|==(.+?)==|\[\[([#A-Za-z0-9_-]+(?:,bg:[#A-Za-z0-9_-]+)?)\|(.+?)\]\]|__(.+?)__|(?<![A-Za-z0-9_*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![A-Za-z0-9_*])|~~(.+?)~~|\^\{(.+?)\}|_\{(.+?)\}|\[\[(?:link|url):(\S+?)\|(.+?)\]\]|\[\[bg:([#A-Za-z0-9_-]+)\|(.+?)\]\]/g;
+  const MARK = /\*\*(.+?)\*\*|==(.+?)==|\[\[([#A-Za-z0-9_-]+(?:,bg:[#A-Za-z0-9_-]+)?(?:,sz:\d{1,3}(?:\.\d{1,2})?)?)\|(.+?)\]\]|__(.+?)__|(?<![A-Za-z0-9_*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![A-Za-z0-9_*])|~~(.+?)~~|\^\{(.+?)\}|_\{(.+?)\}|\[\[(?:link|url):(\S+?)\|(.+?)\]\]|\[\[bg:([#A-Za-z0-9_-]+(?:,sz:\d{1,3}(?:\.\d{1,2})?)?)\|(.+?)\]\]|\[\[sz:(\d{1,3}(?:\.\d{1,2})?)\|(.+?)\]\]/g;
+  // [[sz:24|글]] = 글자 단위 크기(px - 덱 단위 · PPTX run sz = px × 0.75) - 색 · 형광과 한 꼴로도: [[색,sz:24|글]] · [[색,bg:색,sz:24|글]] · [[bg:색,sz:24|글]] (common._MARK 와 같다)
+  const splitSz = (s) => { const k = s.indexOf(",sz:"); return k < 0 ? [s, null] : [s.slice(0, k), parseFloat(s.slice(k + 4))]; };
   // [[색,bg:색|글]] = 글자색과 형광을 같이([[…]] 꼴은 서로 겹쳐 적을 수 없어 한 꼴로 적는다)
   // 낱말 글자는 [A-Za-z0-9_] 로 적는다(\w 아님 - PG-183): JS 의 \w 는 ASCII · Python 의 \w 는 유니코드라 `*강조*는` · `가*x*나` 가 화면과 PPTX 에서 갈렸다.
   //   기준은 화면(한글 조사가 붙은 `*강조*는` 도 기울임) - common._MARK 도 같은 글자로 적는다(re.ASCII 는 \s 까지 바꿔 막음 글자 U+200A 가 깨져 쓰지 않는다)
@@ -141,8 +143,9 @@
       else if (m[8] !== undefined) push(m[8], { sup: true });
       else if (m[9] !== undefined) push(m[9], { sub: true });
       else if (m[11] !== undefined) push(m[11], { link: m[10] });
-      else if (m[13] !== undefined) push(m[13], { bg: m[12] });
-      else { const cb = m[3].split(",bg:"); push(m[4], cb[1] ? { color: cb[0], bg: cb[1] } : { color: cb[0] }); }
+      else if (m[13] !== undefined) { const [g, z] = splitSz(m[12]); push(m[13], z ? { bg: g, size: z } : { bg: g }); }
+      else if (m[15] !== undefined) push(m[15], { size: parseFloat(m[14]) });  // [[sz:24|글]] 글자 단위 크기(px)
+      else { const [cg, z] = splitSz(m[3]), cb = cg.split(",bg:"), st = cb[1] ? { color: cb[0], bg: cb[1] } : { color: cb[0] }; push(m[4], z ? { ...st, size: z } : st); }
       pos = re.lastIndex;
     }
     if (pos < s.length) out.push([s.slice(pos), { ...b }]);
@@ -611,23 +614,32 @@
 
   /** bullets → [[글자, 수준, 뒤 간격 px, 번호]] (common.bullet_rows 와 같은 규칙). 번호 = 글 앞의 "1. " 같은 번호를 자동 감지한 {label, scheme, start}(글자에서는 뗀다) 또는 null - autoNum: false 면 감지하지 않는다.
       spread = 균등 간격: 행 높이(줄 수 = 줄바꿈 수 + 1, 자동 줄바꿈은 세지 않음)를 뺀 나머지를 행 사이에 고르게 - 마지막 행 뒤는 0 */
+  /** 글머리 수준(0~4 = 5단계)별 기본 글머리 · 글 시작(marL) · 글머리 폭(hang) px - PowerPoint 기본(• – • – ») 꼴. 0 · 1 단계는 전과 같다(common.BULLET_LVL 과 같다).
+      2단계 이상은 하위(subSize · subColor)와 같은 크기 · 색, 글머리 종류는 기본 기호(subMarker 는 1단계만) */
+  const BULLET_LVL = [["●", 28, 28], ["–", 48, 20], ["●", 72, 20], ["–", 96, 20], ["»", 120, 20]];
   function bulletRows(el) {
-    const gap = el.gap == null ? 14 : el.gap, sub = el.subGap == null ? 6 : el.subGap, rows = [], auto = el.autoNum !== false, cnt = [0, 0];
-    const row = (text, lvl, after) => {
-      if (lvl === 0) { cnt[0] += 1; cnt[1] = 0; } else cnt[1] += 1;  // 수준별 순번(번호 매기기용) - 하위는 상위 항목마다 다시 1부터
+    const gap = el.gap == null ? 14 : el.gap, sub = el.subGap == null ? 6 : el.subGap, rows = [], auto = el.autoNum !== false, cnt = [0, 0, 0, 0, 0];
+    const st = parseInt(el.start, 10), off = st > 1 ? st - 1 : 0;  // 번호 시작 값(start - 항목 수준의 번호 매기기만 · 기본 1)
+    const row = (text, lvl) => {
+      cnt[lvl] += 1; for (let k = lvl + 1; k < cnt.length; k++) cnt[k] = 0;  // 수준별 순번(번호 매기기용) - 하위는 상위 항목마다 다시 1부터
       let num = auto ? bulletNum(text) : null;  // 글 앞에 적은 번호·기호가 먼저
-      if (num) { text = num.rest; delete num.rest; } else num = markerNum(lvl === 0 ? el.marker : el.subMarker, lvl, cnt[lvl]);  // 요소에 고른 글머리 종류
-      return [text, lvl, after, num];
+      if (num) { text = num.rest; delete num.rest; } else num = lvl > 1 ? null : markerNum(lvl === 0 ? el.marker : el.subMarker, lvl, cnt[lvl] + (lvl ? 0 : off));  // 요소에 고른 글머리 종류
+      return [text, lvl, 0, num];
     };
-    for (let it of el.items || []) {
-      if (typeof it === "string") it = { text: it };
-      const subs = it.sub || [];
-      rows.push(row(it.text || "", 0, subs.length ? sub : gap));
-      subs.forEach((s, k) => rows.push(row(s, 1, k < subs.length - 1 ? sub : gap)));
-    }
+    // items = 문자열 또는 {text, sub:[…]} - sub 의 항목도 {text, sub} 면 한 단계 더(4 단계 아래는 4 단계로)
+    const walk = (list, lvl) => {
+      for (let it of list || []) {
+        if (lvl === 0 && typeof it === "string") it = { text: it };
+        const obj = lvl === 0 || (it && typeof it === "object");
+        rows.push(row(obj ? it.text || "" : it, lvl));
+        if (obj && it.sub && it.sub.length) walk(it.sub, Math.min(lvl + 1, BULLET_LVL.length - 1));
+      }
+    };
+    walk(el.items, 0);
+    rows.forEach((r, i) => { r[2] = i < rows.length - 1 && rows[i + 1][1] > 0 ? sub : gap; });  // 뒤 간격 - 다음 행이 하위면 subGap, 아니면(마지막 포함) gap
     if (el.spread && rows.length > 1) {
       const size = +el.size || 20, subSz = +el.subSize || 17, lh = +(el.lineHeight || 1.55), [pt, , pb] = padOf(el);
-      const used = rows.reduce((a, [t, lvl]) => a + (lvl ? subSz : size) * lh * String(t == null ? "" : t).split("\n").length, 0);
+      const used = rows.reduce((a, [t, lvl]) => a + (lvl ? subSz : size) * lh * String(t == null ? "" : t).split("\n").length, 0) + paraSpec(el).before * rows.length;
       const g = Math.max(0, (+el.h - pt - pb - used) / (rows.length - 1));
       rows.forEach((r, i) => { r[2] = i < rows.length - 1 ? g : 0; });
     }
@@ -642,7 +654,8 @@
       const b = st.bold !== undefined ? st.bold : bold;
       const deco = [st.underline || st.link ? "underline" : "", st.strike ? "line-through" : ""].filter(Boolean).join(" ");
       // 위·아래 첨자: 글자 65%, 기준선에서 ±(PowerPoint baseline 30000/-25000 과 같은 모양) - 줄 높이는 바꾸지 않는다(line-height 0)
-      const pos = st.sup ? ";font-size:65%;line-height:0;position:relative;top:-0.45em" : st.sub ? ";font-size:65%;line-height:0;position:relative;top:0.2em" : "";
+      const fz = st.size ? `${R2(+st.size * 0.65)}px` : "65%";  // 글자 단위 크기(size px)가 있으면 첨자는 그 크기의 65%
+      const pos = st.sup ? `;font-size:${fz};line-height:0;position:relative;top:-0.45em` : st.sub ? `;font-size:${fz};line-height:0;position:relative;top:0.2em` : st.size ? `;font-size:${+st.size}px` : "";
       const bg = st.bg ? `;background:${color(st.bg)};border-radius:2px;padding:0 .08em;margin:0 -.08em` : "";
       const span = `<span style="color:${c};font-weight:${b ? 700 : 400}${st.italic ? ";font-style:italic" : ""}${deco ? `;text-decoration:${deco}` : ""}${pos}${bg}">${esc(t)}</span>`;
       return st.link ? `<a class="rs-a" data-link="${esc(String(st.link))}" style="color:inherit;text-decoration:none">${span}</a>` : span;  // href 없음 - 발표 화면의 [data-link] 처리기(followLink)가 이동(요소 링크와 같다), 편집 중 눌러도 안 움직인다
@@ -657,17 +670,35 @@
   const JUST = { top: "flex-start", middle: "center", bottom: "flex-end" };
   const HJUST = { left: "flex-start", center: "center", right: "flex-end" };
 
+  /** 문단 서식(요소 단위) → {before, after, marL, first} px (common.para_spec 와 같은 규칙 - check_parity).
+      spaceBefore · spaceAfter = 문단 앞 · 뒤 간격(PPTX a:spcBef · a:spcAft) · indentLeft = 왼쪽 들여쓰기(marL) · indentFirst = 첫 줄(양수 들여쓰기 · 음수 내어쓰기 - indent, marL 보다 왼쪽으로는 못 감).
+      숫자가 아니거나 음수인 간격 · 들여쓰기는 0 - 0 이면 아무것도 쓰지 않는다(새 필드가 없는 덱은 화면 · PPTX 그대로) */
+  const pnum = (v) => { const n = parseFloat(v); return isFinite(n) ? Math.round(n * 100) / 100 : 0; };
+  function paraSpec(el) {
+    const before = Math.max(0, pnum(el.spaceBefore)), after = Math.max(0, pnum(el.spaceAfter)), marL = Math.max(0, pnum(el.indentLeft));
+    return { before, after, marL, first: Math.max(-marL, pnum(el.indentFirst)) };
+  }
+  /** 문단 서식 CSS 덧붙임(앞에 ;) - wrap = 줄바꿈 문단(text-indent) / 아니면 한 줄(첫 줄 자리만큼 왼쪽 여백) */
+  function paraCss(p, wrap) {
+    let s = "";
+    if (p.before) s += `;margin-top:${p.before}px`;
+    if (p.after) s += `;margin-bottom:${p.after}px`;
+    if (wrap) { if (p.marL) s += `;padding-left:${p.marL}px`; if (p.first) s += `;text-indent:${p.first}px`; }
+    else if (p.marL + p.first) s += `;padding-left:${R2(p.marL + p.first)}px`;
+    return s;
+  }
+
   /** 글자 단락들(한 줄 = 한 단락) */
   function textLines(el, page, o) {
     const size = +el.size || 20, lh = +(el.lineHeight || o.lh), L = size * lh;
     const base = color(el.color || "on-surface"), bold = el.bold !== undefined ? !!el.bold : !!o.bold;
     const align = el.align || o.align, wrap = el.wrap !== undefined ? el.wrap : o.wrap;
-    const sh = shift(shiftRole(el.face, el.font), size, lh);
+    const sh = shift(shiftRole(el.face, el.font), size, lh), pc = paraCss(paraSpec(el), wrap);
     return String(el.text == null ? "" : el.text).split("\n").map((line) => {
       const inner = spanRuns(line, page, base, bold) || "&#8203;";
       return wrap
-        ? `<div class="rs-p" style="position:relative;top:${sh}px;line-height:${L}px;height:auto;min-height:${L}px;text-align:${align}">${inner}</div>`
-        : `<div class="rs-p rs-nw" style="position:relative;top:${sh}px;line-height:${L}px;height:${L}px;justify-content:${HJUST[align] || "flex-start"}">${inner}</div>`;
+        ? `<div class="rs-p" style="position:relative;top:${sh}px;line-height:${L}px;height:auto;min-height:${L}px;text-align:${align}${pc}">${inner}</div>`
+        : `<div class="rs-p rs-nw" style="position:relative;top:${sh}px;line-height:${L}px;height:${L}px;justify-content:${HJUST[align] || "flex-start"}${pc}">${inner}</div>`;
     }).join("");
   }
 
@@ -1122,16 +1153,16 @@
 
   function elBullets(el, page) {
     const size = +el.size || 20, sub = +el.subSize || 17, lh = +(el.lineHeight || 1.55);
-    const [pt, pr, pb, pl] = padOf(el);
+    const [pt, pr, pb, pl] = padOf(el), P = paraSpec(el);  // 문단 앞 간격(spaceBefore) · 왼쪽 들여쓰기(indentLeft - 모든 수준의 글 시작에 더함). 뒤 간격은 gap · subGap
     const rows = bulletRows(el).map(([t, lvl, after, num]) => {
-      const sz = lvl ? sub : size, hang0 = lvl ? 20 : 28, none = num && num.kind === "none", hang = none ? 0 : num ? numHang(num.label, sz, hang0) : hang0, marL = (lvl ? 48 : 28) - hang0 + hang;
+      const [glyph, marL0, hang0] = BULLET_LVL[lvl], sz = lvl ? sub : size, none = num && num.kind === "none", hang = none ? 0 : num ? numHang(num.label, sz, hang0) : hang0, marL = marL0 - hang0 + hang + P.marL;
       const base = color(lvl ? el.subColor || "on-surface-variant" : el.color || "on-surface");
       const sym = num && num.kind === "symbol";
       const bc = num && !sym ? base : color(lvl ? el.subColor || "on-surface-variant" : el.dot || "primary");  // 번호는 글 색(PowerPoint 자동 번호 기본), 기호는 글머리 색
-      const pct = num ? (sym && BULLET_HEAVY.includes(num.label) ? 60 : 100) : lvl ? 100 : 60;
+      const pct = num ? (sym && BULLET_HEAVY.includes(num.label) ? 60 : 100) : BULLET_HEAVY.includes(glyph) ? 60 : 100;
       const L = sz * lh;  // 글머리는 첫 줄 상자(높이 L)의 세로 가운데 - 글자 기준선에 두면 작은 ● 가 아래로 처진다. 글은 marL 에서 시작(내어쓰기 = 여백)
-      const bu = none ? "" : `<span class="rs-bu" style="left:${marL - hang}px;width:${hang}px;height:${L}px;font-size:${pct}%;color:${bc}">${num ? esc(num.label) : lvl ? "–" : "●"}</span>`;
-      return `<div class="rs-p" style="position:relative;top:${shift("body", sz, lh)}px;font-size:${sz}px;line-height:${L}px;padding-left:${marL}px;padding-bottom:${after}px">${bu}${spanRuns(t, page, base, false)}</div>`;
+      const bu = none ? "" : `<span class="rs-bu" style="left:${marL - hang}px;width:${hang}px;height:${L}px;font-size:${pct}%;color:${bc}">${num ? esc(num.label) : glyph}</span>`;
+      return `<div class="rs-p" style="position:relative;top:${shift("body", sz, lh)}px;font-size:${sz}px;line-height:${L}px;padding-left:${marL}px;padding-bottom:${after}px${P.before ? `;margin-top:${P.before}px` : ""}">${bu}${spanRuns(t, page, base, false)}</div>`;
     }).join("");
     return `<div class="rs-box" style="padding:${pt}px ${pr}px ${pb}px ${pl}px;justify-content:${JUST[el.valign || "top"]};font-family:${fontOf(el.face, "body")}">${rows}</div>`;
   }
@@ -1177,9 +1208,24 @@
     return (els || []).map((e, i) => [e, i]).sort((a, b) => ((a[0].z || 0) - (b[0].z || 0)) || (a[1] - b[1])).map((x) => x[0]);
   }
 
+  /** 슬라이드 배경(bg) → {kind: solid|gradient|image, …} (common.bg_spec 과 같은 규칙 - check_parity).
+      글자(토큰 · #RRGGBB) = 전과 같은 단색 · 객체 = 도형 채우기(fillSpec - {color, alpha} · {gradient}) 또는 {image: assetRoot 기준 경로}(채우기 cover · 밑색 surface). 모르는 값은 surface */
+  function bgSpec(v) {
+    if (!v || typeof v === "string") return { kind: "solid", color: color(v || "surface"), alpha: 1 };
+    if (typeof v === "object" && !Array.isArray(v) && typeof v.image === "string" && v.image.trim()) return { kind: "image", src: v.image.trim() };
+    return fillSpec(v) || { kind: "solid", color: color("surface"), alpha: 1 };
+  }
+  /** 슬라이드 배경 CSS(background 값) - 글자 bg 는 전과 같은 #RRGGBB, 그림은 밑색 위에 cover */
+  function bgCss(v) {
+    if (!v || typeof v === "string") return color(v || "surface");
+    const b = bgSpec(v);
+    if (b.kind === "image") return `${color("surface")} url('${esc(`${root.RENDER_BASE || "/"}${b.src}`).replace(/'/g, "%27")}') center / cover no-repeat`;
+    return b.kind === "solid" ? rgba(b.color, b.alpha) : fillCss(v);
+  }
+
   /** 슬라이드 → HTML 문자열 (1280×720, 축소는 호출자가 transform 으로) */
   function renderSlide(slide, page) {
-    const bg = color(slide.bg || "surface");
+    const bg = bgCss(slide.bg);
     FO = presetFonts(slide.fontPreset || DECK_FP);
     return `<div class="rs-slide" style="background:${bg}${FO ? `;font-family:${font("body")}` : ""}">${sorted(slide.elements).map((e) => renderElement(e, page)).join("")}</div>`;
   }
@@ -1203,7 +1249,7 @@
 .rs-cell>.rs-ct{white-space:pre-wrap;word-break:keep-all;flex:1}`;
   }
 
-  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, markEsc, markUnesc, markJoin, markWrap, markItalic, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, resolveEdges, tableEdges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
+  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, markEsc, markUnesc, markJoin, markWrap, markItalic, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, resolveEdges, tableEdges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, paraSpec, BULLET_LVL, bgSpec, bgCss, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.Render = api;
 })(typeof window !== "undefined" ? window : globalThis);

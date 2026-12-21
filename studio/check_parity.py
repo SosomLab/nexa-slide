@@ -5,7 +5,7 @@
 
 비교 대상: 덱의 모든 code 요소 줄 하이라이트(codeLines) · 모든 요소의 인라인 강조(runs) · plan 강조 · 표 격자(tableGrid) · 글머리 행(bulletRows, 균등 간격 포함)
   · 채우기(fillSpec) · 선·테두리 색(colorAlpha - stroke·선 color 의 #RRGGBBAA · 표 칸 채움의 #RRGGBBAA PG-194) · 도형 글 영역(shapeRect ↔ shape_text_rect, 모든 도형 종류)
-  · 글꼴 이름 정리(fontFace ↔ font_face) · 표 칸 맞닿은 변 해소(tableEdges ↔ table_edges).
+  · 글꼴 이름 정리(fontFace ↔ font_face) · 표 칸 맞닿은 변 해소(tableEdges ↔ table_edges) · 문단 서식(paraSpec ↔ para_spec) · 슬라이드 배경(bgSpec ↔ bg_spec).
 """
 import json
 import subprocess
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import DECKS, LANGS, STUDIO, bullet_rows, font_face, num_hang, code_lines, color_alpha, fill_spec, obj_to_table, resolve_tokens, plan_runs, runs, shape_text_rect, table_edges, table_grid, table_to_obj  # noqa: E402
+from common import DECKS, LANGS, STUDIO, bullet_rows, para_spec, bg_spec, font_face, num_hang, code_lines, color_alpha, fill_spec, obj_to_table, resolve_tokens, plan_runs, runs, shape_text_rect, table_edges, table_grid, table_to_obj  # noqa: E402
 
 SAMPLES = [
     {"type": "code", "lang": "python", "text": "def f(x):\n    # 주석\n    return x * 2 + 'a'  # 끝\n"},
@@ -35,6 +35,23 @@ BULLET_SAMPLES = [
     {"type": "bullets", "h": 300, "marker": "①", "subMarker": "none", "items": [{"text": "원", "sub": ["글머리 없음"]}, "둘"]},
     {"type": "bullets", "h": 300, "marker": "가.", "subMarker": "▸", "items": [{"text": "한글", "sub": ["기호"]}, "둘", "셋"]},
     {"type": "bullets", "h": 300, "marker": "■", "items": ["네모", "네모"]},
+    # 글머리 3~5단계(sub 안의 {text, sub}) - 수준별 순번 · 6단계 이상은 5단계로 · 뒤 간격(다음 행이 하위면 subGap) · 1단계 subMarker 는 2단계 이상에 안 감
+    {"type": "bullets", "h": 400, "marker": "1.", "subMarker": "a)", "items": [{"text": "하나", "sub": [{"text": "가", "sub": ["셋째", {"text": "셋째2", "sub": [{"text": "넷째", "sub": ["다섯째", {"text": "다섯", "sub": ["여섯→다섯"]}]}]}]}, "나"]}, "둘"]},
+    {"type": "bullets", "h": 500, "spread": True, "spaceBefore": 6, "items": [{"text": "a", "sub": [{"text": "b", "sub": ["c"]}]}, "d\n두 줄"]},
+    # 번호 시작 값(start) - 항목 수준만 · 하위는 1부터 · 글 앞 번호 우선 · 1 이하 · 숫자 아닌 값은 무시
+    {"type": "bullets", "h": 300, "marker": "1.", "subMarker": "a.", "start": 5, "items": ["다섯", {"text": "여섯", "sub": ["a", "b"]}, "2) 적은 번호", "여덟"]},
+    {"type": "bullets", "h": 300, "marker": "①", "start": "3", "items": ["셋", "넷"]},
+    {"type": "bullets", "h": 300, "marker": "A.", "start": 0, "items": ["가"]},
+    {"type": "bullets", "h": 300, "marker": "가.", "start": "x", "items": ["가"]},
+]
+# 슬라이드 배경(bgSpec ↔ bg_spec) - 글자(토큰 · #hex · 빈 값) · 단색+투명도 · 그라데이션 · 그림(앞뒤 빈칸) · 빈 그림 · 잘못된 값
+BG_SAMPLES = ["surface", "primary", "#123456", "#12345678", "", None, {"color": "primary", "alpha": 0.5}, {"gradient": {"angle": 90, "stops": ["surface", "primary"]}},
+              {"gradient": {"angle": 45, "stops": [[0, "#FFFFFF"], [1, "#000000", 0.5]]}}, {"image": " assets/images/bg.png "}, {"image": ""}, {"image": 3}, [1], 5, True]
+# 문단 서식(paraSpec ↔ para_spec) - 앞 · 뒤 간격 · 왼쪽 · 첫 줄(내어쓰기는 왼쪽보다 못 감) · 음수 · 글 · 잘못된 값
+PARA_SAMPLES = [
+    {}, {"spaceBefore": 6, "spaceAfter": 12.345}, {"indentLeft": 24, "indentFirst": -24}, {"indentLeft": 10, "indentFirst": -30}, {"indentFirst": 18},
+    {"spaceBefore": -5, "indentLeft": -3, "indentFirst": -4}, {"spaceBefore": "8px", "spaceAfter": " 4.5", "indentLeft": "x", "indentFirst": True},
+    {"spaceBefore": None, "spaceAfter": [], "indentLeft": 1e3, "indentFirst": 0.005}, {"spaceAfter": 2.675},
 ]
 # 표 글꼴 역할 예제 - font(본문 셀 기본) · colFont(열별, 빈 값은 font, "code" 는 mono, 모르는 값은 body) · 머리 행은 본문 · header 없는 표
 TABLE_SAMPLES = [
@@ -123,6 +140,8 @@ INLINE_SAMPLES = [
     "x^{2} H_{2}O ^\u200b{3} _\u200b{4}", "[[link:https://example.com/a?b=1|링크]] [[link:#3|3장]] [\u200b[link:#3|막음]\u200b]",
     "__a_\u200b__ ~~취소~~ ~\u200b~글~\u200b~", "{\u200bpage} 쪽 {page} a_\u200b{page}", "**[[s1|\u200b*굵은 기울임 색*\u200b]]**",
     "*a* *가* 가*a*", "_*b*_ *_c_*",
+    # 글자 단위 크기(feat/slide-para) - 크기만 · 색 · 색+형광 · 형광 · 소수 · 겹침 · 4자리 · 빈 값(글자 그대로) · 토큰 sz 는 색
+    "[[sz:24|큰]] 보통 [[s1,sz:14.67|색 작은]] [[#C00000,bg:#FFF59D,sz:30|셋]]", "[[bg:s2,sz:12.5|형광]] **[[sz:28|굵은 ^{위}]]** [[sz:1000|x]] [[sz:|y]] [[sz|토큰]]",
 ]
 # 글꼴 이름(face) 정리 - 앞뒤 빈칸(공백 · NBSP · 전각) 떼기 · 64자 경계 · 금지 글자(따옴표 · 역슬래시 · ;{}<> · 제어 문자) · 문자열 아님 · 이모지(길이 셈)
 FACE_SAMPLES = ["Arial", " 맑은 고딕 ", "\u00a0Noto Sans KR\u3000", "", "   ", "a" * 64, "a" * 65, "가" * 64, "😀" * 64, "😀" * 33 + "a" * 32,
@@ -156,6 +175,8 @@ const out = {code: inp.code.map(e => R.codeLines(e).map(l => ({n: l.n, focus: l.
   shapes: R.shapeNames().flatMap(([k]) => inp.sizes.map(([w, h]) => [k, w, h, R.shapeRect(k, w, h).map(v => +v.toFixed(3))])),
   conv: inp.conv.map(e => { const o = R.tableToObj(e); const back = R.objToTable(o); return {obj: o, back: back.el, dropped: back.dropped}; }),
   faces: inp.faces.map(v => R.fontFace(v)),
+  paras: inp.paras.map(e => R.paraSpec(e)),
+  bgs: inp.bgs.map(v => R.bgSpec(v)),
   edges: inp.tables.map(e => R.tableEdges(e).E)};
 process.stdout.write(JSON.stringify(out));
 """
@@ -196,6 +217,7 @@ def main():
                 if e["type"] == "table":
                     texts += [c for r in e["rows"] for c in r]
     tokens = resolve_tokens()
+    bgs = list(BG_SAMPLES) + [s.get("bg") for i in ids for s in json.loads((DECKS / f"{i}.json").read_text(encoding="utf-8"))["slides"] if s.get("bg")]  # 배경: 고정 예제 + 덱의 모든 bg
     # 채우기: 고정 예제 + 덱의 모든 fill 값
     fills = list(FILL_SAMPLES) + [e["fill"] for i in ids for s in json.loads((DECKS / f"{i}.json").read_text(encoding="utf-8"))["slides"]
                                   for e in s["elements"] if e.get("fill")]
@@ -206,7 +228,7 @@ def main():
                 for e in s["elements"] if e["type"] == "image" and isinstance(e.get("border"), dict) and isinstance(e["border"].get("c"), str) and e["border"]["c"]]
     # 칸 채움 색(cellFill · headFill · bandFill · 표 객체 칸/행 fill) - 화면은 strokeCss(colorAlpha), PPTX 는 stroke_rgb(color_alpha) 로 같은 규칙(PG-194)
     strokes += [c["fill"] for e in tables for r in table_grid(e)["cells"] for c in r if isinstance(c.get("fill"), str) and c["fill"]]
-    inp = json.dumps({"tokens": tokens, "langs": LANGS, "code": code, "texts": texts, "plans": plans, "tables": tables, "bullets": bullets, "fills": fills, "conv": CONV_SAMPLES, "faces": FACE_SAMPLES,
+    inp = json.dumps({"tokens": tokens, "langs": LANGS, "code": code, "texts": texts, "plans": plans, "tables": tables, "bullets": bullets, "fills": fills, "conv": CONV_SAMPLES, "faces": FACE_SAMPLES, "paras": PARA_SAMPLES, "bgs": bgs,
                       "strokes": strokes, "sizes": SHAPE_SIZES},
                      ensure_ascii=False)
     r = subprocess.run(["node", "-e", JS, str(STUDIO / "render.js")], input=inp.encode("utf-8"), capture_output=True)
@@ -233,6 +255,8 @@ def main():
           "shapes": [[k, w, h, [round(v, 3) for v in shape_text_rect(k, w, h)]] for k in js["shapeNames"] for w, h in SHAPE_SIZES],
           "conv": [(lambda o: {"obj": o, "back": obj_to_table(o)[0], "dropped": obj_to_table(o)[1]})(table_to_obj(e)) for e in CONV_SAMPLES],
           "faces": [font_face(v) for v in FACE_SAMPLES],
+          "paras": [para_spec(e) for e in PARA_SAMPLES],
+          "bgs": [bg_spec(v) for v in bgs],
           "edges": [table_edges(e)[3] for e in tables]}
     def canon(o):  # 직렬화 차이(정수/실수, 빠진 키/null) 제거
         if isinstance(o, dict):
@@ -255,7 +279,7 @@ def main():
             bad += 1
             print(f"개수 다름: {k} py={len(py[k])} js={len(js[k])}")
     n = {k: len(v) for k, v in py.items()}
-    print(f"비교: 코드 {n['code']}개 · 인라인 {n['runs']}줄 · plan {n['plan']}줄 · 표 {n['grid']}개 · 글머리 {n['bullets']}개 · 채우기 {n['fills']}개 · 선 색 {n['strokes']}개 · 도형 글 영역 {n['shapes']}개({len(js['shapeNames'])}종) · 글꼴 이름 {n['faces']}개 · 칸 변 해소 {n['edges']}개 → {'모두 같음' if not bad else f'{bad}건 다름'}")
+    print(f"비교: 코드 {n['code']}개 · 인라인 {n['runs']}줄 · plan {n['plan']}줄 · 표 {n['grid']}개 · 글머리 {n['bullets']}개 · 채우기 {n['fills']}개 · 선 색 {n['strokes']}개 · 도형 글 영역 {n['shapes']}개({len(js['shapeNames'])}종) · 글꼴 이름 {n['faces']}개 · 칸 변 해소 {n['edges']}개 · 문단 서식 {n['paras']}개 · 배경 {n['bgs']}개 → {'모두 같음' if not bad else f'{bad}건 다름'}")
     sys.exit(1 if bad else 0)
 
 

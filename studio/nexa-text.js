@@ -392,7 +392,7 @@
 
   // ---------------------------------------------------------------- 슬라이드 글 표기(**굵게** 등) ↔ runs (PG-108)
   //   슬라이드 편집기는 덱에 글을 표기 문자열로 둔다(render.js runs / common.py runs 가 푼다). 글을 고칠 때만 이 엔진을 쓰고, 끝나면 다시 표기로 적는다.
-  const MARKUP_KEYS = ["b", "i", "u", "s", "sup", "sub", "c", "hl", "link"];
+  const MARKUP_KEYS = ["b", "i", "u", "s", "sup", "sub", "c", "hl", "link", "size"];  // size = 글자 단위 크기(pt - 표기는 [[sz:px|글]], px = pt ÷ 0.75)
   /** 표기 막음 글자 빼기(Render.markUnesc - 별 뒤 U+200A · 기울임 앞뒤 · 조각 경계 · 겹친 표기 사이 U+200B) - 편집 상자 · 복사에 보이지 않게(PG-183).
    *  막아 둔 쪽 번호 글 {\u200bpage} 만은 그대로 둔다 - 빼면 다시 적을 때 쪽 번호 자리({page})가 된다. Render 가 없으면 그대로 */
   const unescRun = (t) => {
@@ -406,10 +406,11 @@
       const st = p[1] || {}, r = { t: unescRun(p[0]) };
       if (st.bold) r.b = true; if (st.italic) r.i = true; if (st.underline) r.u = true; if (st.strike) r.s = true;
       if (st.sup) r.sup = true; if (st.sub) r.sub = true; if (st.color) r.c = st.color; if (st.bg) r.hl = st.bg; if (st.link) r.link = st.link;
+      if (st.size) r.size = Math.round(st.size * 75) / 100;  // 표기 크기 px → 편집 엔진 pt
       return r;
     }));
   }
-  /** 표기로 적을 수 있는 서식만 남긴다(글꼴·크기·윗주·각주는 슬라이드 글 표기에 없다 · 밑줄 종류는 한 가지) */
+  /** 표기로 적을 수 있는 서식만 남긴다(글꼴·윗주·각주는 슬라이드 글 표기에 없다 · 밑줄 종류는 한 가지 · 크기는 [[sz:px|글]]) */
   //   글자처럼 놓인 그림(img 조각)은 슬라이드 글에 없다 - 버린다(슬라이드로 새지 않게)
   function markupRuns(runs) { return normalize((runs || []).filter((r) => r && !r.img).map((r) => { const o = { t: r.t }; for (const k of MARKUP_KEYS) if (r[k]) o[k] = k === "u" ? true : r[k]; return o; })); }
   /** runs → 표기 글. 안쪽부터 첨자 · 취소선 · 기울임 · 밑줄 · 형광 · 색 · 굵게 · 링크 순으로 감싼다(굵게 + primary 색 = ==강조==).
@@ -436,9 +437,10 @@
       if (r.i) { const it = I(s); if (it != null) s = it; }  // 빈칸뿐인 기울임은 적지 않는다(표기가 없다)
       if (r.u) s = W("__", s, "__");
       // [[…|…]] 꼴(형광 · 색 · 링크)은 서로 겹쳐 적을 수 없다(안쪽의 ]] 에서 끊긴다) - 색과 형광은 한 꼴([[색,bg:색|글]])로, 링크가 있으면 링크만 적는다. 빠진 것은 부르는 쪽이 알아낸다
-      const strong = r.b && r.c === "primary" && !r.link;
-      if (r.hl && !r.link && (!r.c || strong)) s = W("[[bg:" + r.hl + "|", s, "]]");
-      if (r.c && !strong && !r.link) s = W("[[" + r.c + (r.hl ? ",bg:" + r.hl : "") + "|", s, "]]");  // 색 + 형광은 한 꼴로 [[색,bg:색|글]]
+      const strong = r.b && r.c === "primary" && !r.link, sz = r.size > 0 && !r.link ? ",sz:" + Math.round((r.size / 0.75) * 100) / 100 : "";  // 크기(pt → px)는 색 · 형광 꼴 끝에 ,sz:px
+      if (r.hl && !r.link && (!r.c || strong)) s = W("[[bg:" + r.hl + sz + "|", s, "]]");
+      if (r.c && !strong && !r.link) s = W("[[" + r.c + (r.hl ? ",bg:" + r.hl : "") + sz + "|", s, "]]");  // 색 + 형광은 한 꼴로 [[색,bg:색|글]]
+      if (sz && !(r.hl && (!r.c || strong)) && !(r.c && !strong)) s = W("[[sz:" + sz.slice(4) + "|", s, "]]");  // 크기만 - [[sz:px|글]]
       if (strong) s = W("==", s, "=="); else if (r.b) s = W("**", s, "**");
       if (r.link) s = W("[[link:" + r.link + "|", s, "]]");
       return s;
