@@ -453,6 +453,7 @@ class Calc:
         self.depth = 0  # LAMBDA 부르기 깊이
         self.keep = None  # keep(탭, 칸, raw) 가 참인 수식 칸은 저장된 값 그대로(recalc keep - 수동 계산 · 시트 계산)
         self.softs, self.cyc, self.trail, self.skip, self.todo = {}, 0, [], set(), {}  # 수식 → INDEX·XLOOKUP 넘침 후보인가 · 순환 만난 수 · 계산한 칸 순서 · 미리 계산을 미룬 칸 · 탭 → 아직 계산하지 않은 기준 칸(행 순서)
+        self.rolls, self.hols = 0, {}  # probe 가 계산한 값을 되돌린 수 · 휴일 범위 기억 (탭, 범위) → (rolls, 휴일 집합) - _holidays 참고
 
     def kept(self, sh, k):
         """다시 계산하지 않고 저장된 값을 쓰는 수식 칸인가."""
@@ -541,6 +542,7 @@ class Calc:
             return
         gone = set(self.trail[t0:])
         del self.trail[t0:]
+        self.rolls += 1  # 기억해 둔 휴일 집합이 되돌린 값을 담았을 수 있다 - 다음에 다시 읽는다
         for x in gone:
             self.memo.pop(x, None)
             self.extent.pop(x, None)
@@ -1978,10 +1980,34 @@ def _datedif(c, A, sh):
     raise FErr("#NUM!")
 
 
+def _hol_key(c, n, sh):
+    """휴일 인수를 기억해도 되는 꼴이면 (탭, 범위) 열쇠, 아니면 None.
+    칸 참조 · 범위 참조만(이름 · 표 참조 · 함수 결과는 계산하는 칸 · LET 묶음에 따라 달라질 수 있다), 그리고 그 탭에 넘칠 수 있는 수식(동적 배열 ·
+    INDEX · XLOOKUP)이 하나도 없을 때만 - 그러면 빈 칸은 늘 빈 칸이다(나중에 계산되는 기준 칸이 넘쳐 들어와 값이 생길 수 없다)."""
+    if n[0] not in ("ref", "range"):
+        return None
+    s = c.sheet(n[1], sh)
+    if s is None or c.anchor_list(s):
+        return None
+    return (id(s),) + (c.bounds(n, s) if n[0] == "range" else (n[2], n[3], n[2], n[3]))
+
+
 def _holidays(c, A, i, sh):
+    """휴일 인수 → 날짜 일련번호 집합. 같은 (탭, 범위)는 한 계산기(recalc 한 번 · 조건부 서식 판정 한 번) 안에서 한 번만 읽는다.
+    기억이 낡지 않는 까닭: 계산기는 계산 도중 칸을 고치지 않는다(상수 칸은 그대로 · 수식 칸은 memo 에 한 번 정해지면 그대로).
+    예외는 ① 넘친 값이 나중에 생기는 것 - 넘칠 수식이 있는 탭은 기억하지 않는다(_hol_key) ② 순환 - 읽는 동안 순환을 만났으면(cyc 증가 ·
+    계산 중인 칸을 #REF! 로 읽음) 기억하지 않는다 ③ probe 의 되돌림(memo 에서 값을 지움) - rolls 가 바뀌면 다시 읽는다. 읽다 오류가 나면 기억하지 않는다."""
     if i >= len(A) or A[i] == ("lit", None):
         return set()
-    return {int(to_num(v)) for v in c.area(A[i], sh).vals if v not in (None, "")}
+    key = _hol_key(c, A[i], sh)
+    hit = c.hols.get(key) if key is not None else None
+    if hit is not None and hit[0] == c.rolls:
+        return hit[1]
+    cyc0, rolls0 = c.cyc, c.rolls
+    hol = frozenset(int(to_num(v)) for v in c.area(A[i], sh).vals if v not in (None, ""))
+    if key is not None and c.cyc == cyc0 and c.rolls == rolls0:
+        c.hols[key] = (rolls0, hol)
+    return hol
 
 
 def _networkdays(c, A, sh):

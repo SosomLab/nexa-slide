@@ -239,7 +239,7 @@
   /** LAMBDA 값 - 매개변수 이름·본문·만든 곳의 LET 이름 묶음 */
   class Lam { constructor(params, body, scope) { this.params = params; this.body = body; this.scope = scope; } }
   class Calc {
-    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.ast = new Map(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.dyn = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.softs = new Map(); this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); }
+    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.ast = new Map(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.dyn = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.softs = new Map(); this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); this.rolls = 0; this.hols = new Map(); }
     /** f(…) 의 f - LET 이름이나 이름 정의에 담긴 LAMBDA(없으면 null) */
     lamOf(nm, sh) {
       for (let i = this.scope.length - 1; i >= 0; i--) if (this.scope[i].has(nm)) { const v = this.scope[i].get(nm); return v instanceof Lam ? v : null; }
@@ -294,6 +294,7 @@
       this.cell(sh, k);
       if (this.cyc === c0) return;
       const gone = new Set(this.trail.splice(t0));
+      this.rolls++;  // 기억해 둔 휴일 집합이 되돌린 값을 담았을 수 있다 - 다음에 다시 읽는다
       for (const x of gone) { this.memo.delete(x); this.extent.delete(x); this.links.delete(x); this.pend.delete(x); }
       for (const [p, e] of this.spill) if (gone.has(e[2] + "!" + e[1])) this.spill.delete(p);
       this.todo.clear(); this.skip.add(id);  // 되돌린 칸이 다시 계산 대상 - 탭별 todo 를 다시 만든다
@@ -1040,7 +1041,23 @@
       return new Rng(rows.map((r) => r.concat(Array(w - r.length).fill(pad))));
     },
   });
-  function holidays(c, A, i, sh) { return i >= A.length || (A[i][0] === "lit" && A[i][1] == null) ? new Set() : new Set(c.area(A[i], sh).vals.filter((v) => v != null && v !== "").map((v) => Math.trunc(toNum(v)))); }
+  /** 휴일 인수를 기억해도 되는 꼴이면 [탭, 범위 글], 아니면 null - 칸·범위 참조이고 그 탭에 넘칠 수 있는 수식이 하나도 없을 때만(sheet_calc.py _hol_key 와 같다) */
+  function holKey(c, n, sh) {
+    if (n[0] !== "ref" && n[0] !== "range") return null;
+    const s = c.sheet(n[1], sh);
+    if (!s || c.anchorList(s).length) return null;
+    return [s, (n[0] === "range" ? c.bounds(n, s) : [n[2], n[3], n[2], n[3]]).join(",")];
+  }
+  /** 휴일 인수 → 날짜 일련번호 집합. 같은 (탭, 범위)는 한 계산기 안에서 한 번만 읽는다 - 낡지 않는 까닭은 sheet_calc.py _holidays 주석.
+   *  JS 는 하나 더: 읽는 동안 VBA 사용자 함수가 계산 중인 칸(pend)이 있으면 기억하지 않는다(그 칸에 기대는 칸 표시가 기억 때문에 빠지지 않게) */
+  function holidays(c, A, i, sh) {
+    if (i >= A.length || (A[i][0] === "lit" && A[i][1] == null)) return new Set();
+    const key = holKey(c, A[i], sh), book = key && c.hols.get(key[0]), hit = book && book.get(key[1]);
+    if (hit && hit[0] === c.rolls) return hit[1];
+    const cyc0 = c.cyc, rolls0 = c.rolls, hol = new Set(c.area(A[i], sh).vals.filter((v) => v != null && v !== "").map((v) => Math.trunc(toNum(v))));
+    if (key && c.cyc === cyc0 && c.rolls === rolls0 && !c.pend.size) { if (!c.hols.has(key[0])) c.hols.set(key[0], new Map()); c.hols.get(key[0]).set(key[1], [rolls0, hol]); }
+    return hol;
+  }
   function isWork(d) { const w = dateOf(d).getUTCDay(); return w !== 0 && w !== 6; }
 
   // ---------------------------------------------------------------- 수학 · 통계 · 글 · 날짜·시간 · 정보 함수(엑셀 규칙) - sheet_calc.py 와 같은 규칙
