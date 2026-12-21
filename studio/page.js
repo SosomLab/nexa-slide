@@ -344,10 +344,12 @@
   }
   /** 문단 대화 상자(DOCX 충실도 6) - 정렬(배분 포함) · 왼쪽/오른쪽 들여쓰기(mm) · 첫 줄 들여쓰기/내어쓰기(mm 또는 글자) · 문단 앞/뒤 간격(pt) ·
    *  줄 간격(배수 · 고정 pt · 최소 pt) · 다음 문단과 함께 · 줄 나눔 금지. 고른 문단들에 한 번에 건다(빈 칸 = 스타일 그대로 - 필드를 뺀다). 도구줄 들여쓰기 단추(6mm)는 그대로 */
+  const STYLE_MANAGE = "*manage";  // 스타일 목록의 '스타일 관리…' 항목 값(스타일 이름(ID_RE)과 겹치지 않는다)
   /** 도구줄 스타일 목록(#selStyle) - 문서 스타일에서 다시 채운다(스타일 창에서 만들거나 지운 뒤) */
   function fillStyleSel() {
     const sel = $("#selStyle"); if (!sel) return; const v = sel.value;
     sel.replaceChildren(...Object.entries(S.deck.styles).map(([k, st]) => { const o = document.createElement("option"); o.value = k; o.textContent = st.name || k; return o; }));
+    const m = document.createElement("option"); m.value = STYLE_MANAGE; m.textContent = "스타일 관리…"; sel.appendChild(m);  // 스타일 창(새 스타일 · 고치기 · 지우기)
     if (v && S.deck.styles[v]) sel.value = v;
   }
   /** 문서의 글 블록 전부(본문 · 표 칸 · 머리말 · 꼬리말 · 첫 쪽/짝수 쪽 · 개체 안) - fn(b) 가 돌려준 블록으로 바꾼다(그 자리에서) */
@@ -3191,9 +3193,9 @@
         <div class="full"><button class="chip sm" data-pr-del="1">지우기</button></div>
         <div class="full hint">글과 함께 줄을 따라 움직입니다. Delete·Backspace 로 지우고, 그림 앞뒤에서 글을 칩니다.</div></div></div>`;
     } else if (pb) {
-      if (pb.type === "toc") h += `<div class="sec"><h3>목차</h3><div class="pp" data-pt="${esc(pb.id)}">
-        <label>수준</label><select data-ptn="levels">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}"${n === (pb.levels || 3) ? " selected" : ""}>제목 1~${n}</option>`).join("")}</select>
-        <label>제목 글</label><input type="text" data-ptn="title" maxlength="100" value="${esc(pb.title === undefined ? "목차" : pb.title)}" placeholder="비우면 제목 없음">
+      if (pb.type === "toc") h += `<div class="sec"><h3>목차</h3><div class="pp" data-toc="${esc(pb.id)}">
+        <label>수준</label><select data-tocn="levels">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}"${n === (pb.levels || 3) ? " selected" : ""}>제목 1~${n}</option>`).join("")}</select>
+        <label>제목 글</label><input type="text" data-tocn="title" maxlength="100" value="${esc(pb.title === undefined ? "목차" : pb.title)}" placeholder="비우면 제목 없음">
         <div class="full hint">항목 · 쪽 번호는 제목 문단에서 저절로 만들어집니다(갱신 단추 없음). 항목을 누르면 그 제목으로 갑니다. Del 로 지웁니다.</div></div></div>`;
       else h += `<div class="sec"><h3>${esc(blockBrief(pb))}</h3><div class="hint">이 블록은 고칠 속성이 없습니다. Del 로 지웁니다.</div></div>`;
     } else if (b || inCell) {
@@ -3267,10 +3269,11 @@
     updTools(); renderProps(true);
   }
   function onPropsChange(e) {
-    const t = e.target, d = t.dataset, po = t.closest("[data-po]"), pb = t.closest("[data-pb]"), pr = t.closest("[data-pr]"), pt = t.closest("[data-pt]");
-    if (pt && d.ptn) {  // 목차 - 수준(1~6 · 3 이면 필드를 뺀다) · 제목 글("목차" 면 필드를 뺀다 · 빈 글 = 제목 없음)
-      const v = d.ptn === "levels" ? +t.value : String(t.value).trim().slice(0, 100);
-      return changeBlock(pt.dataset.pt, (x) => { const y = { ...x }; if (d.ptn === "levels") { if (v === 3) delete y.levels; else y.levels = v; } else if (v === "목차") delete y.title; else y.title = v; return y; });
+    const t = e.target, d = t.dataset, po = t.closest("[data-po]"), pb = t.closest("[data-pb]"), pr = t.closest("[data-pr]"), tc = t.closest("[data-toc]");
+    if (tc && d.tocn) {  // 목차 - 수준(1~6 · 3 이면 필드를 뺀다) · 제목 글("목차" 면 필드를 뺀다 · 빈 글 = 제목 없음). 고유 data-toc · data-tocn(표 속성 data-pt · data-ptn 과 겹치지 않게) + 블록 종류 확인
+      const tb = blockAt(tc.dataset.toc); if (!tb || tb.type !== "toc") return;
+      const v = d.tocn === "levels" ? +t.value : String(t.value).trim().slice(0, 100);
+      return changeBlock(tb.id, (x) => { if (x.type !== "toc") return x; const y = { ...x }; if (d.tocn === "levels") { if (v === 3) delete y.levels; else y.levels = v; } else if (v === "목차") delete y.title; else y.title = v; return y; });
     }
     if (pr && d.prn) {  // 글자처럼 놓인 그림의 너비(mm) - 높이가 있으면 비율대로 같이
       const v = +t.value, at = { id: pr.dataset.pr, off: +pr.dataset.prOff }, e0 = cur || ed, hit = e0.imageSel({ a: at, f: { id: at.id, off: at.off + 1 } });
@@ -3440,7 +3443,10 @@
     const e0 = cur || ed, range = e0.state().sel, list = refTargets(), none = [{ label: "책갈피 · 제목 문단이 없습니다", disabled: true }];
     const pick = (fn) => (list.length ? list.map((x) => ({ label: x.label, act: () => fn(x.to) })) : none);
     openMenu(anchor, [
-      { h: "참조 - 책갈피 · 문서 안 링크 · 상호 참조" },
+      { h: "삽입 - 목차 · 기호 · 책갈피 · 문서 안 링크 · 상호 참조 · 캡션 번호" },
+      { label: "기호…", act: () => symbolPick(anchor) },  // 기호 창(공용 NexaSymbols) - 도구줄 Ω 단추를 이 메뉴로 합침
+      { label: "목차 넣기", sub: [[2, "제목 1~2"], [3, "제목 1~3 (기본)"], [4, "제목 1~4"], [6, "제목 1~6"]].map(([n, t]) => ({ label: t, act: () => insertToc(n) })) },  // 목차 단추를 이 메뉴로 합침(도구줄 자리)
+      "-",
       { label: "책갈피…", act: setBookmark },
       { label: "문서 안 링크", sub: pick((to) => setInnerLink(to)) },
       { label: "상호 참조 - 글", sub: pick((to) => putField({ ref: { to } }, "", range)) },
@@ -3687,7 +3693,10 @@
     });
     const sel = $("#selStyle");
     fillStyleSel();
-    sel.onchange = () => { fmtEd().blockAttrs({ style: sel.value === "body" ? null : sel.value }); };
+    sel.onchange = () => {
+      if (sel.value === STYLE_MANAGE) { updTools(); styleDialog(); return; }  // 목록 끝 '스타일 관리…' = 스타일 창(도구줄 단추를 따로 두지 않는다 - 넓은 창에서도 넘치지 않게)
+      fmtEd().blockAttrs({ style: sel.value === "body" ? null : sel.value });
+    };
     let lastTxtSel = null;  /* 크기 숫자 칸을 누르면 문서 선택이 입력 칸으로 옮겨 가 본문 선택을 잃는다 - 마지막 글 선택을 기억했다가 되살린다 */
     document.addEventListener("selectionchange", () => { const t = cur || ed, s = t && t.selection && t.selection(); if (s) lastTxtSel = { t, s }; });
     $("#selSize").onchange = (e) => {
