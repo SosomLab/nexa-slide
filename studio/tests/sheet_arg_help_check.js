@@ -134,6 +134,10 @@ eq("argAt 인수 글 자리 - 쉼표 · 닫는 괄호 사이", [span("=VLOOKUP(A
   eq("sheetx - 한글 조합 중 갱신 안 함 · 조합 끝에 한 번", /isFml\(e\.target\) && !e\.isComposing/.test(sx) && /"compositionend"/.test(sx), true);
   eq("sheetx - 값 제안이면 Enter 도 넣기 · Esc 는 목록만", /e\.key === "Enter" && AC\.mode === "val"/.test(sx) && /AC\.shut = /.test(sx), true);
   eq("sheetx - 항목 data-ac = 넣을 글(시나리오 sheetx_test) · .sig 는 #acBox 안", /data-ac="\$\{x\.esc\(o\.v\)\}"/.test(sx) && /<div class="sig/.test(sx), true);
+  const sj = fs.readFileSync(path.join(dir, "sheet.js"), "utf8"), es = sj.indexOf("function edSet("), ee = sj.indexOf("\n  }", es);
+  eq("point 로 참조를 넣은 뒤(edSet - input 이벤트 없음)도 도움말 갱신 · sheetx 가 acSync 를 내놓음", es > 0 && /NexaSheetX\.acSync\(\)/.test(sj.slice(es, ee)) && /acSync: acUpdate/.test(sx), true);
+  eq("상자 mousedown 은 초점을 옮기지 않음(입력줄 blur 확정이 일어나지 않게)", /else if \(e\.target\.closest\("#acBox"\)\) e\.preventDefault\(\)/.test(sx) && /closest\("#acBox \[data-aci\]"\); if \(it\) \{ e\.preventDefault\(\)/.test(sx), true);
+  eq("server.py ENGINE_UI 에 sheetpoint.js · sheetfill.js", /ENGINE_UI = \([^)]*"sheetpoint\.js"[^)]*"sheetfill\.js"/.test(srv), true);
   eq("sheet.html - .sig 줄바꿈 · .ad · 흐림", /#acBox \.sig \{[^}]*white-space: normal/.test(html) && /#acBox \.ad \{/.test(html) && /#acBox \.sig\.over \{/.test(html), true);
 }
 

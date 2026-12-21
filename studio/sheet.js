@@ -1833,6 +1833,7 @@
     const el = edIn(), e = ED(), fx = $("#fxIn");
     e.value = text; fx.value = text; el.setSelectionRange(pos, pos);
     placeEditor();
+    if (window.NexaSheetX && NexaSheetX.acSync) NexaSheetX.acSync();  // input 이벤트가 나지 않는 길(참조 넣기 · F4) - 인수 도움말 · 후보를 지금 글에 맞춘다(sheetx.js)
   }
   /** 참조 넣기 · 바꾸기 - a · b = 누른 점과 끄는 끝({r, c}) · kind cell | col | row · how insert | replace | extend | comma(sheetpoint clickHow) */
   function pointRef(a, b, kind, how) {
