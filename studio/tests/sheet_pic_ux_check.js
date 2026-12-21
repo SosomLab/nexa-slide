@@ -75,6 +75,24 @@ eq("크기 칸을 치면 배율 칸도 따라 보인다(scaleSync - 저장은 ch
 // data-* 이름 - 배율 칸(psx · psy)은 시트 속성 패널의 다른 묶음(셀 data-p · 차트 data-d="c-…" · 공용 모양 칸 data-ns)과 겹치지 않는다
 const others = ["sheet.js", "sheetx.js", "sheetchart.js", "nexa-shape.js", "nexa-format.js", "sheetcmt.js", "sheetborder.js"].map(read).join("\n");
 eq("data-* 이름 psx · psy 는 sheetside 만 · 다른 칸 이름과 겹치지 않음", [/["=]psx\b|["=]psy\b/.test(others), (side.match(/psx/g) || []).length >= 3, /data-(?:p|ns)="ps[xy]"/.test(side + others)], [false, true, false]);
+// 패널 다시 그리기 - 글 칸에 초점이 있을 때만 미룬다(sheetpic [6] - '원래 크기' 단추에 초점이 남아 배율 칸이 옛 값으로 남던 결함) · 단추 뒤 초점 복귀
+global.CSS = global.CSS || { escape: (s) => String(s).replace(/["\\]/g, "\\$&") };
+const PF = new Function(`${fnOf("typingIn", side)}\n${fnOf("focusKey", side)}\nreturn { typingIn, focusKey };`)();
+const el = (tagName, o = {}) => ({ tagName, type: o.type || "", isContentEditable: !!o.ce, dataset: o.ds || {} });
+eq("typingIn - 글 입력 · 숫자 · 색 · 글 상자 · 목록 · contenteditable = 미룸 / 단추 · 체크 · 라디오 = 바로",
+  [el("INPUT", { type: "text" }), el("INPUT", { type: "number" }), el("INPUT", { type: "color" }), el("TEXTAREA"), el("SELECT"), el("DIV", { ce: true }), el("BUTTON"), el("INPUT", { type: "checkbox" }), el("INPUT", { type: "radio" }), null].map(PF.typingIn),
+  [true, true, true, true, true, true, false, false, false, false]);
+eq("focusKey - 태그 + data-* 모두(data-da · data-a + data-v · camelCase → data-ns-more) · data-* 없으면 null",
+  [PF.focusKey(el("BUTTON", { ds: { da: "natural" } })), PF.focusKey(el("BUTTON", { ds: { a: "align", v: "center" } })), PF.focusKey(el("BUTTON", { ds: { nsMore: "fill" } })), PF.focusKey(el("INPUT", { type: "checkbox", ds: { d: "lock" } })), PF.focusKey(el("BUTTON"))],
+  ['button[data-da="natural"]', 'button[data-a="align"][data-v="center"]', 'button[data-ns-more="fill"]', 'input[data-d="lock"]', null]);
+const rp = fnOf("renderProps", side), ini = fnOf("init", side);
+eq("renderProps - 미루는 조건 = 패널 안 글 칸(typingIn)일 때만 · 단추 · 체크였으면 다시 그린 뒤 같은 것으로 초점(focusKey)",
+  [/if \(!force && inBox && typingIn\(a\)\) \{ P\.pend = true; return; \}/.test(rp), /box\.contains\(document\.activeElement\)\) \{ P\.pend = true/.test(rp), /const fk = inBox && !typingIn\(a\) \? focusKey\(a\) : null;/.test(rp), /if \(fk\) \{ const b = \$\(fk, box\); if \(b\) b\.focus\(\{ preventScroll: true \}\); \}/.test(rp)],
+  [true, false, true, true]);
+eq("focusout - 미뤄 둔 다시 그리기: 패널 밖 = 바로 · 패널 단추 · 체크로 = click · keyup 뒤(누르는 사이에 단추를 바꾸지 않게)",
+  [/if \(!pp\.contains\(a\)\) return renderProps\(\);/.test(ini), /document\.addEventListener\("click", go, true\); document\.addEventListener\("keyup", go, true\);/.test(ini), /removeEventListener\("click", go, true\)/.test(ini)], [true, true, true]);
+eq("'원래 크기' · 차트 단추 · 셀 단추는 모두 drawEdit/setPatch → mutate → onRender → renderProps(단추 초점이면 바로) - 따로 미루는 곳 없음",
+  [/activeElement/.test(chart), /onRender\(\) \{[\s\S]*?renderProps\(\);/.test(side)], [false, true]);
 const en = read("i18n/en.js");
 eq("i18n - 새 글이 영어 사전에", ['"원본 크기"', '"크기 배율(%)"', '"비율 고정"', '"가로 배율(원본 대비 %)"', '"세로 배율(원본 대비 %)"', '"그림 파일을 읽지 못했습니다"', "자른 뒤 (\\d+)", "개체가 시트 한도"].map((k) => en.includes(k)), [true, true, true, true, true, true, true, true]);
 
