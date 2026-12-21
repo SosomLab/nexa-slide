@@ -82,7 +82,9 @@ require(path.join(dir, "nexa-rich.js"));
   const xl = "<html><head><style>.xl1{border:.5pt solid windowtext}\n.xl2{border-top:1.5pt solid #C00000;border-right:.5pt solid windowtext;border-bottom:.5pt solid windowtext;border-left:.5pt solid windowtext}\n.xl3{border:none}</style></head><body>"
     + "<table><tr><td class=xl1 style='border:.5pt solid #000000'>a</td><td class=xl1 style='border:.5pt solid #000000'>b</td></tr><tr><td class=xl2 style='border-right:.5pt solid #000000;border-bottom:.5pt solid #000000;border-left:.5pt solid #000000'>합</td><td class=xl3>c</td></tr></table></body></html>";
   const X = C.htmlTable(xl);
-  ok("① htmlTable - 칸마다 다르면 rule 과 같은 변은 빼고 다른 변만(굵은 위 선 · 선 없음)", !!X && X.rule === "#000000" && !("bd" in X.rows[0][0]) && same(X.rows[1][0].bd, { t: { c: "#C00000", w: 2 } }) && same(X.rows[1][1].bd, { t: { w: 0 }, r: { w: 0 }, b: { w: 0 }, l: { w: 0 } }), X && X.rows);
+  // PG-202 - 보이는 선이 없는 자리가 있으면(선 없음 칸 c 의 오른쪽 · 아래 바깥 변) rule 없이 아는 변을 모두 칸 선으로(전에는 rule #000000 + 다른 변만)
+  const thin = { c: "#000000", w: 0.67 }, all4 = (s) => ({ t: s, r: s, b: s, l: s });
+  ok("① htmlTable - 칸마다 다르면 rule 없이 아는 변을 모두 칸 선으로(굵은 위 선 · 선 없음 - PG-202)", !!X && X.rule === null && same(X.rows[0][0].bd, all4(thin)) && same(X.rows[1][0].bd, { t: { c: "#C00000", w: 2 }, r: thin, b: thin, l: thin }) && same(X.rows[1][1].bd, all4({ w: 0 })), X && X.rows);
   // 0.25.224 PG-160d - 칸 style 에 색 없이 windowtext 만(실제 Excel) · 합계 행 위만 굵은 빨강 → rule #000000 로 접히고 그 변만 남음 · 모두 windowtext 같은 선 = rule 하나(전과 같은 꼴)
   const wt = "<html><head><style>.w1{border:.5pt solid windowtext}\n.w2{border-top:1.5pt solid #C00000;border-right:.5pt solid windowtext;border-bottom:.5pt solid windowtext;border-left:.5pt solid windowtext}</style></head><body>"
     + "<table><tr><td class=w1>a</td><td class=w1>b</td></tr><tr><td class=w2>합</td><td class=w2>c</td></tr></table></body></html>";
@@ -93,6 +95,25 @@ require(path.join(dir, "nexa-rich.js"));
   // 오가기 - 모형 → HTML → 모형: 다른 변이 그대로 돌아온다
   const back = C.htmlTable(C.tableHtml(it));
   ok("① tableHtml → htmlTable 오가기 - 굵은 아래 선 · 점선 왼쪽 선 · 선 없음 위 선", !!back && back.rule === "#ECE8E8" && same(back.rows[0][0].bd, { b: { c: "#C00000", w: 2 } }) && same(back.rows[1][0].bd, { t: { w: 0 }, l: { c: "#0000FF", w: 1, dash: "dot" } }) && !("bd" in back.rows[1][1]), back && back.rows);
+  // PG-202 - 표 rule(과 슬라이드 격자)은 보이는 선(맞닿은 변을 합친 것)이 모든 자리에 있을 때만(색 · 굵기는 섞여도 - 다른 변은 칸 bd)
+  const td = (st, t) => `<td${st ? ` style='${st}'` : ""}>${t}</td>`, tbl = (rows) => "<table>" + rows.map((r) => "<tr>" + r.join("") + "</tr>").join("") + "</table>";
+  const A1 = C.htmlTable(tbl([[td("border:1pt solid #FF0000", "a"), td("", "b")], [td("", "c"), td("", "d")]]));
+  ok("PG-202 ⓐ 2×2 에서 한 칸에만 선 = rule 없음 · 그 칸 bd 만(전에는 rule #FF0000 · bd 없음 → 슬라이드 격자가 모든 칸에)", !!A1 && A1.rule === null && same(A1.rows[0][0].bd, all4({ c: "#FF0000", w: 1.33 })) && [A1.rows[0][1], A1.rows[1][0], A1.rows[1][1]].every((c) => !("bd" in c)), A1);
+  const B1h = tbl([[td("border:.75pt solid #ECE8E8", "a"), td("border:.75pt solid #ECE8E8", "b")], [td("border:.75pt solid #ECE8E8", "c"), td("border:.75pt solid #ECE8E8", "d")]]), B1 = C.htmlTable(B1h);
+  ok("PG-202 ⓑ 모든 변 같은 선 = 전과 같다(rule + bd 없음)", !!B1 && B1.rule === "#ECE8E8" && B1.rows.every((r) => r.every((c) => !("bd" in c))) && (!OLD || same(B1, OLD.htmlTable(B1h))), B1);
+  // Word 꼴 - 맞닿은 변 한쪽을 none 으로 적어도 보이는 선은 모든 자리에 같다 → 전과 같다(rule + none 변만 칸 bd)
+  const wd = "border:solid windowtext 1.0pt", W1h = tbl([[td(wd, "a"), td(wd + ";border-left:none", "b")], [td(wd + ";border-top:none", "c"), td(wd + ";border-top:none;border-left:none", "d")]]), W1 = C.htmlTable(W1h);
+  ok("PG-202 ⓑ' Word 꼴(맞닿은 변 한쪽 none) = 전과 같다(rule #000000 · none 변만 bd)", !!W1 && W1.rule === "#000000" && !("bd" in W1.rows[0][0]) && same(W1.rows[0][1].bd, { l: { w: 0 } }) && same(W1.rows[1][0].bd, { t: { w: 0 } }) && same(W1.rows[1][1].bd, { t: { w: 0 }, l: { w: 0 } }) && (!OLD || same(W1, OLD.htmlTable(W1h))), W1);
+  const C1 = C.htmlTable(tbl([[td("border:.75pt solid #FF0000", "a"), td("border:.75pt solid #0000FF", "b")], [td("border:.75pt solid #FF0000", "c"), td("border:.75pt solid #FF0000", "d")]]));
+  ok("PG-202 ⓒ 모든 칸에 선 · 색이 둘 = rule 다수색(#FF0000) · 다른 색 칸만 bd(네 변 파랑)", !!C1 && C1.rule === "#FF0000" && same(C1.rows[0][1].bd, all4({ c: "#0000FF", w: 1 })) && [C1.rows[0][0], C1.rows[1][0], C1.rows[1][1]].every((c) => !("bd" in c)), C1);
+  const ln = "border:.75pt solid #000000", E5 = C.htmlTable(tbl([[td(ln + ";border-bottom:2.25pt solid #000000", "a"), td(ln, "b")], [td(ln, "c"), td(ln, "d")]]));
+  ok("PG-202 ⓔ 모든 변에 선 · 한 변만 굵음 = rule #000000 · 그 변만 bd(전과 같은 모형)", !!E5 && E5.rule === "#000000" && same(E5.rows[0][0].bd, { b: { c: "#000000", w: 3 } }) && [E5.rows[0][1], E5.rows[1][0], E5.rows[1][1]].every((c) => !("bd" in c)), E5);
+  const D1 = C.htmlTable(tbl([[td("border-bottom:1pt solid #000000", "머리 가"), td("border-bottom:1pt solid #000000", "머리 나")], [td("", "c"), td("", "d")], [td("", "e"), td("", "f")]]));
+  ok("PG-202 ⓓ 머리 행 아래 선만 = rule 없음 · 머리 칸 아래 변만 bd", !!D1 && D1.rule === null && D1.rows[0].every((c) => same(c.bd, { b: { c: "#000000", w: 1.33 } })) && D1.rows.slice(1).every((r) => r.every((c) => !("bd" in c))), D1);
+  const E0 = C.bdEdges([[{ bd: all4("#111111") }, { bd: { t: "#111111", r: "#111111", b: "#111111" } }]]), E1 = C.bdEdges([[{}, {}]]), E2 = C.bdEdges([[{ t: "합", cs: 2, bd: all4("#111111") }, null]]);
+  const E3 = C.bdEdges([[{ bd: all4("#111111") }, { bd: { ...all4("#111111"), b: { c: "#111111", w: 3 } } }]]), E4 = C.bdEdges([[{ bd: all4("#111111") }, {}]]);
+  ok("PG-202 bdEdges - 맞닿은 변 한쪽만 선이어도 그 자리는 선 · 선 없는 표 = any 거짓 · 합친 칸 둘레 · 굵기가 섞여도 all · 빈 자리가 있으면 all 거짓",
+    E0.any && E0.all && E0.one && !E1.any && !E1.all && E2.any && E2.all && E2.one && E3.all && !E3.one && E4.any && !E4.all, [E0, E1, E2, E3, E4]);
 
   // bdFold - 모든 칸 · 모든 변이 같으면 rule 로 접기(rule 없으면 그 색) · 하나라도 모르는 변이 있으면 접지 않음
   const g1 = [[{ bd: { t: "#111111", r: "#111111", b: "#111111", l: "#111111" } }, { bd: { t: { c: "#111111", w: 1 }, r: "#111111", b: "#111111", l: "#111111" } }]];
