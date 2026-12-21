@@ -3,6 +3,9 @@
 #            TEXTBEFORE TEXTAFTER TIME HOUR MINUTE SECOND DAYS WEEKNUM ISERR ISLOGICAL NA N XOR DATEVALUE TIMEVALUE
 #   INDEX·XLOOKUP 결과가 배열이면 넘친다(=INDEX(A1:C3,0,2) → 3칸 · 자리가 막히면 #SPILL!) · 글 → 수 변환이 "6:45 PM" 같은 시각 글을 읽는다
 #   자동 완성(#acBox · sheetx.js acUpdate - 이름 앞부분으로 .it[data-ac] 최대 8개 · 괄호 안이면 .sig 인수 안내) 에 FN_HELP 새 항목
+#   3503a21 뒤 꼴: 항목 글 = 'F(인수) 설명'(FN_HELP 그대로) · .sig = 서명만(studio/sheetfnargs.js sigText - 지금 인수만 <b>) · 그 아래 .ad = 지금 인수 '이름 - 설명'
+#   (인수가 없으면 FN_HELP 설명). 서명 기대 문구는 node 로 sheetfnargs.js 를 불러 확인(2026-12-21) · 화면 안에서도 NexaFnArgs 와 대조한다.
+#   Esc 는 목록만 닫고 그 글 · 커서 자리에서는 다시 열지 않는다(AC.shut) - 다시 열려면 글이 바뀌어야 한다.
 # 덱 = zfnp1(이 시나리오 전용 · 탭 F - A1:C3 = 1~9). 끝에 덱을 지운다(휴지통). XLSX 가져오기는 그림이 없는 통합 문서라 Excel 을 띄우지 않는다.
 # 기대값은 studio/sheetcalc.js 를 node 로 돌려 확인한 값(수식 칸 결과에는 fmt 가 붙지 않아 화면 글 = generalNum).
 # 쪽: P0 덱 만들기 → P1 ⓐ~ⓔ · ⓕ → P2 ⓖ 정리
@@ -75,6 +78,10 @@ const ACV=()=>{const b=ACB(); return !!b&&!b.hidden;};
 const ACI=()=>ACB()?[...ACB().querySelectorAll('.it[data-ac]')].map(x=>x.dataset.ac):[];
 const ACT=(f)=>{const e=ACB()&&[...ACB().querySelectorAll('.it[data-ac]')].find(x=>x.dataset.ac===f); return e?e.textContent:null;};
 const SIG=()=>{const e=ACB()&&ACB().querySelector('.sig'); return e?e.textContent:null;};
+const SIGB=()=>{const e=ACB()&&ACB().querySelector('.sig'); return e?[...e.querySelectorAll('b')].map(b=>b.textContent):null;};
+const AD=()=>{const e=ACB()&&ACB().querySelector('.ad'); return e?e.textContent:null;};
+const HLP=()=>({sig:SIG(), b:SIGB(), ad:AD()});
+const XP=(t)=>{const F=window.NexaFnArgs; if(!F) return null; const r=F.complete(t,t.length,{}), a=r.arg, I=a&&F.info(a.fn); if(!I) return null; const cur=r.slot>=0?I.args[r.slot]:null; return {sig:F.sigText(a.fn,r.slot), b:F.sigParts(a.fn,r.slot).filter(p=>p.on).map(p=>p.t), ad:cur&&cur.d?cur.n+' - '+cur.d:null};};
 const acType=async(t)=>{ if(S.edit) X.endEdit(false); X.selectCell(10,0); await w(60); X.startEdit('enter',t); ED().dispatchEvent(new Event('input',{bubbles:true})); await w(200); return {vis:ACV(), items:ACI()}; };
 """
 
@@ -111,12 +118,14 @@ SD1_PRE = r"""await tab('t01'); if(S.edit) X.endEdit(false); X.selectCell(10,0);
 SD1_CDP = [{"method": "Input.insertText", "params": {"text": "TEXTB"}, "wait": 500}]
 SD1 = r"""const r={v:ED().value, edit:!!S.edit, vis:ACV(), items:ACI(), tx:ACT('TEXTBEFORE')};
 KD(ED(),'Escape'); await w(250); r.vis1=ACV(); r.edit1=!!S.edit; r.v1=ED().value;
-ED().dispatchEvent(new Event('input',{bubbles:true})); await w(200); r.back=ACI();
-KD(ED(),'Tab'); await w(250); r.v2=ED().value; r.sig=SIG(); r.vis2=ACV(); r.items2=ACI();
+ED().dispatchEvent(new Event('input',{bubbles:true})); await w(200); r.shut=!ACV();
+ED().value='=TEXTBE'; ED().setSelectionRange(7,7); ED().dispatchEvent(new Event('input',{bubbles:true})); await w(200); r.vis3=ACV(); r.back=ACI();
+KD(ED(),'Tab'); await w(250); r.v2=ED().value; r.h=HLP(); r.x=XP(r.v2); r.vis2=ACV(); r.items2=ACI();
 X.endEdit(false); await w(200); r.A11=raw('t01','A11'); X.focusGrid();
 return (r.v==='=TEXTB'&&r.edit&&r.vis&&J(r.items)===J(['TEXTBEFORE'])&&r.tx==='TEXTBEFORE(글, 구분자, [몇 번째], [대소문자 무시 1], [끝도 구분자 1], [없을 때]) 구분자 앞'
- &&!r.vis1&&r.edit1&&r.v1==='=TEXTB'&&J(r.back)===J(['TEXTBEFORE'])
- &&r.v2==='=TEXTBEFORE('&&r.vis2&&!r.items2.length&&r.sig==='TEXTBEFORE(글, 구분자, [몇 번째], [대소문자 무시 1], [끝도 구분자 1], [없을 때]) - 구분자 앞'&&r.A11===null)||J(r);"""
+ &&!r.vis1&&r.edit1&&r.v1==='=TEXTB'&&r.shut&&r.vis3&&J(r.back)===J(['TEXTBEFORE'])
+ &&r.v2==='=TEXTBEFORE('&&r.vis2&&!r.items2.length&&r.h.sig==='TEXTBEFORE(글, 구분자, [몇 번째], [대소문자], [끝도 구분자], [없을 때])'&&J(r.h.b)===J(['글'])&&r.h.ad==='글 - 찾을 글'
+ &&r.x&&r.h.sig===r.x.sig&&J(r.h.b)===J(r.x.b)&&r.h.ad===r.x.ad&&r.A11===null)||J(r);"""
 
 SD2 = r"""await tab('t01'); const r={};
 r.maxi=await acType('=MAXI'); r.maxiT=ACT('MAXIFS');
@@ -124,15 +133,17 @@ r.xo=await acType('=XO'); r.xoT=ACT('XOR');
 r.text=await acType('=TEXT'); r.textT=ACT('TEXTAFTER');
 r.ceil=await acType('=CEILING.'); r.ceilT=ACT('CEILING.MATH');
 r.sum=await acType('=SUM(A1,MAXI');
-r.sig=await acType('=XOR(TRUE,'); r.sigT=SIG(); r.sigI=ACI();
-r.sig2=await acType('=DAYS('); r.sig2T=SIG();
+r.sig=await acType('=XOR(TRUE,'); r.sigT=HLP(); r.sigX=XP('=XOR(TRUE,'); r.sigI=ACI();
+r.sig2=await acType('=DAYS('); r.sig2T=HLP(); r.sig2X=XP('=DAYS(');
 X.endEdit(false); await w(200); for(let i=0;i<15&&ACV();i++) await w(100); r.A11=raw('t01','A11'); r.gone=!ACV(); X.focusGrid();
 return (r.maxi.vis&&J(r.maxi.items)===J(['MAXIFS'])&&r.maxiT==='MAXIFS(최대 범위, 조건 범위1, 조건1, …) 조건에 맞는 최댓값'
  &&r.xo.vis&&J(r.xo.items)===J(['XOR'])&&r.xoT==='XOR(조건1, …) 참이 홀수 개'
  &&r.text.vis&&J(r.text.items)===J(['TEXT','TEXTAFTER','TEXTBEFORE','TEXTJOIN','TEXTSPLIT'])&&r.textT==='TEXTAFTER(글, 구분자, [몇 번째], [대소문자 무시 1], [끝도 구분자 1], [없을 때]) 구분자 뒤'
  &&r.ceil.vis&&J(r.ceil.items)===J(['CEILING.MATH'])&&r.ceilT==='CEILING.MATH(수, [배수], [음수 방식]) 배수로 올림(새)'
  &&r.sum.vis&&J(r.sum.items)===J(['MAXIFS'])
- &&r.sig.vis&&!r.sigI.length&&r.sigT==='XOR(조건1, …) - 참이 홀수 개'&&r.sig2.vis&&r.sig2T==='DAYS(끝 날짜, 시작 날짜) - 두 날짜 사이 날 수'
+ &&r.sig.vis&&!r.sigI.length&&r.sigT.sig==='XOR(조건1, [조건2], …)'&&J(r.sigT.b)===J(['[조건2]'])&&r.sigT.ad==='조건2 - 더 볼 조건 - 참이 홀수 개면 TRUE'
+ &&r.sigX&&J(r.sigT)===J(r.sigX)
+ &&r.sig2.vis&&r.sig2T.sig==='DAYS(끝 날짜, 시작 날짜)'&&J(r.sig2T.b)===J(['끝 날짜'])&&r.sig2T.ad==='끝 날짜 - 뒤 날짜'&&r.sig2X&&J(r.sig2T)===J(r.sig2X)
  &&r.A11===null&&r.gone)||J(r);"""
 
 SE1 = r"""await tab('t01'); await saved(); clrT(); const sub=await setMode('manual');
@@ -207,9 +218,9 @@ P1 = [
     step("ⓑ 배열 넘침 - E1 '=INDEX(A1:C3,0,2)' → E1:E3 2 · 5 · 8(E2·E3 sp=E1 · E4 빈칸) / E6 '=XLOOKUP(4,A1:A3,B1:C3)' → 가로로 E6 5 · F6 6(sp=E6)", SB1),
     step("ⓑ 넘칠 자리 E2 에 'x' → 기준 칸 E1 '#SPILL!' · E2 'x' · E3 빈칸 / E2 지움 → 다시 넘침 E1:E3 2 · 5 · 8(E2 sp=E1)", SB2),
     step("ⓒ 시각 글 → 수 - '=\"6:45 PM\"+0' 0.78125(형식 없음 → 화면 '0.78125') · '=HOUR(\"6:45 PM\")' 18 · '=MINUTE(\"6:45 PM\")' 45", SC_),
-    step("ⓓ 자동 완성 - A11 편집 칸 '=' 에 실제 글 입력(CDP insertText 'TEXTB') → #acBox 보임 · 목록 [TEXTBEFORE] · 항목 글 'TEXTBEFORE(인수…) 구분자 앞' / Esc → 상자만 닫힘 · 편집 이어짐('=TEXTB') / 다시 입력 → 목록 / Tab → '=TEXTBEFORE(' · 인수 안내 .sig 'TEXTBEFORE(…) - 구분자 앞' / 편집 취소 → A11 빈칸",
+    step("ⓓ 자동 완성 - A11 편집 칸 '=' 에 실제 글 입력(CDP insertText 'TEXTB') → #acBox 보임 · 목록 [TEXTBEFORE] · 항목 글 'TEXTBEFORE(인수…) 구분자 앞' / Esc → 상자만 닫힘 · 편집 이어짐('=TEXTB') · 같은 글로 input 이 와도 닫힌 채 / 글을 더 침('=TEXTBE') → 다시 목록 / Tab → '=TEXTBEFORE(' · .sig 서명 'TEXTBEFORE(글, 구분자, …)'(굵게 '글') · .ad '글 - 찾을 글' · NexaFnArgs 와 같음 / 편집 취소 → A11 빈칸",
          SD1, pre=SD1_PRE, cdp=SD1_CDP),
-    step("ⓓ 자동 완성 - '=MAXI' [MAXIFS] · '=XO' [XOR] · '=TEXT' [TEXT · TEXTAFTER · TEXTBEFORE · TEXTJOIN · TEXTSPLIT] · '=CEILING.' [CEILING.MATH](점 이름) · 인수 안에서 '=SUM(A1,MAXI' [MAXIFS] / 인수 안내 '=XOR(TRUE,' → .sig 'XOR(조건1, …) - 참이 홀수 개'(목록 없음) · '=DAYS(' → 'DAYS(끝 날짜, 시작 날짜) - 두 날짜 사이 날 수' · 취소 뒤 A11 빈칸 · 상자 닫힘", SD2),
+    step("ⓓ 자동 완성 - '=MAXI' [MAXIFS] · '=XO' [XOR] · '=TEXT' [TEXT · TEXTAFTER · TEXTBEFORE · TEXTJOIN · TEXTSPLIT] · '=CEILING.' [CEILING.MATH](점 이름) · 인수 안에서 '=SUM(A1,MAXI' [MAXIFS] / 인수 안내 '=XOR(TRUE,' → .sig 'XOR(조건1, [조건2], …)'(굵게 '[조건2]' · .ad '조건2 - …' · 목록 없음) · '=DAYS(' → 'DAYS(끝 날짜, 시작 날짜)'(굵게 '끝 날짜' · .ad '끝 날짜 - 뒤 날짜') · NexaFnArgs 와 같음 · 취소 뒤 A11 빈칸 · 상자 닫힘", SD2),
     step("ⓔ 계산 옵션 › 수동 → C3 9 → 20 · 새 함수 칸 MAXIFS G4 9 · LARGE(,1) G9 9 그대로(화면 '9') · LARGE(,2) G3 8 · #calcNeed 보임", SE1),
     step("ⓔ 실제 키 F9(CDP) → '지금 계산' 알림 · G4 20 · G9 20(화면 '20') · G3 8 · #calcNeed 꺼짐 · 실행 취소 기록 그대로 / 계산 옵션 › 자동으로 되돌림(문서 calc 키 없음) · 서버 사본 G4 · G9 · C3 20", SE2, pre=SE2_PRE, cdp=keys("F9", "F9", 120, 0)),
     step("ⓕ XLSX 왕복(서버 API · Office 없음) - POST /api/export/zfnp1 → POST /api/decks import → 새 문서 탭 F · 새 함수 칸 G1:G9 · 시각 H1:H3 · 넘침 E1:E3 · E6 · F6 값과 수식(기준 칸)이 화면과 같음 · 가져온 문서는 바로 지움", SF),

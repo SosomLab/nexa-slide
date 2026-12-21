@@ -9,6 +9,7 @@
   const DYN = new Set(["FILTER", "SORT", "SORTBY", "UNIQUE", "SEQUENCE", "TRANSPOSE", "TAKE", "DROP", "CHOOSECOLS", "CHOOSEROWS", "HSTACK", "VSTACK", "TOCOL", "TOROW", "TEXTSPLIT", "GROUPBY", "PIVOTBY", "MAP", "BYROW", "BYCOL", "SCAN", "MAKEARRAY"]);  // 동적 배열 함수 - 이 함수를 쓴(또는 가져온 동적 배열 da) 수식만 옆 칸으로 넘친다
   const SOFT = new Set(["INDEX", "XLOOKUP"]);  // 결과가 실제로 배열일 때만 넘치는 함수(INDEX(범위, 0, 2) · XLOOKUP 여러 열) - 한 값이면 넘침 없는 보통 수식 그대로
   const DAY0 = Date.UTC(1899, 11, 30);
+  const NF = root.NexaNumFmt || (typeof require === "function" ? require("./nexa-numfmt.js") : null);  // 표시 형식 엔진 - 브라우저 · 작업자는 먼저 불러 둔 전역, node 는 require
   class FErr { constructor(code) { this.code = code; } }
   class Pend extends FErr { constructor() { super("#N/A"); } }  // VBA 사용자 함수가 Worker 에서 계산 중 - 이 칸과 이 칸에 기대는 칸은 저장된 값을 그대로(recalc)
   class Rng { constructor(rows) { this.rows = rows; } get vals() { return [].concat(...this.rows); } }
@@ -711,36 +712,32 @@
     const i = s.indexOf(what, st - 1); if (i < 0) throw new FErr("#VALUE!"); return i + 1;
   };
   function concatF(c, A, sh) { return A.map((a) => { const v = c.ev(a, sh); return v instanceof Rng ? v.vals.map(toStr).join("") : toStr(v); }).join(""); }
-  /** 시각이 든 날짜 형식(h · hh · 시 뒤나 초 앞의 m·mm = 분 · s · ss · AM/PM) - 가장 가까운 초로. sheet_calc.py format_time 과 같다 */
-  function formatTime(v, sec) {
-    const tot = Math.floor(v * 86400 + 0.5), day = Math.floor(tot / 86400), t = tot - day * 86400, p2 = (x) => String(x).padStart(2, "0");
-    const d = new Date(DAY0 + day * 864e5), Y = d.getUTCFullYear(), M = d.getUTCMonth() + 1, D = d.getUTCDate(), mi = Math.floor(t / 60) % 60, s = t % 60, ap = /AM\/PM/i.test(sec);
-    let H = Math.floor(t / 3600); const pm = H >= 12; if (ap) H = H % 12 || 12;
-    let out = sec.replace(/"([^"]*)"/g, "$1");
-    out = out.replace(/(h+)([^A-Za-z]*)(m{1,2})(?![A-Za-z])/gi, (_, a, b, x) => a + b + (x.length > 1 ? "\u0001" : "\u0002")).replace(/(?<![A-Za-z])(m{1,2})([^A-Za-z]*s)/gi, (_, x, b) => (x.length > 1 ? "\u0001" : "\u0002") + b);
-    out = out.replace(/hh/gi, p2(H)).replace(/h/gi, H).replace(/ss/gi, p2(s)).replace(/(?<![A-Za-z])s(?![A-Za-z])/gi, s);
-    out = out.replace(/yyyy/gi, Y).replace(/yy/gi, p2(Y % 100)).replace(/mm/g, p2(M)).replace(/(?<![A-Za-z])m(?![A-Za-z])/g, M).replace(/dd/gi, p2(D)).replace(/(?<![A-Za-z])d(?![A-Za-z])/gi, D);
-    return out.replace(/AM\/PM/gi, pm ? "PM" : "AM").replace(/\u0001/g, p2(mi)).replace(/\u0002/g, mi);
-  }
-  function formatValue(v, fmt) {
-    const secs = fmt.split(";"); let sec = secs[0], neg = v < 0;
-    if (neg && secs[1]) { sec = secs[1]; v = -v; neg = false; }
-    const bare = sec.replace(/"[^"]*"/g, "");
-    if (/[yd]|mm(?!.*0)/i.test(bare) && !/[#0]/.test(bare)) {
-      if (/[hs]/i.test(bare)) return formatTime(v, sec);
-      const d = new Date(DAY0 + v * 864e5), Y = d.getUTCFullYear(), M = d.getUTCMonth() + 1, D = d.getUTCDate(), p2 = (x) => String(x).padStart(2, "0");
-      return sec.replace(/"([^"]*)"/g, "$1").replace(/yyyy/gi, Y).replace(/yy/gi, p2(Y % 100)).replace(/mm/g, p2(M)).replace(/(?<![A-Za-z])m(?![A-Za-z])/g, M).replace(/dd/gi, p2(D)).replace(/(?<![A-Za-z])d(?![A-Za-z])/gi, D);
-    }
-    const m = /([#0,]*0|#[#,]*)(\.([0#]+))?/.exec(sec); if (!m) return general(v);
-    const x = Math.abs(sec.includes("%") ? v * 100 : v), dec = m[3] || "", minD = (dec.match(/0/g) || []).length, maxD = dec.length;
-    let s = roundX(x, maxD).toFixed(maxD);
-    if (maxD > minD) s = s.replace(new RegExp(`0{1,${maxD - minD}}$`), "").replace(/\.$/, "");
-    if (m[1].includes(",")) { const [i, d] = s.split("."); s = i.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (d ? "." + d : ""); }
-    const lit = (t) => t.replace(/"([^"]*)"|([^"]+)/g, (_, q, u) => (q != null ? q : u.replace(/\\/g, "").replace(/[#0,?]/g, "")));
-    return (neg && roundX(x, maxD) !== 0 ? "-" : "") + lit(sec.slice(0, m.index)) + s + lit(sec.slice(m.index + m[0].length));
-  }
+  /** 표시 형식 - 공용 엔진(nexa-numfmt.js · 파이썬 numfmt.py 와 같은 규칙). TEXT 함수와 화면 표시가 같은 것을 쓴다 */
+  const formatValue = (v, fmt) => NF.text(v, fmt);
   const modF = (a, b) => { if (b === 0) throw new FErr("#DIV/0!"); return a - b * Math.floor(a / b); };
   const n0 = (c, A, sh, i, d) => Math.trunc(toNum(c.one(A, i, sh, d)));
+  // SUBTOTAL(함수 번호, 참조1, …) - Excel 규칙(sheet_calc.py _subtotal 과 같다): 1~11 · 101~111(AVERAGE COUNT COUNTA MAX MIN PRODUCT STDEV STDEVP SUM VAR VARP)
+  // 필터로 가린 행(탭 filter.rows)은 언제나 빼고, 101~111 은 손으로 숨긴 행(hiddenRows - 그룹 접기 포함)도 뺀다. 숨긴 열은 빼지 않는다. 참조 안의 다른 SUBTOTAL 칸은 건너뛴다(중첩 합계 방지)
+  const SUBTOTAL_FN = { 1: "AVERAGE", 2: "COUNT", 3: "COUNTA", 4: "MAX", 5: "MIN", 6: "PRODUCT", 7: "STDEV.S", 8: "STDEV.P", 9: "SUM", 10: "VAR.S", 11: "VAR.P" };
+  const rowSetOf = (list) => new Set((Array.isArray(list) ? list : []).map((x) => String(x)));
+  function subtotal(c, A, sh) {
+    const k = n0(c, A, sh, 0), fn = (k >= 1 && k <= 11) || (k >= 101 && k <= 111) ? SUBTOTAL_FN[k % 100] : null;
+    if (!fn || A.length < 2) throw new FErr("#VALUE!");
+    const args = A.slice(1).map((a0) => {
+      let a = c.refish(a0, sh); if (a[0] === "sref") a = c.refnode(a, sh);
+      if (a[0] !== "ref" && a[0] !== "range") return a0;
+      const s = c.sheet(a[1], sh); if (!s) throw new FErr("#REF!");
+      const [r1, c1, r2, c2] = a[0] === "ref" ? [a[2], a[3], a[2], a[3]] : c.bounds(a, s);
+      const hid = rowSetOf(s.filter && s.filter.rows); if (k > 100) for (const x of rowSetOf(s.hiddenRows)) hid.add(x);
+      const rows = [], cells = s.cells || {};
+      for (let r = r1; r <= r2; r++) {
+        if (hid.has(String(r + 1))) continue;
+        for (let cc = c1; cc <= c2; cc++) { const raw = cells[colName(cc) + (r + 1)]; if (raw && typeof raw === "object" && raw.f && /\b(?:SUBTOTAL|AGGREGATE)\s*\(/i.test(raw.f)) continue; rows.push([c.value(s, r, cc)]); }
+      }
+      return ["arr", new Rng(rows.length ? rows : [[null]])];
+    });
+    return FUNCS[fn](c, args, sh);
+  }
   const FUNCS = {
     SUM: (c, A, sh) => c.nums(A, sh).reduce((s, x) => s + x, 0),
     AVERAGE: (c, A, sh) => { const l = c.nums(A, sh); if (!l.length) throw new FErr("#DIV/0!"); return l.reduce((s, x) => s + x, 0) / l.length; },
@@ -837,7 +834,10 @@
     },
     FIND: findF(false), SEARCH: findF(true),
     VALUE: (c, A, sh) => { const v = c.one(A, 0, sh); if (isNum(v)) return v; const n = parseNumberText(toStr(v)); if (n === null) throw new FErr("#VALUE!"); return n; },
-    TEXT: (c, A, sh) => { const v = c.one(A, 0, sh), f = toStr(c.one(A, 1, sh)); let x; try { x = toNum(v); } catch (e) { return toStr(v); } return formatValue(x, f); },
+    TEXT: (c, A, sh) => {  // 글 값은 형식의 글 구역(@)으로 · 날짜로 보일 수 없는 값(음수 날짜 등)은 #VALUE!
+      const v = c.one(A, 0, sh), f = toStr(c.one(A, 1, sh)); let x; try { x = toNum(v); } catch (e) { return NF.text(toStr(v), f); }
+      const r = NF.format(x, f); if (r.bad) throw new FErr("#VALUE!"); return r.text;
+    },
     TODAY: () => serial(new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()))),
     NOW: () => { const t = new Date(); return serial(new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()))) + (t.getHours() * 3600 + t.getMinutes() * 60 + t.getSeconds()) / 86400; },
     DATE: (c, A, sh) => { let y = n0(c, A, sh, 0); const m = n0(c, A, sh, 1), d = n0(c, A, sh, 2); if (y < 1900) y += 1900; return serial(addMonths(new Date(Date.UTC(y, 0, 1)), m - 1)) + d - 1; },
@@ -857,7 +857,7 @@
     ROWS: (c, A, sh) => { const n = c.refish(A[0], sh); if (n[0] === "range" && n[4] < 0) return 1048576 - n[2]; return c.area(n, sh).rows.length; },  // 열 전체 A:A = 1048576
     COLUMNS: (c, A, sh) => { const n = c.refish(A[0], sh); if (n[0] === "range" && n[5] < 0) return 16384 - n[3]; const r = c.area(n, sh); return r.rows.length ? r.rows[0].length : 0; },
     INDIRECT: (c, A, sh) => c.ev(c.refnode(["fn", "INDIRECT", A], sh), sh), OFFSET: (c, A, sh) => c.ev(c.refnode(["fn", "OFFSET", A], sh), sh),
-    SUBTOTAL: (c, A, sh) => { const k = n0(c, A, sh, 0) % 100, fn = { 1: "AVERAGE", 2: "COUNT", 3: "COUNTA", 4: "MAX", 5: "MIN", 6: "PRODUCT", 9: "SUM" }[k]; if (!fn) throw new FErr("#VALUE!"); return FUNCS[fn](c, A.slice(1), sh); },
+    SUBTOTAL: (c, A, sh) => subtotal(c, A, sh),
     HYPERLINK: (c, A, sh) => {  // 값은 보이는 글 - 주소는 칸마다 links 에 둔다(시트 화면 Ctrl+클릭 이동, link())
       const v = A.length > 1 ? c.one(A, 1, sh) : c.one(A, 0, sh), id = c.ids[c.ids.length - 1];
       if (id) { const u = cellv(() => toStr(c.one(A, 0, sh))); if (!(u instanceof FErr)) c.links.set(id, u); }  // 값은 sheet_calc.py 와 같게 - 주소 오류는 값에 안 미친다
@@ -1038,7 +1038,12 @@
     return large ? l[l.length - k] : l[k - 1];
   };
   /** RANK.EQ(수, 범위, [0 내림차순 · 그 밖 오름차순]) - 같은 값은 같은 순위, 범위에 없으면 #N/A */
+  /** 참조여야 하는 인수(RANK 계열의 범위)에 배열 상수 {…} 를 주면 #VALUE! - Excel 은 그런 수식을 받지 않는다(sheet_calc._ref_only 와 같다) */
+  const REF_NODES = ["ref", "range", "name", "sref", "spill"], REF_FNS = ["INDIRECT", "OFFSET", "INDEX", "CHOOSE", "IF", "IFS", "SWITCH", "XLOOKUP", "LET"];  // sheet_calc.REF_NODES · REF_FNS 와 같다
+  const notRef = (n) => Array.isArray(n) && n.length > 0 && !(REF_NODES.includes(n[0]) || (n[0] === "fn" && REF_FNS.includes(n[1])));
+  const refOnly = (A, i) => { if (A[i] && notRef(A[i])) throw new FErr("#VALUE!"); };
   const rankEq = (c, A, sh) => {
+    refOnly(A, 1);
     const x = toNum(c.one(A, 0, sh)), l = c.nums([A[1]], sh), asc = toNum(opt(c, A, 2, sh, 0)) !== 0;
     if (!l.includes(x)) throw new FErr("#N/A");
     return 1 + l.filter((v) => (asc ? v < x : v > x)).length;
@@ -1291,6 +1296,7 @@
   /** 참조 노드(ref · range) 또는 null - ISREF · ISFORMULA · SHEET · CELL */
   const refOf = (c, a, sh) => { let n; try { n = c.refish(a, sh); if (n[0] === "sref") n = c.sref(n, sh); } catch (e) { if (e instanceof FErr) return null; throw e; } return n[0] === "ref" || n[0] === "range" ? n : null; };
   const rankAvg = (c, A, sh) => {
+    refOnly(A, 1);
     const x = x0(c, A, sh, 0), l = c.nums([A[1]], sh), asc = toNum(opt(c, A, 2, sh, 0)) !== 0, e = l.filter((v) => v === x).length;
     if (!e) throw new FErr("#N/A");
     return 1 + l.filter((v) => (asc ? v < x : v > x)).length + (e - 1) / 2;
@@ -1684,8 +1690,138 @@
     const c = new Calc(doc); c.at.push(parseRef(k) || [0, 0]); c.ids.push(sh.id + "!" + k);
     try { return c.ev(parse(String(src).replace(/^=/, "")), sh); } catch (e) { return e instanceof FErr ? e : new FErr("#VALUE!"); }
   }
-  const blank = () => { const sh = { id: "", name: "", cells: {} }; return { c: new Calc({ sheets: [sh] }), sh }; };
+
+  // ---------------------------------------------------------------- 조건부 서식 판정(sheet_calc.py cond_eval 과 같은 규칙 - tests/sheetcond_cases.json)
+  /** 수식 글의 상대 참조를 dr 행 · dc 열 옮긴다($ 고정 · 따옴표 글은 그대로 · 범위를 벗어나면 #REF!) - 조건부 서식 수식을 칸마다 */
+  function shiftRefs(src, dr, dc) {
+    const one = (p) => {
+      let m = /^(\$?)([A-Za-z]{1,3})(\$?)(\d+)$/.exec(p);
+      if (m) { const c = colIndex(m[2]) + (m[1] ? 0 : dc), r = +m[4] + (m[3] ? 0 : dr); return c < 0 || r < 1 ? null : m[1] + colName(c) + m[3] + r; }
+      if ((m = /^(\$?)([A-Za-z]{1,3})$/.exec(p))) { const c = colIndex(m[2]) + (m[1] ? 0 : dc); return c < 0 ? null : m[1] + colName(c); }
+      if ((m = /^(\$?)(\d+)$/.exec(p))) { const r = +m[2] + (m[1] ? 0 : dr); return r < 1 ? null : m[1] + r; }
+      return null;
+    };
+    let out = "", i = 0;
+    while (i < src.length) {
+      TOK.lastIndex = i; const m = TOK.exec(src);
+      if (!m || TOK.lastIndex === i) return out + src.slice(i);
+      i = TOK.lastIndex;
+      if (m[4]) { const ps = m[4].split(":").map(one); out += ps.some((p) => p == null) ? "#REF!" : (m[3] || "") + ps.join(":"); }
+      else out += m[0];
+    }
+    return out;
+  }
+  const CF_ICON_N = { "3Arrows": 3, "3ArrowsGray": 3, "3Flags": 3, "3TrafficLights1": 3, "3TrafficLights2": 3, "3Signs": 3, "3Symbols": 3, "3Symbols2": 3, "3Stars": 3, "3Triangles": 3,
+    "4Arrows": 4, "4ArrowsGray": 4, "4RedToBlack": 4, "4Rating": 4, "4TrafficLights": 4, "5Arrows": 5, "5ArrowsGray": 5, "5Rating": 5, "5Quarters": 5, "5Boxes": 5 };
+  const CF_CUTS = { 3: [33, 67], 4: [25, 50, 75], 5: [20, 40, 60, 80] };
+  const cfMix = (a, b, t) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("").toUpperCase();
+  function cfPctl(xs, p) { const s = [...xs].sort((a, b) => a - b), k = (s.length - 1) * p, f = Math.floor(k); return f + 1 < s.length ? s[f] + (s[f + 1] - s[f]) * (k - f) : s[f]; }
+  function cfStyle(st) {
+    const o = {}; if (!st) return o;
+    for (const k of ["fill", "color", "b", "i", "u", "strike"]) if (st[k]) o[k] = st[k];
+    if (st.bd) o.cfBd = st.bd;
+    return o;
+  }
+  /** 날짜 칸(일련번호)이 기간에 드나 - 주는 일요일부터(엑셀 기본) */
+  function cfPeriod(p, d, T) {
+    const ws = T - ((T + 6) % 7), ym = (n) => { const x = new Date(DAY0 + n * 864e5); return x.getUTCFullYear() * 12 + x.getUTCMonth(); }, m = ym(d) - ym(T);
+    return { today: d === T, yesterday: d === T - 1, tomorrow: d === T + 1, last7Days: d >= T - 6 && d <= T, thisWeek: d >= ws && d < ws + 7, lastWeek: d >= ws - 7 && d < ws,
+      nextWeek: d >= ws + 7 && d < ws + 14, thisMonth: m === 0, lastMonth: m === -1, nextMonth: m === 1 }[p] === true;
+  }
+  /** 탭의 조건부 서식 → Map(행*4096+열 → 덧씌울 것 {fill, color, b, i, u, strike, cfBd, cfBar{a, b, c, solid}, cfIcon{set, i, only}}).
+   *  conds 의 앞 규칙이 우선(엑셀 우선순위 1 = 맨 앞) - 같은 속성은 앞 규칙 것, 겹치지 않는 속성은 합친다. stop(True 일 경우 중지)이면 그 칸에서 뒤 규칙을 보지 않는다.
+   *  opt: rows · cols(열 전체 A:A 범위의 끝 - 없으면 칸이 있는 곳까지) · text(r, c, v)(보이는 글 - 없으면 값 그대로) · doc(수식 규칙의 다른 탭 참조) · today(일련번호) */
+  function condEval(sh, conds, opt) {
+    opt = opt || {};
+    const out = new Map(); if (!conds || !conds.length) return out;
+    const cells = sh.cells || {};
+    let R = opt.rows, C = opt.cols;
+    if (R == null || C == null) { let mr = 0, mc = 0; for (const k of Object.keys(cells)) { const p = parseRef(k); if (p) { mr = Math.max(mr, p[0] + 1); mc = Math.max(mc, p[1] + 1); } } if (R == null) R = mr; if (C == null) C = mc; }
+    const raw = (r, c) => cells[colName(c) + (r + 1)];
+    const val = (r, c) => { const x = raw(r, c); return x == null ? null : typeof x === "object" ? (x.v === undefined ? null : x.v) : x; };
+    const text = opt.text || ((r, c, v) => { if (v == null) return ""; const x = raw(r, c); return typeof v === "number" && x && typeof x === "object" && x.fmt ? NF.text(v, x.fmt) : toStr(v); });
+    const today = opt.today != null ? opt.today : (() => { const d = new Date(); return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - DAY0) / 864e5); })();
+    const part = (s) => {
+      const [a, b] = String(s).replace(/\$/g, "").toUpperCase().split(":"), e = b || a;
+      let m1 = /^([A-Z]{1,3})(\d+)$/.exec(a), m2 = /^([A-Z]{1,3})(\d+)$/.exec(e), g;
+      if (m1 && m2) g = { r1: +m1[2] - 1, c1: colIndex(m1[1]), r2: +m2[2] - 1, c2: colIndex(m2[1]) };
+      else if (b && /^[A-Z]{1,3}$/.test(a) && /^[A-Z]{1,3}$/.test(b)) g = { r1: 0, c1: colIndex(a), r2: R - 1, c2: colIndex(b) };
+      else if (b && /^\d+$/.test(a) && /^\d+$/.test(b)) g = { r1: +a - 1, c1: 0, r2: +b - 1, c2: C - 1 };
+      else return null;
+      g = { r1: Math.min(g.r1, g.r2), c1: Math.min(g.c1, g.c2), r2: Math.min(Math.max(g.r1, g.r2), R - 1), c2: Math.min(Math.max(g.c1, g.c2), C - 1) };
+      return g.r1 <= g.r2 && g.c1 <= g.c2 ? g : null;
+    };
+    let calc = null;
+    const evalF = (src, r, c) => {
+      if (!calc) calc = new Calc(opt.doc || { sheets: [sh] });
+      calc.at.push([r, c]); calc.ids.push(sh.id + "!" + colName(c) + (r + 1));
+      try { const v = calc.ev(parse(src), sh); return v instanceof Rng ? v.vals[0] : v; } catch (e) { return null; } finally { calc.at.pop(); calc.ids.pop(); }
+    };
+    const fin = (v) => typeof v === "number" && isFinite(v), stopped = new Set();
+    for (const cd of conds) {
+      if (!cd || !cd.type) continue;
+      const gs = String(cd.range || "").split(/\s+/).filter(Boolean).map(part).filter(Boolean), pts = [];
+      for (const g of gs) for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) { const v = val(r, c); pts.push([r, c, v, text(r, c, v)]); }
+      if (!pts.length) continue;
+      const nums = pts.map((q) => q[2]).filter(fin), t = cd.type, v1 = cd.value, v2 = cd.value2;
+      const n1 = typeof v1 === "number" ? v1 : parseFloat(v1), n2 = typeof v2 === "number" ? v2 : parseFloat(v2);
+      let test = null, put = null;
+      if (t === "scale") {
+        if (!nums.length) continue;
+        const lo = Math.min(...nums), hi = Math.max(...nums), cs = cd.colors && cd.colors.length >= 2 ? cd.colors : ["#FFFFFF", "#63BE7B"];
+        if (cs.length >= 3) { const mid = cfPctl(nums, 0.5); put = (v) => (fin(v) ? { fill: v <= mid ? cfMix(cs[0], cs[1], mid === lo ? 1 : (v - lo) / (mid - lo)) : cfMix(cs[1], cs[2], hi === mid ? 1 : (v - mid) / (hi - mid)) } : null); }
+        else put = (v) => (fin(v) ? { fill: cfMix(cs[0], cs[cs.length - 1], hi === lo ? 1 : (v - lo) / (hi - lo)) } : null);
+      } else if (t === "bar") {
+        if (!nums.length) continue;
+        const b = cd.bar || {}, lo = typeof b.min === "number" ? b.min : Math.min(0, ...nums), hi = typeof b.max === "number" ? b.max : Math.max(0, ...nums);
+        if (!(hi > lo)) continue;
+        const at = (x) => (Math.min(Math.max(x, lo), hi) - lo) / (hi - lo), ax = at(0);
+        put = (v) => (fin(v) ? { cfBar: { a: Math.min(ax, at(v)), b: Math.max(ax, at(v)), c: v < 0 ? b.neg || "#FF0000" : b.color || "#638EC6", ...(b.solid ? { solid: true } : {}) } } : null);
+      } else if (t === "icons") {
+        if (!nums.length) continue;
+        const ic = cd.icons || {}, set = CF_ICON_N[ic.set] ? ic.set : "3Arrows", n = CF_ICON_N[set], cut = Array.isArray(ic.cut) && ic.cut.length === n - 1 ? ic.cut : CF_CUTS[n];
+        const lo = Math.min(...nums), hi = Math.max(...nums);
+        put = (v) => { if (!fin(v)) return null; let i = 0; for (const p of cut) if (v >= lo + (hi - lo) * p / 100) i++; return { cfIcon: { set, i: ic.rev ? n - 1 - i : i, ...(ic.only ? { only: true } : {}) } }; };
+      } else if (t === "formula") {
+        const g0 = gs[0], src = String(v1 == null ? "" : v1).replace(/^=/, "");
+        test = (v, tx, r, c) => { const x = evalF(shiftRefs(src, r - g0.r1, c - g0.c1), r, c); return x === true || (fin(x) && x !== 0); };
+      } else if (t === "dup" || t === "unique") {
+        const cnt = new Map(); for (const q of pts) if (q[3] !== "") cnt.set(q[3], (cnt.get(q[3]) || 0) + 1);
+        test = t === "dup" ? (v, tx) => tx !== "" && cnt.get(tx) > 1 : (v, tx) => tx !== "" && cnt.get(tx) === 1;
+      } else if (t === "top" || t === "bottom") {
+        const srt = [...nums].sort((a, b) => (t === "top" ? b - a : a - b)), k = cd.pct ? Math.max(1, Math.floor(nums.length * (n1 || 10) / 100)) : n1 || 10, cut = srt[Math.max(0, Math.min(srt.length, k) - 1)];
+        test = (v) => fin(v) && (t === "top" ? v >= cut : v <= cut);
+      } else if (t === "above" || t === "below") {
+        if (!nums.length) continue;
+        const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
+        test = (v) => fin(v) && (t === "above" ? (cd.eq ? v >= avg : v > avg) : cd.eq ? v <= avg : v < avg);
+      } else if (t === "text") {
+        const w = String(v1 == null ? "" : v1).toLowerCase(), op = cd.op || "contains";
+        test = (v, tx) => { const s = tx.toLowerCase(); return op === "notContains" ? !s.includes(w) : tx !== "" && (op === "begins" ? s.startsWith(w) : op === "ends" ? s.endsWith(w) : s.includes(w)); };
+      } else if (t === "blank" || t === "noblank") test = (v) => (v == null || (typeof v === "string" && v.trim() === "")) === (t === "blank");
+      else if (t === "error" || t === "noerror") test = (v) => (typeof v === "string" && ERRS.includes(v)) === (t === "error");
+      else if (t === "date") test = (v) => fin(v) && cfPeriod(String(v1), Math.floor(v), today);
+      else if (t === "between" || t === "notBetween") test = (v) => fin(v) && !isNaN(n1) && !isNaN(n2) && (v >= Math.min(n1, n2) && v <= Math.max(n1, n2)) === (t === "between");
+      else if (["gt", "ge", "lt", "le", "eq", "ne"].includes(t)) {
+        const num = !isNaN(n1);
+        test = (v, tx) => {
+          if (num && !fin(v)) return false;
+          const a = num ? v : tx, b = num ? n1 : String(v1);
+          return { gt: a > b, ge: a >= b, lt: a < b, le: a <= b, eq: a === b, ne: a !== b }[t];
+        };
+      } else continue;
+      const sty = cfStyle(cd.style);
+      for (const [r, c, v, tx] of pts) {
+        const key = r * 4096 + c; if (stopped.has(key)) continue;
+        let add;
+        if (put) { add = put(v); if (!add) continue; } else { if (!test(v, tx, r, c)) continue; add = sty; if (cd.stop) stopped.add(key); }
+        const cur = out.get(key); out.set(key, cur ? { ...add, ...cur } : { ...add });
+      }
+    }
+    return out;
+  }
+  const blank =() => { const sh = { id: "", name: "", cells: {} }; return { c: new Calc({ sheets: [sh] }), sh }; };
   const VOLATILE = ["NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT"];  // 휘발성 함수(엑셀 - 계산할 때마다 다시) 가운데 여기 있는 것. CELL · INFO 는 아직 없다
-  const API = { recalc, cell, link, evalText, setVba, sheetFn, vba: null, parse, tokenize, formatValue, parseNumberText, FUNCS: Object.keys(FUNCS), VOLATILE, FErr };
+  const API = { recalc, cell, link, evalText, condEval, shiftRefs, CF_ICON_N, setVba, sheetFn, vba: null, parse, tokenize, formatValue, parseNumberText, FUNCS: Object.keys(FUNCS), VOLATILE, FErr };
   if (typeof module === "object" && module.exports) module.exports = API; else root.NexaCalc = API;
 })(typeof window !== "undefined" ? window : globalThis);

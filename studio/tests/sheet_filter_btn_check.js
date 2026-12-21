@@ -36,7 +36,7 @@ eq("병합 머리 칸 = 병합 시작 칸 td 에", /x\.mergeAt\(sh, g\.r1, c\)/.
 eq("tbody 에 fltLay(옛 선택자 #fltLay .flt 유지)", /body\.id = "fltLay"/.test(rfb), true);
 eq("스크롤 때 좌표를 옮기는 길이 없다(placeFilterBtns 없음 · onGridScroll 에서 부르지 않음)", [/function placeFilterBtns/.test(sx), /placeFilterBtns/.test(sj), /placeFilterBtns/.test(scroll)], [false, false, false]);
 eq("격자를 다시 그리면 끝에서 칸 안 표지를 다시 붙인다(가상 스크롤 · 확대)", /renderMarks\(\); renderDrawings\(\);\n    if \(window\.NexaSheetX && NexaSheetX\.onGrid\) NexaSheetX\.onGrid\(\);/.test(fnOf(sj, "renderGrid")), true);
-eq("NexaSheetX.onGrid = 필터 ▼ → 유효성 ▼ → 목록 밖 값(필터가 먼저 - 유효성 ▼ 가 필터 ▼ 를 비켜 선다)", /renderFilterBtns, onGrid: \(\) => \{ renderFilterBtns\(\); renderDv\(\); dvMarks\(\); \},/.test(sx), true);
+eq("NexaSheetX.onGrid = 필터 ▼ → 유효성 ▼ → 목록 밖 값(필터가 먼저 - 유효성 ▼ 가 필터 ▼ 를 비켜 선다)", /renderFilterBtns, onGrid: \(\) => \{ renderFilterBtns\(\); renderDv\(\); dvMarks\(\);( \w+\(\);)* \},/.test(sx), true);
 eq("두 번 누름 · 오른쪽 클릭이 칸으로 새지 않는다(필터 ▼ · 유효성 ▼)", /\["dblclick", "contextmenu"\]\) document\.addEventListener\(ev, \(e\) => \{ if \(e\.target\.closest && e\.target\.closest\("#fltLay \.flt, #dvBtn"\)\)/.test(sx), true);
 eq("CSS - 스크롤 쪽 머리 칸은 relative(고정 칸 sticky 는 그대로) · 단추 z-index 없음(고정 칸 밑으로 들어간다)",
   [/#grid td\.fh:not\(\.fz\) \{ position: relative; \}/.test(html), /#grid td\.fh:not\(\.ovs\) \{ overflow: visible; \}/.test(html), /#fltLay \.flt \{[^}]*z-index/.test(html)], [true, true, false]);

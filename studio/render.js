@@ -815,6 +815,8 @@
 
   // ---------- 차트(chart) - 데이터에서 SVG 로 그린다. PPTX 는 PowerPoint 차트(export_pptx.do_chart, 같은 색·범례·눈금 규칙 - 그림은 PowerPoint 가 그린다)
   const CHART_PALETTE = ["primary", "#4C7A9E", "#E0A458", "#7BAE7F", "#B57BA6", "#8C8C8C", "#D97B66", "#5FA8A3"];
+  /** 차트 종류 목록 [키, 아이콘, 이름] - 슬라이드 차트 메뉴 · 속성(studio.js)과 시트 차트(sheetchart.js)가 같은 목록을 쓴다. elChart · export_pptx.CHART_TYPES · export_xlsx.CHART_XL 과 같은 키 */
+  const CHART_KINDS = [["column", "▮▮", "세로 막대"], ["stackedColumn", "▮", "누적 세로 막대"], ["stackedColumn100", "▮%", "세로 100%"], ["bar", "▬", "가로 막대"], ["stackedBar", "▬▬", "누적 가로"], ["stackedBar100", "▬%", "가로 100%"], ["line", "⟋", "꺾은선"], ["area", "◢", "영역"], ["combo", "▮⟋", "콤보 막대+선"], ["pie", "◔", "원형"], ["doughnut", "◎", "도넛"]];
   const chartColor = (el, i) => color((el.colors && el.colors[i]) || CHART_PALETTE[i % CHART_PALETTE.length]) || "#888";
   /** 축 눈금 - 최댓값을 1·2·5 단위로 올려 5칸 안팎 (common.chart_axis 와 같은 규칙) */
   function chartAxis(max, min) {
@@ -1249,7 +1251,7 @@
 .rs-cell>.rs-ct{white-space:pre-wrap;word-break:keep-all;flex:1}`;
   }
 
-  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, markEsc, markUnesc, markJoin, markWrap, markItalic, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, resolveEdges, tableEdges, chartAxis, chartData, chartFmt, comboLines, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, paraSpec, BULLET_LVL, bgSpec, bgCss, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
+  const api = { setLazy, setDeckFonts, presetFonts, fontRole, fontFace, fontNames, setTokens, setLangs, langOf, color, colorAlpha, fillSpec, fillCss, radius, runs, plain, markEsc, markUnesc, markJoin, markWrap, markItalic, hlSQL, hlPython, codeLines, planRuns, tableGrid, tableMerges, resolveEdges, tableEdges, chartAxis, chartData, chartFmt, comboLines, chartKinds: CHART_KINDS, elChart, tableToObj, objToTable, iconNames, bulletRows, bulletNum, numHang, markerNum, numLabel, paraSpec, BULLET_LVL, bgSpec, bgCss, shapePath, shapeNames, shapeRect, strokeCss, renderElement, renderSlide, css, esc, lineBox };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.Render = api;
 })(typeof window !== "undefined" ? window : globalThis);

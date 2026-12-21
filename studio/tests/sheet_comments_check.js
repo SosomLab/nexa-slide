@@ -68,7 +68,7 @@ function fnOf(src, name) {
     ${lineOf("merges")}
     const SC = NexaSheetCmt, clone = (o) => JSON.parse(JSON.stringify(o));
     function eachCell(g, fn) { for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) fn(r, c, key(r, c)); }
-    const shiftFormula = (f) => f, growSize = () => {}, cutFollow = () => {}, setInput = (sh, k, t) => { sh.cells[k] = t; };
+    const shiftFormula = (f) => f, growSize = () => {}, cutFollow = () => {}, setInput = (sh, k, t) => { sh.cells[k] = t; }, lockedIn = () => false;  // 시트 보호(잠긴 칸)는 이 검사 밖
     const parseTsv = (t) => t.split("\\n").map((l) => l.split("\\t"));
     const sh = { id: "t01", cells: {} }, S = { deck: { sheets: [sh] }, clip: null, sel: { r1: 0, c1: 0, r2: 0, c2: 0 }, cur: null, anchor: null };
     const sheet = () => sh, mutate = (fn) => fn();

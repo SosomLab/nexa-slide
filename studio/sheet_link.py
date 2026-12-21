@@ -15,26 +15,22 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import numfmt  # noqa: E402
 import sheet_calc  # noqa: E402
 
 
 def display(raw):
-    """셀 → 화면에 보이는 글(sheet.js display 와 같은 규칙의 하위 집합)."""
+    """셀 → 화면에 보이는 글(sheet.js display 와 같은 규칙 - 공용 표시 형식 엔진 numfmt.py = nexa-numfmt.js). 오류 값은 그대로."""
     o = raw if isinstance(raw, dict) else {"v": raw}
     v = o.get("v")
     if v is None:
         return ""
-    if isinstance(v, bool):
-        return "TRUE" if v else "FALSE"
-    if isinstance(v, (int, float)):
-        fmt = o.get("fmt")
-        if fmt and fmt not in ("General", "@"):
-            try:
-                return sheet_calc.format_value(v, fmt)
-            except Exception:  # noqa: BLE001 - 모르는 형식은 일반으로
-                pass
-        return sheet_calc.general(v)
-    return str(v)
+    if isinstance(v, str) and v in sheet_calc.ERRS:
+        return v
+    try:
+        return numfmt.text(v, o.get("fmt"))
+    except Exception:  # noqa: BLE001 - 모르는 형식은 일반으로
+        return numfmt.general(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)
 
 
 def find_tab(doc, tab):
