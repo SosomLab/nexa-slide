@@ -64,17 +64,29 @@ def col_index(s):
     return n - 1
 
 
+_COLS = {}  # 열 번호 → 이름 기억(순수 함수 - 칸 읽기마다 부른다)
+
+
 def col_name(c):
-    s = ""
+    s = _COLS.get(c)
+    if s is not None:
+        return s
+    k, s = c, ""
     c += 1
     while c:
         c, m = divmod(c - 1, 26)
         s = chr(65 + m) + s
+    if 0 <= k < 16384:
+        _COLS[k] = s
     return s
 
 
+_REF1 = re.compile(r"\$?([A-Za-z]{1,3})\$?(\d+)")
+_COLONLY, _ROWONLY = re.compile(r"\$?[A-Za-z]{1,3}"), re.compile(r"\$?\d+")
+
+
 def parse_ref(s):
-    m = re.fullmatch(r"\$?([A-Za-z]{1,3})\$?(\d+)", s.strip())
+    m = _REF1.fullmatch(s.strip())
     return (int(m.group(2)) - 1, col_index(m.group(1))) if m else None
 
 
@@ -98,7 +110,8 @@ def tokenize(src):
             else:
                 out.append(("ref", g[3], sheet))
         elif g[4]:
-            out.append(("fn", re.sub(r"^(?:_XL(?:FN|WS)\.)+", "", g[4].upper())))  # 파일에 저장된 새 함수 접두사(_xlfn.TEXTJOIN)
+            fn = g[4].upper()
+            out.append(("fn", re.sub(r"^(?:_XL(?:FN|WS)\.)+", "", fn) if fn.startswith("_XL") else fn))  # 파일에 저장된 새 함수 접두사(_xlfn.TEXTJOIN)
         elif g[5]:
             out.append(("bool", g[5].upper() == "TRUE"))
         elif g[6]:
@@ -115,8 +128,9 @@ def tokenize(src):
     return out
 
 
-def parse(src):
-    T, p = tokenize(src), [0]
+def parse(src, T=None):
+    """수식 글 → 구문 트리. T = 이미 나눈 토큰(같은 글을 tokenize 한 것 - Calc.is_dyn 이 나눠 둔 것을 다시 쓴다)."""
+    T, p = (tokenize(src) if T is None else T), [0]
 
     def peek():
         return T[p[0]] if p[0] < len(T) else None
@@ -133,11 +147,12 @@ def parse(src):
     def binl(nxt, ops):
         def f():
             a = nxt()
-            while peek() and peek()[0] == "op" and peek()[1] in ops:
-                op = peek()[1]
+            while True:  # 토큰을 한 번만 본다
+                t = peek()
+                if not (t and t[0] == "op" and t[1] in ops):
+                    return a
                 p[0] += 1
-                a = ("bin", op, a, nxt())
-            return a
+                a = ("bin", t[1], a, nxt())
         return f
 
     def unary():
@@ -180,9 +195,9 @@ def parse(src):
                 a = parse_ref(t[1])
                 return ("spill", t[2], a[0], a[1])
             ends = t[1].split(":")
-            if re.fullmatch(r"\$?[A-Za-z]{1,3}", ends[0]):  # 열 전체 A:A - 끝 행은 계산할 때 그 탭의 데이터 끝으로
+            if _COLONLY.fullmatch(ends[0]):  # 열 전체 A:A - 끝 행은 계산할 때 그 탭의 데이터 끝으로
                 return ("range", t[2], 0, col_index(ends[0].lstrip("$")), -1, col_index(ends[-1].lstrip("$")))
-            if re.fullmatch(r"\$?\d+", ends[0]):  # 행 전체 1:1
+            if _ROWONLY.fullmatch(ends[0]):  # 행 전체 1:1
                 return ("range", t[2], int(ends[0].lstrip("$")) - 1, 0, int(ends[-1].lstrip("$")) - 1, -1)
             a = parse_ref(ends[0])
             b = parse_ref(ends[-1])
@@ -453,6 +468,8 @@ class Calc:
         self.depth = 0  # LAMBDA 부르기 깊이
         self.keep = None  # keep(탭, 칸, raw) 가 참인 수식 칸은 저장된 값 그대로(recalc keep - 수동 계산 · 시트 계산)
         self.softs, self.cyc, self.trail, self.skip, self.todo = {}, 0, [], set(), {}  # 수식 → INDEX·XLOOKUP 넘침 후보인가 · 순환 만난 수 · 계산한 칸 순서 · 미리 계산을 미룬 칸 · 탭 → 아직 계산하지 않은 기준 칸(행 순서)
+        self.toks = {}  # 수식 → is_dyn 이 나눈 토큰(아직 구문 트리를 만들지 않은 수식만 - cell 이 parse 에 넘기고 지운다)
+        self.rolls, self.hols = 0, {}  # probe 가 계산한 값을 되돌린 수 · 휴일 범위 기억 (탭, 범위) → (rolls, 휴일 집합) - _holidays 참고
 
     def kept(self, sh, k):
         """다시 계산하지 않고 저장된 값을 쓰는 수식 칸인가."""
@@ -520,16 +537,23 @@ class Calc:
     def is_dyn(self, raw):
         if raw.get("da"):
             return True
-        if raw["f"] not in self.dyn:
-            self.dyn[raw["f"]] = dynamic(raw)
-        return self.dyn[raw["f"]]
+        f = raw["f"]
+        if f not in self.dyn:  # 한 번 토큰으로 나눠 동적 배열인가 · INDEX·XLOOKUP 넘침 후보인가를 같이 정한다(dynamic · soft 와 같은 판정 - 둘이 따로 나누면 세 번)
+            try:
+                T = tokenize(f[1:] if f.startswith("=") else f)
+            except FErr:
+                T = ()
+            else:
+                if f not in self.ast:
+                    self.toks[f] = T
+            d = any((t[0] == "fn" and t[1] in DYN) or (t[0] == "ref" and len(t) > 3) for t in T)
+            self.dyn[f], self.softs[f] = d, not d and any(t[0] == "fn" and t[1] in SOFT for t in T)
+        return self.dyn[f]
 
     def is_soft(self, raw):
         """결과가 배열일 때만 넘치는 수식인가(INDEX · XLOOKUP 을 쓰고 동적 배열 함수는 없는) - sheetcalc.js isSoft 와 같다."""
         if self.is_dyn(raw):
             return False
-        if raw["f"] not in self.softs:
-            self.softs[raw["f"]] = soft(raw)
         return self.softs[raw["f"]]
 
     def probe(self, sh, k, key):
@@ -541,6 +565,7 @@ class Calc:
             return
         gone = set(self.trail[t0:])
         del self.trail[t0:]
+        self.rolls += 1  # 기억해 둔 휴일 집합이 되돌린 값을 담았을 수 있다 - 다음에 다시 읽는다
         for x in gone:
             self.memo.pop(x, None)
             self.extent.pop(x, None)
@@ -596,18 +621,26 @@ class Calc:
         tab = None if s is sh else s.get("name")
         return ("ref", tab, ra, ca) if ra == rb and ca == cb else ("range", tab, ra, ca, rb, cb)
 
-    def spilled(self, sh, r, c):
-        """빈 칸(또는 넘친 칸)의 값 - 왼쪽 위의 동적 배열 수식을 먼저 계산해 넘친 값이 있으면 그것."""
+    def anchor_list(self, sh):
+        """탭의 넘칠 수 있는 수식 칸(동적 배열 · INDEX·XLOOKUP) [(위치, 칸, INDEX·XLOOKUP 인가, 칸 순서)] - 탭마다 한 번 만든다."""
         sid = sh.get("id")
         if sid not in self.anchors:
             anchors = [(p, k, not self.is_dyn(raw)) for k, raw in (sh.get("cells") or {}).items()
                        if isinstance(raw, dict) and raw.get("f") and (self.is_dyn(raw) or self.is_soft(raw)) and (p := parse_ref(k))]
             self.anchors[sid] = [(p, k, sft, n) for n, (p, k, sft) in enumerate(anchors)]
+        return self.anchors[sid]
+
+    def spilled(self, sh, r, c):
+        """빈 칸(또는 넘친 칸)의 값 - 왼쪽 위의 동적 배열 수식을 먼저 계산해 넘친 값이 있으면 그것."""
+        sid = sh.get("id")
         # 아직 계산하지 않은 기준 칸만 행 순서로(todo) - 이분으로 이 칸보다 위(ar ≤ r)인 앞부분만 보고, 계산이 끝난 것은 빼 나간다. 고르는 순서는 칸 순서 그대로(n)
         todo = self.todo.get(sid)
         if todo is None:
-            todo = sorted((a for a in self.anchors[sid] if (sid, a[1]) not in self.memo), key=lambda a: (a[0][0], a[3]))
+            todo = sorted((a for a in self.anchor_list(sh) if (sid, a[1]) not in self.memo), key=lambda a: (a[0][0], a[3]))
             self.todo[sid] = todo
+        if not todo:  # 계산을 기다리는 기준 칸이 없다(넘침이 없는 탭 · 다 계산했다) - 아래 고르기·지우기가 할 일이 없으니 넘친 값만 본다(결과 같음)
+            hit = self.spill.get((sid, r, c))
+            return hit[0] if hit else None
         pick = sorted((a for a in todo[:bisect.bisect_right(todo, r, key=lambda a: a[0][0])] if a[0][1] <= c), key=lambda a: a[3])
         for _, k, sft, _ in pick:
             if (sid, k) in self.memo or (sid, k) in self.busy:
@@ -694,7 +727,7 @@ class Calc:
         try:
             if f not in self.ast:
                 try:
-                    self.ast[f] = parse(f[1:] if f.startswith("=") else f)
+                    self.ast[f] = parse(f[1:] if f.startswith("=") else f, self.toks.pop(f, None))
                 except FErr as e:
                     self.ast[f] = ("err", e.code)
             v = self.ev(self.ast[f], sh)
@@ -1076,6 +1109,21 @@ def _subtotal(c, A, sh):
     fn = _SUBTOTAL_FN.get(k % 100) if (1 <= k <= 11 or 101 <= k <= 111) else None
     if not fn or len(A) < 2:
         raise FErr("#VALUE!")
+    for i in range(1, len(A)):  # 참조 인수가 OFFSET 이면 행·열·높이·너비를 한 번만 계산해 넣는다 - 배열이면 원소마다 참조를 따로(참조 배열)
+        n = c.deref(A[i], sh)
+        if n[0] != "fn" or n[1] != "OFFSET" or len(n[2]) < 2:
+            continue
+        B, arr = list(n[2]), {}
+        for j in range(1, min(len(B), 5)):
+            if B[j][0] != "lit":
+                v = c.ev(B[j], sh)
+                B[j] = ("lit", v)
+                if isinstance(v, Rng) and len(v.vals) > 1:
+                    arr[j] = v
+        A = list(A)
+        A[i] = ("fn", "OFFSET", B)
+        if arr:
+            return _subtotal_each(c, A, i, arr, sh)
     args = []
     for a0 in A[1:]:
         a = c.refish(a0, sh)
@@ -1104,6 +1152,24 @@ def _subtotal(c, A, sh):
                 rows.append([c.value(s, r, cc)])
         args.append(("arr", Rng(rows or [[None]])))
     return FUNCS[fn](c, args, sh)
+
+
+def _subtotal_each(c, A, i, arr, sh):
+    """SUBTOTAL(103, OFFSET(Q11:Q454, ROW(…)-MIN(ROW(…)), 0, 1)) - OFFSET 의 행·열·높이·너비 가운데 배열인 것(arr {인수 자리: Rng})의 원소마다
+    OFFSET 참조를 따로 만들어 SUBTOTAL 을 계산한 같은 꼴의 배열(엑셀 참조 배열 - "보이는 행 중 ▶ 인 칸 수" 관용구). 한 칸·한 줄인 배열은 늘려 쓴다."""
+    big = max(arr.values(), key=lambda v: len(v.vals))
+    h, w = len(big.rows), len(big.rows[0])
+    pick = lambda v, r, q: v.rows[r if len(v.rows) > 1 else 0][q if len(v.rows[0]) > 1 else 0]  # noqa: E731
+    B = A[i][2]
+
+    def el(r, q):
+        C = list(B)
+        for j, v in arr.items():
+            C[j] = ("lit", pick(v, r, q))
+        D = list(A)
+        D[i] = ("fn", "OFFSET", C)
+        return _subtotal(c, D, sh)
+    return Rng([[_cellv(el, r, q) for q in range(w)] for r in range(h)])
 
 
 def _rows_cols(which):
@@ -1606,7 +1672,10 @@ def _concat(c, A, sh):
 
 
 def _value(c, A, sh):
+    """VALUE - 빈 칸 참조(None)는 0, 빈 글 ""(상수 · 수식이 낸 "")는 #VALUE! (엑셀 - 실제 통합 문서 캐시값과 같다). 배열이면 칸마다 - 빈 칸은 0."""
     v = c.one(A, 0, sh)
+    if v is None:
+        return 0
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return v
     n = parse_number_text(to_str(v))
@@ -1934,10 +2003,34 @@ def _datedif(c, A, sh):
     raise FErr("#NUM!")
 
 
+def _hol_key(c, n, sh):
+    """휴일 인수를 기억해도 되는 꼴이면 (탭, 범위) 열쇠, 아니면 None.
+    칸 참조 · 범위 참조만(이름 · 표 참조 · 함수 결과는 계산하는 칸 · LET 묶음에 따라 달라질 수 있다), 그리고 그 탭에 넘칠 수 있는 수식(동적 배열 ·
+    INDEX · XLOOKUP)이 하나도 없을 때만 - 그러면 빈 칸은 늘 빈 칸이다(나중에 계산되는 기준 칸이 넘쳐 들어와 값이 생길 수 없다)."""
+    if n[0] not in ("ref", "range"):
+        return None
+    s = c.sheet(n[1], sh)
+    if s is None or c.anchor_list(s):
+        return None
+    return (id(s),) + (c.bounds(n, s) if n[0] == "range" else (n[2], n[3], n[2], n[3]))
+
+
 def _holidays(c, A, i, sh):
+    """휴일 인수 → 날짜 일련번호 집합. 같은 (탭, 범위)는 한 계산기(recalc 한 번 · 조건부 서식 판정 한 번) 안에서 한 번만 읽는다.
+    기억이 낡지 않는 까닭: 계산기는 계산 도중 칸을 고치지 않는다(상수 칸은 그대로 · 수식 칸은 memo 에 한 번 정해지면 그대로).
+    예외는 ① 넘친 값이 나중에 생기는 것 - 넘칠 수식이 있는 탭은 기억하지 않는다(_hol_key) ② 순환 - 읽는 동안 순환을 만났으면(cyc 증가 ·
+    계산 중인 칸을 #REF! 로 읽음) 기억하지 않는다 ③ probe 의 되돌림(memo 에서 값을 지움) - rolls 가 바뀌면 다시 읽는다. 읽다 오류가 나면 기억하지 않는다."""
     if i >= len(A) or A[i] == ("lit", None):
         return set()
-    return {int(to_num(v)) for v in c.area(A[i], sh).vals if v not in (None, "")}
+    key = _hol_key(c, A[i], sh)
+    hit = c.hols.get(key) if key is not None else None
+    if hit is not None and hit[0] == c.rolls:
+        return hit[1]
+    cyc0, rolls0 = c.cyc, c.rolls
+    hol = frozenset(int(to_num(v)) for v in c.area(A[i], sh).vals if v not in (None, ""))
+    if key is not None and c.cyc == cyc0 and c.rolls == rolls0:
+        c.hols[key] = (rolls0, hol)
+    return hol
 
 
 def _networkdays(c, A, sh):

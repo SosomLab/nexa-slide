@@ -56,8 +56,9 @@
     }
     return out;
   }
-  function parse(src) {
-    const T = tokenize(src); let p = 0;
+  /** 수식 글 → 구문 트리. T = 이미 나눈 토큰(같은 글을 tokenize 한 것 - Calc.isDyn 이 나눠 둔 것을 다시 쓴다 · sheet_calc.py parse 와 같다) */
+  function parse(src, T) {
+    if (!T) T = tokenize(src); let p = 0;
     const peek = () => T[p], isOp = (v) => T[p] && T[p][0] === "op" && T[p][1] === v;
     const eat = (v) => { if (!isOp(v)) throw new FErr("#NAME?"); p++; };
     const binl = (nxt, ops) => () => { let a = nxt(); while (T[p] && T[p][0] === "op" && ops.includes(T[p][1])) { const op = T[p++][1]; a = ["bin", op, a, nxt()]; } return a; };
@@ -239,7 +240,7 @@
   /** LAMBDA 값 - 매개변수 이름·본문·만든 곳의 LET 이름 묶음 */
   class Lam { constructor(params, body, scope) { this.params = params; this.body = body; this.scope = scope; } }
   class Calc {
-    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.ast = new Map(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.dyn = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.softs = new Map(); this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); }
+    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.ast = new Map(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.dyn = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.softs = new Map(); this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); this.rolls = 0; this.hols = new Map(); this.toks = new Map(); }
     /** f(…) 의 f - LET 이름이나 이름 정의에 담긴 LAMBDA(없으면 null) */
     lamOf(nm, sh) {
       for (let i = this.scope.length - 1; i >= 0; i--) if (this.scope[i].has(nm)) { const v = this.scope[i].get(nm); return v instanceof Lam ? v : null; }
@@ -278,13 +279,16 @@
     }
     isDyn(raw) {
       if (raw.da) return true;
-      if (!this.dyn.has(raw.f)) { let d = false; try { d = tokenize(raw.f.replace(/^=/, "")).some((t) => (t[0] === "fn" && DYN.has(t[1])) || (t[0] === "ref" && t.length > 3)); } catch (e) { /* 문법 오류 */ } this.dyn.set(raw.f, d); }
+      if (!this.dyn.has(raw.f)) {  // 한 번 토큰으로 나눠 동적 배열인가 · INDEX·XLOOKUP 넘침 후보인가를 같이 정한다(구문 트리를 아직 만들지 않은 수식이면 토큰을 parse 에 넘긴다)
+        let T = []; try { T = tokenize(raw.f.replace(/^=/, "")); if (!this.ast.has(raw.f)) this.toks.set(raw.f, T); } catch (e) { /* 문법 오류 */ }
+        const d = T.some((t) => (t[0] === "fn" && DYN.has(t[1])) || (t[0] === "ref" && t.length > 3));
+        this.dyn.set(raw.f, d); this.softs.set(raw.f, !d && T.some((t) => t[0] === "fn" && SOFT.has(t[1])));
+      }
       return this.dyn.get(raw.f);
     }
     /** 결과가 배열일 때만 넘치는 수식인가(INDEX · XLOOKUP 을 쓰고 동적 배열 함수는 없는) - sheet_calc.py is_soft 와 같다 */
     isSoft(raw) {
       if (this.isDyn(raw)) return false;
-      if (!this.softs.has(raw.f)) { let d = false; try { d = tokenize(raw.f.replace(/^=/, "")).some((t) => t[0] === "fn" && SOFT.has(t[1])); } catch (e) { /* 문법 오류 */ } this.softs.set(raw.f, d); }
       return this.softs.get(raw.f);
     }
     /** 빈 칸을 읽다가 왼쪽 위의 INDEX · XLOOKUP 칸을 미리 계산해 본다 - 그 안에서 계산 중인 칸을 만나면(순환 #REF!) 그동안 계산한 값을 모두 버린다
@@ -294,6 +298,7 @@
       this.cell(sh, k);
       if (this.cyc === c0) return;
       const gone = new Set(this.trail.splice(t0));
+      this.rolls++;  // 기억해 둔 휴일 집합이 되돌린 값을 담았을 수 있다 - 다음에 다시 읽는다
       for (const x of gone) { this.memo.delete(x); this.extent.delete(x); this.links.delete(x); this.pend.delete(x); }
       for (const [p, e] of this.spill) if (gone.has(e[2] + "!" + e[1])) this.spill.delete(p);
       this.todo.clear(); this.skip.add(id);  // 되돌린 칸이 다시 계산 대상 - 탭별 todo 를 다시 만든다
@@ -348,12 +353,17 @@
       if (out && typeof out === "object" && out.rows) return new Rng(out.rows.map((row) => row.map((x) => (x && typeof x === "object" && x.code ? new FErr(x.code) : x))));
       return out;
     }
+    /** 탭의 넘칠 수 있는 수식 칸(동적 배열 · INDEX·XLOOKUP) [[위치, 칸, INDEX·XLOOKUP 인가, 칸 순서]] - 탭마다 한 번 만든다(sheet_calc.py anchor_list 와 같다) */
+    anchorList(sh) {
+      if (!this.anchors.has(sh.id)) this.anchors.set(sh.id, Object.entries(sh.cells || {}).filter(([k, raw]) => raw && typeof raw === "object" && raw.f && parseRef(k) && (this.isDyn(raw) || this.isSoft(raw))).map(([k, raw], n) => [parseRef(k), k, !this.isDyn(raw), n]));
+      return this.anchors.get(sh.id);
+    }
     /** 빈 칸(또는 넘친 칸)의 값 - 왼쪽 위의 동적 배열 수식을 먼저 계산해 넘친 값이 있으면 그것 */
     spilled(sh, r, c) {
-      if (!this.anchors.has(sh.id)) this.anchors.set(sh.id, Object.entries(sh.cells || {}).filter(([k, raw]) => raw && typeof raw === "object" && raw.f && parseRef(k) && (this.isDyn(raw) || this.isSoft(raw))).map(([k, raw], n) => [parseRef(k), k, !this.isDyn(raw), n]));
       // 아직 계산하지 않은 기준 칸만 행 순서로(todo) - 이분으로 이 칸보다 위(ar ≤ r)인 앞부분만 보고, 계산이 끝난 것은 빼 나간다. 고르는 순서는 칸 순서 그대로(n)
       let todo = this.todo.get(sh.id);
-      if (!todo) { todo = this.anchors.get(sh.id).filter((a) => !this.memo.has(sh.id + "!" + a[1])).sort((a, b) => a[0][0] - b[0][0] || a[3] - b[3]); this.todo.set(sh.id, todo); }
+      if (!todo) { todo = this.anchorList(sh).filter((a) => !this.memo.has(sh.id + "!" + a[1])).sort((a, b) => a[0][0] - b[0][0] || a[3] - b[3]); this.todo.set(sh.id, todo); }
+      if (!todo.length) { const hit = this.spill.get(sh.id + "!" + r + "," + c); return hit ? hit[0] : null; }  // 계산을 기다리는 기준 칸이 없다(넘침이 없는 탭 · 다 계산했다) - 고르기·지우기가 할 일이 없으니 넘친 값만 본다(결과 같음)
       const upto = (rows) => { let lo = 0, hi = rows.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid][0][0] <= r) lo = mid + 1; else hi = mid; } return lo; };
       const pick = todo.slice(0, upto(todo)).filter((a) => a[0][1] <= c).sort((a, b) => a[3] - b[3]);
       for (const [, k, soft] of pick) {
@@ -406,7 +416,7 @@
       this.busy.add(id); this.at.push(parseRef(k)); this.ids.push(id);
       const f = sh.cells[k].f; let v;
       try {
-        let a = this.ast.get(f); if (!a) { try { a = parse(f.replace(/^=/, "")); } catch (e) { a = ["err", e instanceof FErr ? e.code : "#NAME?"]; } this.ast.set(f, a); }
+        let a = this.ast.get(f); if (!a) { const T = this.toks.get(f); this.toks.delete(f); try { a = parse(f.replace(/^=/, ""), T); } catch (e) { a = ["err", e instanceof FErr ? e.code : "#NAME?"]; } this.ast.set(f, a); }
         v = this.ev(a, sh);
         if (this.isDyn(sh.cells[k])) {
           if (isMulti(v)) v = this.spillOut(sh, k, v);
@@ -723,6 +733,19 @@
   function subtotal(c, A, sh) {
     const k = n0(c, A, sh, 0), fn = (k >= 1 && k <= 11) || (k >= 101 && k <= 111) ? SUBTOTAL_FN[k % 100] : null;
     if (!fn || A.length < 2) throw new FErr("#VALUE!");
+    for (let i = 1; i < A.length; i++) {  // 참조 인수가 OFFSET 이면 행·열·높이·너비를 한 번만 계산해 넣는다 - 배열이면 원소마다 참조를 따로(참조 배열 - sheet_calc.py _subtotal 과 같다)
+      const n = c.deref(A[i], sh);
+      if (n[0] !== "fn" || n[1] !== "OFFSET" || n[2].length < 2) continue;
+      const B = n[2].slice(), arr = new Map();
+      for (let j = 1; j < Math.min(B.length, 5); j++) {
+        if (B[j][0] === "lit") continue;
+        const v = c.ev(B[j], sh);
+        B[j] = ["lit", v];
+        if (v instanceof Rng && v.vals.length > 1) arr.set(j, v);
+      }
+      A = A.slice(); A[i] = ["fn", "OFFSET", B];
+      if (arr.size) return subtotalEach(c, A, i, arr, sh);
+    }
     const args = A.slice(1).map((a0) => {
       let a = c.refish(a0, sh); if (a[0] === "sref") a = c.refnode(a, sh);
       if (a[0] !== "ref" && a[0] !== "range") return a0;
@@ -737,6 +760,16 @@
       return ["arr", new Rng(rows.length ? rows : [[null]])];
     });
     return FUNCS[fn](c, args, sh);
+  }
+  // SUBTOTAL(103, OFFSET(Q11:Q454, ROW(…)-MIN(ROW(…)), 0, 1)) - OFFSET 의 행·열·높이·너비 가운데 배열인 것(arr 인수 자리 → Rng)의 원소마다
+  // OFFSET 참조를 따로 만들어 SUBTOTAL 을 계산한 같은 꼴의 배열(엑셀 참조 배열 - sheet_calc.py _subtotal_each 와 같다). 한 칸·한 줄인 배열은 늘려 쓴다
+  function subtotalEach(c, A, i, arr, sh) {
+    let big = null;
+    for (const v of arr.values()) if (!big || v.vals.length > big.vals.length) big = v;
+    const h = big.rows.length, w = big.rows[0].length, B = A[i][2];
+    const pick = (v, r, q) => v.rows[v.rows.length > 1 ? r : 0][v.rows[0].length > 1 ? q : 0];
+    const el = (r, q) => { const C = B.slice(); for (const [j, v] of arr) C[j] = ["lit", pick(v, r, q)]; const D = A.slice(); D[i] = ["fn", "OFFSET", C]; return subtotal(c, D, sh); };
+    return new Rng(Array.from({ length: h }, (_, r) => Array.from({ length: w }, (_, q) => cellv(() => el(r, q)))));
   }
   const FUNCS = {
     SUM: (c, A, sh) => c.nums(A, sh).reduce((s, x) => s + x, 0),
@@ -833,7 +866,8 @@
       return o ? s.split(o).join(nw) : s;
     },
     FIND: findF(false), SEARCH: findF(true),
-    VALUE: (c, A, sh) => { const v = c.one(A, 0, sh); if (isNum(v)) return v; const n = parseNumberText(toStr(v)); if (n === null) throw new FErr("#VALUE!"); return n; },
+    // VALUE - 빈 칸 참조(null)는 0, 빈 글 ""(상수 · 수식이 낸 "")는 #VALUE! (엑셀 - sheet_calc.py _value 와 같다). 배열이면 칸마다 - 빈 칸은 0
+    VALUE: (c, A, sh) => { const v = c.one(A, 0, sh); if (v == null) return 0; if (isNum(v)) return v; const n = parseNumberText(toStr(v)); if (n === null) throw new FErr("#VALUE!"); return n; },
     TEXT: (c, A, sh) => {  // 글 값은 형식의 글 구역(@)으로 · 날짜로 보일 수 없는 값(음수 날짜 등)은 #VALUE!
       const v = c.one(A, 0, sh), f = toStr(c.one(A, 1, sh)); let x; try { x = toNum(v); } catch (e) { return NF.text(toStr(v), f); }
       const r = NF.format(x, f); if (r.bad) throw new FErr("#VALUE!"); return r.text;
@@ -1011,7 +1045,23 @@
       return new Rng(rows.map((r) => r.concat(Array(w - r.length).fill(pad))));
     },
   });
-  function holidays(c, A, i, sh) { return i >= A.length || (A[i][0] === "lit" && A[i][1] == null) ? new Set() : new Set(c.area(A[i], sh).vals.filter((v) => v != null && v !== "").map((v) => Math.trunc(toNum(v)))); }
+  /** 휴일 인수를 기억해도 되는 꼴이면 [탭, 범위 글], 아니면 null - 칸·범위 참조이고 그 탭에 넘칠 수 있는 수식이 하나도 없을 때만(sheet_calc.py _hol_key 와 같다) */
+  function holKey(c, n, sh) {
+    if (n[0] !== "ref" && n[0] !== "range") return null;
+    const s = c.sheet(n[1], sh);
+    if (!s || c.anchorList(s).length) return null;
+    return [s, (n[0] === "range" ? c.bounds(n, s) : [n[2], n[3], n[2], n[3]]).join(",")];
+  }
+  /** 휴일 인수 → 날짜 일련번호 집합. 같은 (탭, 범위)는 한 계산기 안에서 한 번만 읽는다 - 낡지 않는 까닭은 sheet_calc.py _holidays 주석.
+   *  JS 는 하나 더: 읽는 동안 VBA 사용자 함수가 계산 중인 칸(pend)이 있으면 기억하지 않는다(그 칸에 기대는 칸 표시가 기억 때문에 빠지지 않게) */
+  function holidays(c, A, i, sh) {
+    if (i >= A.length || (A[i][0] === "lit" && A[i][1] == null)) return new Set();
+    const key = holKey(c, A[i], sh), book = key && c.hols.get(key[0]), hit = book && book.get(key[1]);
+    if (hit && hit[0] === c.rolls) return hit[1];
+    const cyc0 = c.cyc, rolls0 = c.rolls, hol = new Set(c.area(A[i], sh).vals.filter((v) => v != null && v !== "").map((v) => Math.trunc(toNum(v))));
+    if (key && c.cyc === cyc0 && c.rolls === rolls0 && !c.pend.size) { if (!c.hols.has(key[0])) c.hols.set(key[0], new Map()); c.hols.get(key[0]).set(key[1], [rolls0, hol]); }
+    return hol;
+  }
   function isWork(d) { const w = dateOf(d).getUTCDay(); return w !== 0 && w !== 6; }
 
   // ---------------------------------------------------------------- 수학 · 통계 · 글 · 날짜·시간 · 정보 함수(엑셀 규칙) - sheet_calc.py 와 같은 규칙

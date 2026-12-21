@@ -58,6 +58,18 @@
   #fxIn.hl::selection, #editor.hl::selection { background: rgba(47, 111, 219, .28); color: transparent; }
   #refMarks .rf { position: absolute; box-sizing: border-box; border: 2px solid; z-index: 2; }
   #refMarks .rf i { position: absolute; width: 5px; height: 5px; background: currentColor; }
+  /* 범위 찾기(sheet.js startRangeFinder) - 편집 중에만 변 띠(6px)와 모서리가 마우스를 받는다 · 상자 안쪽은 지나감(아래 칸 = point) */
+  #refMarks .rf b { position: absolute; }
+  #refMarks .rf b[data-rfe="t"] { left: -3px; right: -3px; top: -4px; height: 6px; }
+  #refMarks .rf b[data-rfe="b"] { left: -3px; right: -3px; bottom: -4px; height: 6px; }
+  #refMarks .rf b[data-rfe="l"] { top: -3px; bottom: -3px; left: -4px; width: 6px; }
+  #refMarks .rf b[data-rfe="r"] { top: -3px; bottom: -3px; right: -4px; width: 6px; }
+  #refMarks.rfOn .rf b { pointer-events: auto; cursor: move; }
+  #refMarks.rfOn .rf i { pointer-events: auto; z-index: 1; width: 7px; height: 7px; margin: -1px; }
+  #refMarks.rfOn .rf i[data-rfc="nw"], #refMarks.rfOn .rf i[data-rfc="se"] { cursor: nwse-resize; }
+  #refMarks.rfOn .rf i[data-rfc="ne"], #refMarks.rfOn .rf i[data-rfc="sw"] { cursor: nesw-resize; }
+  body.rfDrag * { cursor: inherit !important; }
+  body.rfDrag #refMarks *, body.rfDrag #editor, body.rfDrag #acBox { pointer-events: none !important; }  /* 끄는 동안 elementFromPoint 가 아래 칸을 잡게 */
   #evalTip { position: fixed; z-index: 60; background: #FFFBE6; border: 1px solid #E0C36A; border-radius: 6px; padding: 2px 8px; font: 12px Consolas, "Malgun Gothic", monospace; white-space: pre; box-shadow: 0 2px 6px rgba(0,0,0,.15); pointer-events: none; max-width: 520px; overflow: hidden; text-overflow: ellipsis; }
   #fxIn { flex: 1; display: block; margin: 0; height: 25px; resize: none; overflow-x: hidden; overflow-y: hidden; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; font: 13px/17px Consolas, "Malgun Gothic", monospace; }
   #fbar.fxOpen #fxIn { overflow-y: auto; }  /* 펼침 - 내용이 보이는 줄보다 길면 스크롤 막대(접힘은 휠로 한 줄씩) */

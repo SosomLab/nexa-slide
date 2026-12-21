@@ -133,5 +133,27 @@ eq("S 에 새 최상위 필드 없음(point 는 S.edit 안)", /\bS\.point\b/.tes
   eq("배선 - 편집기(자기 칸) 분기가 point 보다 먼저 · 모서리 · 댓글 표지도 canPointClick", [gd.indexOf("S.edit && e.target === ED()") >= 0 && gd.indexOf("S.edit && e.target === ED()") < gd.indexOf("canPointClick()"), /th\.corner"\)\) \{ e\.preventDefault\(\); if \(e\.button === 0 && canPointClick\(\)\) return;/.test(gd), /!canPointClick\(\) && cmMarkHit/.test(gd)], [true, true, true]);
   eq("배선 - sheetx capture 안전망도 refAt", /P\.refAt\(el\.value, el\.selectionStart, el\.selectionEnd\)/.test(fs.readFileSync(path.join(dir, "sheetx.js"), "utf8")), true);
 }
+{  // F4 절대/상대 순환(Excel) - '|' = 캐럿 · '[' ']' = 고른 글 → 바뀐 글(캐럿 | 또는 다시 고른 [ ])
+  const run = (s) => {
+    const t = s.replace(/[|[\]]/g, ""), c = s.indexOf("|"), a = c >= 0 ? c : s.indexOf("["), b = c >= 0 ? c : s.indexOf("]") - 1, r = P.cycleAbs(t, a, b);
+    if (!r) return null;
+    return r.sel ? r.text.slice(0, r.s) + "[" + r.text.slice(r.s, r.e) + "]" + r.text.slice(r.e) : r.text.slice(0, r.e) + "|" + r.text.slice(r.e);
+  };
+  const F = [
+    ["=A1|", "=$A$1|"], ["=$A$1|", "=A$1|"], ["=A$1|", "=$A1|"], ["=$A1|", "=A1|"],
+    ["=|A1+1", "=$A$1|+1"], ["=A|1+1", "=$A$1|+1"], ["=B2+|A1", "=B2+$A$1|"], ["=A1 |+ B2", null], ["=A1+ |B2", "=A1+ $B$2|"], ["=SUM(A1) |", null], ["=1+2|", null],
+    ["=A1:B3|", "=$A$1:$B$3|"], ["=A|1:B3", "=$A$1:$B$3|"], ["=$A$1:$B$3|", "=A$1:B$3|"], ["=A$1:B$3|", "=$A1:$B3|"], ["=$A1:$B3|", "=A1:B3|"],
+    ["=$A$1:B3|", "=A$1:B$3|"], ["=A1:$B$3|", "=$A$1:$B$3|"],
+    ["=SUM(A:A|)", "=SUM($A:$A|)"], ["=SUM($A:$C|)", "=SUM(A:C|)"], ["=SUM(5:5|)", "=SUM($5:$5|)"], ["=SUM($5:$7|)", "=SUM(5:7|)"],
+    ["=Sheet2!A1|", "=Sheet2!$A$1|"], ["='탭 이름'!A1:B2|", "='탭 이름'!$A$1:$B$2|"], ["=Sheet2!|A1", "=Sheet2!$A$1|"],
+    ['="A1|"', null], ['="A1"&B2|', '="A1"&$B$2|'], ["=LOG10|(A1)", null], ["=LOG10(A1|)", "=LOG10($A$1|)"], ["=매출|*2", null], ["=표1[금액]|", null], ["A1|", null],
+    ["=[A1+B2]", "=[$A$1+$B$2]"], ["=[A1+$B$2]*C3", "=[$A$1+$B$2]*C3"], ["=SUM([A1,B2:C3,D4])", "=SUM([$A$1,$B$2:$C$3,$D$4])"], ["=A[1+B]2", "=[$A$1+$B$2]"], ["=[1+2]+A1", null],
+  ];
+  for (const [s, want] of F) eq(`F4 ${s}`, run(s), want);
+  eq("F4 - 네 번이면 처음으로(한 칸 · 범위)", (() => { let t = "=A1:B2", o = []; for (let i = 0; i < 4; i++) { const r = P.cycleAbs(t, t.length, t.length); t = r.text; o.push(t); } return o; })(), ["=$A$1:$B$2", "=A$1:B$2", "=$A1:$B2", "=A1:B2"]);
+  const f4 = js.slice(js.indexOf("  function pointF4("), js.indexOf("\n  }", js.indexOf("  function pointF4(")));
+  eq("F4 배선 - 칸 안 편집기 · 입력줄 둘 다 · 선택이면 바뀐 구간을 다시 고름 · point 는 캐럿일 때만 이어 감", [/e\.key === "F4" && !ctrl && !e\.altKey\) \{ e\.preventDefault\(\); pointF4\(ED\(\)\);/.test(js), /e\.key === "F4" && !e\.ctrlKey && !e\.metaKey && !e\.altKey && S\.edit\) \{ e\.preventDefault\(\); pointF4\(fx\);/.test(js), /if \(r\.sel\) \{ edIn\(\)\.setSelectionRange\(r\.s, r\.e\);/.test(f4), /if \(live && !r\.sel\) S\.edit\.point =/.test(f4)], [true, true, true, true]);
+  eq("단축키 창 - '수식 편집' 줄에 F4 절대/상대", /\["수식 편집", "<kbd>F4<\/kbd> 참조 절대\/상대 바꾸기\(A1 → \$A\$1 → A\$1 → \$A1 → A1/.test(js), true);
+}
 console.log(`\n${n - bad}/${n} 통과`);
 process.exit(bad ? 1 : 0);
