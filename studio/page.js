@@ -3461,6 +3461,7 @@
     const pick = (fn) => (list.length ? list.map((x) => ({ label: x.label, act: () => fn(x.to) })) : none);
     openMenu(anchor, [
       { h: "삽입 - 목차 · 기호 · 책갈피 · 문서 안 링크 · 상호 참조 · 캡션 번호" },
+      ...(window.NexaCmd && NexaCmd.ready() ? [{ label: "모두 보기 · 찾기…", act: () => NexaCmd.insert(anchor) }, "-"] : []),  // 공용 넣기 패널(nexa-cmd.js - 표 · 그림 · 도형 · 각주 · 링크 · 댓글까지 · 시트 · 슬라이드 ＋ 넣기와 같은 것). 도구줄에 단추를 더하지 않는다(넓은 창 예산 - toolbar_prio_check · tbprio ①)
       { label: "기호…", act: () => symbolPick(anchor) },  // 기호 창(공용 NexaSymbols) - 도구줄 Ω 단추를 이 메뉴로 합침
       { label: "목차 넣기", sub: [[2, "제목 1~2"], [3, "제목 1~3 (기본)"], [4, "제목 1~4"], [6, "제목 1~6"]].map(([n, t]) => ({ label: t, act: () => insertToc(n) })) },  // 목차 단추를 이 메뉴로 합침(도구줄 자리)
       "-",
@@ -3471,13 +3472,12 @@
       "-",
       { label: "캡션 번호 - 그림 n", act: () => putField({ seq: "그림" }, "그림 ", range) },
       { label: "캡션 번호 - 표 n", act: () => putField({ seq: "표" }, "표 ", range) },
-      ...(window.NexaCmd && NexaCmd.ready() ? ["-", { label: "넣기 패널… (표 · 그림 · 도형 · 각주 · 링크 · 댓글)", act: () => NexaCmd.insert(anchor) }] : []),  // 공용 넣기 패널(nexa-cmd.js - 시트 · 슬라이드 ＋ 넣기와 같은 것). 도구줄에 단추를 더하지 않는다(넓은 창 예산 - toolbar_prio_check · tbprio ①)
     ]);
   }
   // ---------------------------------------------------------------- 기능 찾기 · 넣기 패널(공용 nexa-cmd.js) - 실행은 도구줄 · 메뉴가 부르던 함수 그대로(새 동작 없음)
-  //   넣기(ins) = 넣기 패널(도구줄 '삽입' 메뉴 맨 아래 '넣기 패널…')의 묶음 · 나머지는 기능 찾기(Alt+Q · 🔍 · ⋯ 맨 위)에서만. 못 쓰는 것은 흐리게 + 까닭(표 칸 안 · 칸 밖)
+  //   넣기(ins) = 넣기 패널(도구줄 '넣기' 메뉴 맨 위 '모두 보기 · 찾기…')의 묶음 · 나머지는 기능 찾기(Alt+Q · 🔍 · ⋯ 맨 위)에서만. 못 쓰는 것은 흐리게 + 까닭(표 칸 안 · 칸 밖)
   const WHY_BODY = "본문에서(표 칸 밖)", WHY_CELL = "표 칸에 커서를 둔 뒤";
-  /** 자리를 잡아 뜨는 메뉴(표 고르기 · 다단 · 상호 참조 · 기호)의 기준 - 보이는 그 도구 단추 → 삽입 단추 → ⋯ 더보기 */
+  /** 자리를 잡아 뜨는 메뉴(표 고르기 · 다단 · 상호 참조 · 기호)의 기준 - 보이는 그 도구 단추 → 넣기(data-act=xref) 단추 → ⋯ 더보기 */
   const cmdAnchor = (act) => [`#tools [data-act="${act}"]`, `#tools [data-act="xref"]`, "#moreBtn"].map((q) => $(q)).find((b) => b && b.getClientRects().length && b.getBoundingClientRect().width > 0) || $("#moreBtn");
   /** 도구줄 단추를 누른 것과 같은 길(⋯ 넘침 창 안에 있어도 - 도구줄의 click 위임이 받는다) */
   const tool = (sel) => { const b = $(`#tools ${sel}`); if (b) b.click(); };
@@ -3933,7 +3933,7 @@
     if (!window.NexaDeckTabs) return;
     if (window.NexaMenu && NexaMenu.mount && $("#menuBtn")) NexaMenu.mount($("#menuBtn"));  // 앱 메뉴(☰) - 슬라이드·시트와 같은 것
     shellKeys({ save: () => save(), undo: () => undo(), redo: () => redo() });  // 본문 밖(패널 · 창 · 개체를 고른 뒤)에서도 Ctrl+S 가 저장
-    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.cmd, ["넣기", "도구 줄 표 · 그림 · 도형 · 삽입 ▸ 넣기 패널… - 표 · 그림 · 도형 · 글 상자 · 쪽 나누기 · 목차 · 기호 · 각주 · 링크 · 댓글(검색 칸에 글자를 치면 바로 걸러짐 · <kbd>Enter</kbd> = 첫 항목)"], NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 문서 전체 · <kbd>Enter</kbd> 다음 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 이전 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["쪽", "<kbd>Ctrl</kbd>+<kbd>Enter</kbd> 쪽 나누기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 인쇄"], ["표", "칸에서 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> 행 옮기기 · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> 열 옮기기"],["개체", "글 뒤로 보낸 개체는 <kbd>Alt</kbd>+클릭으로 고르기 · <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Esc</kbd> 선택 풀기"], NexaKeys.ROW.zoom, NexaKeys.ROW.req, NexaKeys.ROW.cmt, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>\\</kbd> 쪽 미리보기"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 본문은 늘 글을 치는 자리라 ? 는 글자)
+    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.cmd, ["넣기", "도구 줄 표 · 그림 · 도형 · 넣기 ▸ 모두 보기 · 찾기… - 표 · 그림 · 도형 · 글 상자 · 쪽 나누기 · 목차 · 기호 · 각주 · 링크 · 댓글(검색 칸에 글자를 치면 바로 걸러짐 · <kbd>Enter</kbd> = 첫 항목)"], NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 문서 전체 · <kbd>Enter</kbd> 다음 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 이전 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["쪽", "<kbd>Ctrl</kbd>+<kbd>Enter</kbd> 쪽 나누기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 인쇄"], ["표", "칸에서 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> 행 옮기기 · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> 열 옮기기"],["개체", "글 뒤로 보낸 개체는 <kbd>Alt</kbd>+클릭으로 고르기 · <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Esc</kbd> 선택 풀기"], NexaKeys.ROW.zoom, NexaKeys.ROW.req, NexaKeys.ROW.cmt, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>\\</kbd> 쪽 미리보기"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 본문은 늘 글을 치는 자리라 ? 는 글자)
     TABS = NexaDeckTabs.mount({ host: "#deckBar", listId: "btnDecks", api, toast, openMenu, id: () => S.id, go: goDeck, make: newDeck,
       retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); $("#docTitle").value = t; document.title = `${t} - 페이지`; S.selfChange = Date.now(); },  // 곧 판이 바뀌어 다시 읽는다 - 내가 한 일이니 알림은 띄우지 않는다
       beforeGone: () => { S.gone = true; FOLLOW.stop(); stopSave(); },  // 지금 덱을 지운다 - 더 저장하지 않는다

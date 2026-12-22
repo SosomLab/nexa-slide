@@ -146,7 +146,7 @@
     "도구 줄 ＋ 넣기 ▾ - 도형(사각형 · 타원 · 선 · 화살표) · 글 상자 · 그림 · 차트 · 링크 · 메모 · 댓글(검색 칸에 글자를 치면 바로 걸러짐 ·": "toolbar ＋ Insert ▾ - shapes (rectangle · ellipse · line · arrow) · text box · picture · chart · link · note · comment (typing in the search box filters at once ·",
     "＋ 넣기 패널에서 글자를 치면 바로 걸러짐 ·": "typing in the ＋ Insert panel filters at once ·",
     "= 첫 항목)": "= first item)",
-    "도구 줄 표 · 그림 · 도형 · 삽입 ▸ 넣기 패널… - 표 · 그림 · 도형 · 글 상자 · 쪽 나누기 · 목차 · 기호 · 각주 · 링크 · 댓글(검색 칸에 글자를 치면 바로 걸러짐 ·": "toolbar Table · Picture · Shape · Insert ▸ Insert panel… - table · picture · shape · text box · page break · contents · symbol · footnote · link · comment (typing in the search box filters at once ·",
+    "도구 줄 표 · 그림 · 도형 · 넣기 ▸ 모두 보기 · 찾기… - 표 · 그림 · 도형 · 글 상자 · 쪽 나누기 · 목차 · 기호 · 각주 · 링크 · 댓글(검색 칸에 글자를 치면 바로 걸러짐 ·": "toolbar Table · Picture · Shape · Insert ▸ See all · find… - table · picture · shape · text box · page break · contents · symbol · footnote · link · comment (typing in the search box filters at once ·",
   });
   // 다른 사전(en.keys.js 단축키 창 전용 · en.js 의 다른 뜻)에 같은 글이 키로 있어 여기서는 짝 목록으로 - 같은 키를 두 파일에 쓰지 않는다(i18n_check 중복 검사) · 이미 dict 에 있으면 그대로
   for (const [k, v] of [["다시 실행", "Redo"], ["줄바꿈", "Wrap text"], ["행 · 열", "Rows · columns"], ["계산", "Calculation"], ["탭", "Tabs"], ["도움말", "Help"], ["쪽", "Page"]]) if (en.dict[k] === undefined) en.dict[k] = v;

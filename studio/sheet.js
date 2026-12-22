@@ -3433,8 +3433,6 @@
   const SHEET_SHAPE_ICON = { rect: "▭", round: "▢", ellipse: "◯", line: "╱", arrow: "→" };
   /** 도구줄 단추를 누른 것과 같은 길(⋯ 넘침 창 안에 있어도 - 도구줄의 click 위임이 받는다) */
   const tool = (sel) => { const b = $(`#tools ${sel}`); if (b) b.click(); };
-  /** 키를 누른 것과 같은 길(골라 붙여넣기 Ctrl+Alt+V - 공용 개체 배선 nexa-objects 가 키로만 받는다) - 지금 초점(격자 입력)에 보낸다 */
-  const pressKey = (key, mods) => { const t = document.activeElement || document.body; t.dispatchEvent(new KeyboardEvent("keydown", { key, code: "Key" + key.toUpperCase(), bubbles: true, cancelable: true, ...mods })); };
   function sheetCommands() {
     const SX = window.NexaSheetX, CH = window.NexaSheetChart, x = (f) => () => { if (S.edit) endEdit(true); return f(); };
     const chartKinds = (window.Render && window.Render.chartKinds) || [["column", "▮▮", "세로 막대"]];
@@ -3458,7 +3456,7 @@
       { id: "fillRight", group: "칸 · 편집", label: "오른쪽으로 채우기", key: "Ctrl+R", kw: "fill right 채우기 오른쪽", run: sx((X) => X.fillDir(false)) },
       { id: "fillOpt", group: "칸 · 편집", label: "자동 채우기 옵션", key: "Alt+Shift+F10", kw: "auto fill options 자동 채우기 옵션 연속 복사", disabled: () => !fillOptLive(), why: WHY_FILL, run: () => fillOptMenu() },
       { id: "paste", group: "칸 · 편집", label: "붙여넣기", key: "Ctrl+V", kw: "paste 붙여넣기", run: () => menuPaste() },
-      { id: "pasteSpecial", group: "칸 · 편집", label: "골라 붙여넣기…", key: "Ctrl+Alt+V", kw: "paste special 골라 붙여넣기 값만 서식만 수식만 행 열 바꿈", run: () => pressKey("v", { ctrlKey: true, altKey: true }) },
+      { id: "pasteSpecial", group: "칸 · 편집", label: "골라 붙여넣기…", key: "Ctrl+Alt+V", kw: "paste special 골라 붙여넣기 값만 서식만 수식만 행 열 바꿈", run: () => { if (S.edit) endEdit(true); if (DRW && DRW.pasteSpecial) DRW.pasteSpecial(); } },  // Ctrl+Alt+V 와 같은 창(공용 nexa-objects openSpecial - 키 처리와 같은 함수)
       { id: "dvPick", group: "칸 · 편집", label: "유효성 목록 열기", key: "Alt+↓", kw: "dropdown list validation 유효성 목록 드롭다운", disabled: () => !SX || !$("#dvBtn") || $("#dvBtn").hidden, why: WHY_DV, run: sx((X) => X.dvPick()) },
       { id: "f4", group: "칸 · 편집", label: "참조 절대/상대 바꾸기", key: "F4", kw: "absolute relative reference f4 참조 절대 상대 $", disabled: () => !S.edit, why: WHY_FX, run: () => pointF4(ED()) },
       { id: "fxBar", group: "칸 · 편집", label: "수식 입력줄 넓히기/접기", key: "Ctrl+Shift+U", kw: "formula bar expand 수식 입력줄 넓히기 펼치기", run: () => { const b = $("#fxTog"); if (b) b.click(); } },
