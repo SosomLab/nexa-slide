@@ -41,7 +41,7 @@ eq("끌어 옮기기 · 크기 · 화살표(commit) · 복제(duplicate) · 붙�
 eq("속성 패널(drawEdit - 크기 · 배율 · 고정 칸 · 칸 안 위치 · 원래 크기 · 자르기) · 패널 복제 · 차트 넣기", [inMutate(fnOf("drawEdit", side)), /growDraws\(sh, out\)/.test(between(side, 'if (a === "dup")', 'if (a === "alt")')), inMutate(fnOf("insert", chart))], [true, true, true]);
 eq("NexaSheet.x 로 내보냄(growDraws · viewDims · drawNeed)", /growSize, growDraws, viewDims, drawNeed,/.test(src), true);
 // 열 때 - 문서를 고치지 않고 그리기만(viewDims) · '+ 행' · '끝에 열 더' 는 보이는 끝에서
-eq("격자 그리기 = viewDims(dims + 개체 끝) · viewDims 는 문서를 고치지 않는다(size 를 쓰지 않음)", [/\{ rows, cols \} = viewDims\(sh\)/.test(fnOf("renderGrid")), /sh\.size\s*=/.test(fnOf("viewDims")), /drawNeed\(/.test(fnOf("viewDims"))], [true, false, true]);
+eq("격자 그리기 = viewDims(dims + 개체 끝) · viewDims 는 문서를 고치지 않는다(size 를 쓰지 않음)", [/\{ rows, cols \} = P0 \|\| viewDims\(sh\)/.test(fnOf("renderGrid")), /sh\.size\s*=/.test(fnOf("viewDims")), /drawNeed\(/.test(fnOf("viewDims"))], [true, false, true]);
 eq("'+ 행 20개 더' · '끝에 열 5개 더' = 보이는 끝(viewDims)에서", [/viewDims\(sh\)/.test(fnOf("addRows")), /끝에 열 5개 더", act: \(\) => mutate\(\(\) => \{ const sh = sheet\(\), d = viewDims\(sh\)/.test(src)], [true, true]);
 eq("growSize 는 그대로(dims 기준 - 문서 size 만 늘린다)", /const d = dims\(sh\); if \(r < d\.rows && c < d\.cols\) return;/.test(fnOf("growSize")), true);
 
