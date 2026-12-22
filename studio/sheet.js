@@ -309,7 +309,7 @@
       let keep = null;
       if (scope === "sheet") { const id = sheet().id; keep = (sh) => sh.id !== id; }
       else if (scope !== "all" && calcManual()) keep = (sh, k, raw) => raw.v !== undefined && CALCM.seen.get(sh.id + "!" + k) === raw.f;
-      const n = NexaCalc.recalc(S.deck, keep ? { keep } : undefined);
+      const n = NexaCalc.recalc(S.deck, keep ? { keep } : { retain: true });  // 저장값을 쓰지 않는 계산이면 끝난 계산기를 남긴다(조건부 서식 · 유효성 판정이 참조 칸을 다시 계산하지 않게 - 다음 prepDrop 에서 버린다)
       if (calcManual()) calcSeen();  // 수동 계산이면 이번에 계산(또는 그대로 둔) 수식을 적어 둔다 - 다음 편집에서 바뀐 수식만 계산
       return n;
     }
@@ -997,7 +997,8 @@
   // 그 밖의 renderGrid() 는 늘 새로 만든다. 문서를 바꾸는 길(snapshot · afterChange · recalc · 실행 취소 · 합친 저장 · 탭 전환 · 확대)은 prepDrop 으로 버린다
   // - 문서를 바꾸고도 renderGrid 를 부르지 않는 길이 있어도 낡은 것을 쓰지 않게. 창 크기에 기대는 것(틀 고정 풀기 effFz · 그릴 행 범위)은 담지 않는다(늘 새로)
   // G.gen = 격자 판 - 칸을 새로 그렸거나(renderGrid) 문서가 바뀌었을 수 있으면(prepDrop) 1 늘린다. sheetx.js dvMarks 가 같은 판이면 건너뛴다
-  function prepDrop() { G.prep = null; G.gen = (G.gen || 0) + 1; }
+  // 남긴 계산기(recalc retain - sheetcalc.js)도 여기서 버린다: 문서를 바꾸기 직전이므로 "recalc → 그리기 여러 번 → 다음 변경 직전"만 그것을 쓴다
+  function prepDrop() { G.prep = null; G.gen = (G.gen || 0) + 1; if (window.NexaCalc && NexaCalc.forget) NexaCalc.forget(); }
   /** 사전 결과를 다시 써도 되나 - 같은 문서 객체 · 같은 탭 객체(id) · 같은 칸 묶음 · 같은 병합 목록 · 같은 테마 */
   const prepOk = (P, sh) => !!P && P.deck === S.deck && P.sh === sh && P.id === sh.id && P.cells === sh.cells && P.mg === sh.merges && P.th === TH.theme;
   /** 탭 전체를 훑어 만드는 것 - rows · cols = viewDims(G.rows · G.cols 를 먼저 맞춘 뒤 - 조건부 서식이 clampRange 를 쓴다) */

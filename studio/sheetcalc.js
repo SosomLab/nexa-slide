@@ -270,7 +270,7 @@
   /** LAMBDA 값 - 매개변수 이름·본문·만든 곳의 LET 이름 묶음 */
   class Lam { constructor(params, body, scope) { this.params = params; this.body = body; this.scope = scope; } }
   class Calc {
-    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); this.rolls = 0; this.hols = new Map(); }
+    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); this.rolls = 0; this.hols = new Map(); this.odd = 0; }
     /** f(…) 의 f - LET 이름이나 이름 정의에 담긴 LAMBDA(없으면 null) */
     lamOf(nm, sh) {
       for (let i = this.scope.length - 1; i >= 0; i--) if (this.scope[i].has(nm)) { const v = this.scope[i].get(nm); return v instanceof Lam ? v : null; }
@@ -392,7 +392,8 @@
       const upto = (rows) => { let lo = 0, hi = rows.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid][0][0] <= r) lo = mid + 1; else hi = mid; } return lo; };
       const pick = todo.slice(0, upto(todo)).filter((a) => a[0][1] <= c).sort((a, b) => a[3] - b[3]);
       for (const [, k, soft] of pick) {
-        const id = sh.id + "!" + k; if (this.memo.has(id) || this.busy.has(id)) continue;
+        const id = sh.id + "!" + k; if (this.memo.has(id)) continue;
+        if (this.busy.has(id)) { if (this.ids[this.ids.length - 1] !== id) this.odd++; continue; }  // 계산 중인 기준 칸 - 자기 칸이 바로 읽은 것이 아니면 값이 계산 순서에 기댄다(odd - recalc 가 계산기를 남기지 않는다)
         if (!soft) this.cell(sh, k); else if (!this.skip.has(id)) this.probe(sh, k, id);
       }
       if (this.todo.get(sh.id) === todo) { const n = upto(todo); let w = 0; for (let i = 0; i < n; i++) if (!this.memo.has(sh.id + "!" + todo[i][1])) todo[w++] = todo[i]; if (w < n) todo.splice(w, n - w); }  // probe 되돌림이면 목록이 버려졌다(다음에 다시 만든다)
@@ -407,7 +408,8 @@
         if (!i && !j) continue;
         const raw = cells[colName(ac + j) + (ar + i + 1)];
         const busy = raw && typeof raw === "object" ? !!raw.f || (raw.v != null && raw.v !== "" && !raw.sp) : raw != null && raw !== "";
-        if (busy || this.spill.has(sh.id + "!" + (ar + i) + "," + (ac + j))) return new FErr("#SPILL!");
+        if (busy) return new FErr("#SPILL!");
+        if (this.spill.has(sh.id + "!" + (ar + i) + "," + (ac + j))) { this.odd++; return new FErr("#SPILL!"); }  // 다른 넘침과 겹침 - 먼저 계산한 쪽이 이긴다(계산 순서에 기댄다 · odd)
       }
       for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) if (i || j) { const x = v.rows[i][j]; this.spill.set(sh.id + "!" + (ar + i) + "," + (ac + j), [x == null ? 0 : x, k, sh.id, colName(ac + j) + (ar + i + 1)]); }
       this.extent.set(sh.id + "!" + k, [h, w]);
@@ -1694,6 +1696,7 @@
   /** 모든 탭의 수식 칸 v 를 계산값으로 - 바뀐 칸 수.
    *  opt.keep(탭, 칸, raw) 가 참인 수식 칸은 다시 계산하지 않고 저장된 v 를 그대로 쓴다(엑셀 수동 계산 - 고친 칸만 · 시트 계산 Shift+F9 - 다른 탭은 그대로) */
   function recalc(doc, opt) {
+    KEPT = null;  // 문서가 바뀐다 - 남긴 계산기는 낡았다(아래 retain)
     const c = new Calc(doc); let changed = 0; const noTables = !(doc.sheets || []).some((s) => s.tables && s.tables.length);
     c.keep = (opt && opt.keep) || null;
     for (const sh of doc.sheets || []) for (const [k, raw] of Object.entries(sh.cells || {})) {
@@ -1705,10 +1708,20 @@
       if (v === "#REF!" && noTables && raw.f.includes("[") && raw.v != null && raw.v !== "#REF!") continue;  // 표 정의 없이 가져온 옛 문서의 구조적 참조 - 엑셀 값을 그대로
       if (raw.v !== v) { raw.v = v; changed++; }
     }
-    return changed + syncSpill(doc, c);
+    const st = { shape: 0 }, n = syncSpill(doc, c, st);
+    if (opt && opt.retain && !c.keep && !c.pend.size && !c.cyc && !c.rolls && !c.odd && !st.shape) KEPT = { doc, c };
+    return changed + n;
   }
-  /** 계산기의 넘친 값 → 칸 {v, sp: 기준 칸}. 더는 넘치지 않는 칸은 비운다(기준 칸 오른쪽·아래이거나 기준이 없어졌으면) - 다른 곳에 복사돼 온 sp 칸은 값만 남긴다 */
-  function syncSpill(doc, c) {
+  // ---- 끝난 계산기 남기기(recalc opt.retain) - 조건부 서식 판정(condEval) · 수식 조각 계산(evaluator)이 같은 문서면 새 계산기 대신 이것으로(칸 값 기억 memo 에 모든 수식 칸 값이 있다 - 다시 계산하지 않는다).
+  // 새 계산기와 값이 같을 때만 남긴다: 저장값을 쓰는 칸(keep) · VBA 결과 대기(pend) · 순환(cyc) · 미리 계산 되돌림(rolls) · 계산 순서에 기대는 것(odd) · 넘친 칸의 모양이 바뀜(shape -
+  // 칸이 생기거나 없어지거나 sp 를 잃음: 계산 중의 칸 읽기 · 탭 크기 기억과 문서가 어긋난다)이 하나라도 있으면 남기지 않는다(전처럼 새 계산기).
+  // 문서를 바꾸기 직전에 부르는 쪽이 forget() 으로 버린다(시트 화면 prepDrop) - recalc 를 지나지 않은 변경 뒤에는 남은 것이 없다. recalc · setVba 도 버린다
+  let KEPT = null;
+  const keptFor = (doc) => (KEPT && doc && KEPT.doc === doc ? KEPT.c : null);
+  function forget() { KEPT = null; }
+  /** 계산기의 넘친 값 → 칸 {v, sp: 기준 칸}. 더는 넘치지 않는 칸은 비운다(기준 칸 오른쪽·아래이거나 기준이 없어졌으면) - 다른 곳에 복사돼 온 sp 칸은 값만 남긴다.
+   *  st.shape = 넘친 칸이 새로 생기거나(전에 sp 가 없던 칸) sp 를 잃은 칸 수(recalc retain 판단) */
+  function syncSpill(doc, c, st) {
     let changed = 0;
     for (const sh of doc.sheets || []) {
       const cells = sh.cells || {}, nw = new Map();
@@ -1719,11 +1732,12 @@
         const gone = !(a && typeof a === "object" && a.f) || (p && ap && p[0] >= ap[0] && p[1] >= ap[1]);
         delete raw.sp;
         if (gone) { delete raw.v; if (!Object.keys(raw).length) delete cells[k]; }
-        changed++;
+        changed++; if (st) st.shape++;
       }
       for (const [k, [v0, a]] of nw) {
         let raw = cells[k]; if (!raw || typeof raw !== "object") raw = cells[k] = {};
         const v = v0 instanceof FErr ? v0.code : fix(v0);
+        if (st && !raw.sp) st.shape++;
         if (raw.v !== v || raw.sp !== a) { raw.v = v; raw.sp = a; changed++; }
       }
     }
@@ -1744,6 +1758,7 @@
   }
   /** VBA 사용자 함수 - compiled = NexaVBA.compile(문서 macros.modules), lib = NexaVBA. WorksheetFunction.X 는 이 계산기 함수로 */
   function setVba(compiled, lib) {
+    KEPT = null;  // 사용자 함수가 바뀌면 남긴 계산기의 값이 새 계산기와 다를 수 있다
     if (!compiled) { API.vba = null; return; }
     API.vba = { has: compiled.has, call: compiled.call, lib, ctx: null };
     if (compiled.runtime) compiled.runtime.host.sheetFn = sheetFn(lib, () => API.vba.ctx);
@@ -1765,12 +1780,12 @@
     return evaluator(doc)(tab, k, src);
   }
   /** 같은 문서에서 수식 조각을 여러 칸 자리에서 계산하는 함수(tab, k, src) → 값 - 계산기 하나를 같이 쓴다(칸 값 기억을 나눠 쓴다 · 화면의 유효성 표지처럼 칸마다 부를 때).
-   *  evalText 와 같은 값 - 그 사이 문서를 고치지 않을 때만 쓴다(고쳤으면 새로 만든다) */
+   *  evalText 와 같은 값 - 그 사이 문서를 고치지 않을 때만 쓴다(고쳤으면 새로 만든다). 같은 문서의 남긴 계산기(recalc retain)가 있으면 그것을 쓴다 */
   function evaluator(doc) {
     let c = null;
     return (tab, k, src) => {
       const sh = (doc.sheets || []).find((s) => s.id === tab || s.name === tab) || (doc.sheets || [])[0]; if (!sh) return new FErr("#REF!");
-      if (!c) c = new Calc(doc);
+      if (!c) c = keptFor(doc) || new Calc(doc);
       c.at.push(parseRef(k) || [0, 0]); c.ids.push(sh.id + "!" + k);
       try { return c.ev(parseC(String(src).replace(/^=/, "")), sh); } catch (e) { return e instanceof FErr ? e : new FErr("#VALUE!"); } finally { c.at.pop(); c.ids.pop(); }
     };
@@ -1839,7 +1854,7 @@
     let calc = null;
     if (pcfTab !== sh.id) { PCF.clear(); pcfTab = sh.id; }  // 옮긴 수식 기억은 지금 탭 것만
     const evalF = (src, r, c) => {
-      if (!calc) calc = new Calc(opt.doc || { sheets: [sh] });
+      if (!calc) calc = keptFor(opt.doc) || new Calc(opt.doc || { sheets: [sh] });  // 같은 문서의 남긴 계산기(recalc retain)면 참조 칸을 다시 계산하지 않는다
       calc.at.push([r, c]); calc.ids.push(sh.id + "!" + colName(c) + (r + 1));
       try { const v = calc.ev(parseC(src, PCF), sh); return v instanceof Rng ? v.vals[0] : v; } catch (e) { return null; } finally { calc.at.pop(); calc.ids.pop(); }
     };
@@ -1908,6 +1923,6 @@
   }
   const blank =() => { const sh = { id: "", name: "", cells: {} }; return { c: new Calc({ sheets: [sh] }), sh }; };
   const VOLATILE = ["NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT"];  // 휘발성 함수(엑셀 - 계산할 때마다 다시) 가운데 여기 있는 것. CELL · INFO 는 아직 없다
-  const API = { recalc, cell, link, evalText, evaluator, condEval, shiftRefs, CF_ICON_N, setVba, sheetFn, vba: null, parse, tokenize, formatValue, parseNumberText, FUNCS: Object.keys(FUNCS), VOLATILE, FErr };
+  const API = { recalc, forget, retained: () => (KEPT ? KEPT.c : null), cell, link, evalText, evaluator, condEval, shiftRefs, CF_ICON_N, setVba, sheetFn, vba: null, parse, tokenize, formatValue, parseNumberText, FUNCS: Object.keys(FUNCS), VOLATILE, FErr };
   if (typeof module === "object" && module.exports) module.exports = API; else root.NexaCalc = API;
 })(typeof window !== "undefined" ? window : globalThis);
