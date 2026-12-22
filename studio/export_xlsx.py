@@ -35,10 +35,13 @@ HEX = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 
 
 FMT_WARNED = set()
+_FMT_DONE = {}  # 형식 코드 → to_excel 결과(같은 코드를 칸마다 다시 풀던 시간 - 알림은 처음 한 번 뒤로는 FMT_WARNED 가 막으니 결과만 기억해도 같다)
 
 
 def xl_fmt(code):
     """표시 형식 → Excel 이 파일에서 받는 꼴(numfmt.to_excel). 고칠 수 없어 General 로 바꾼 것은 한 번만 알린다(stderr)."""
+    if isinstance(code, str) and code in _FMT_DONE:
+        return _FMT_DONE[code]
     import numfmt
     w = []
     out = numfmt.to_excel(code, w)
@@ -46,6 +49,8 @@ def xl_fmt(code):
         if x not in FMT_WARNED:
             FMT_WARNED.add(x)
             print("  " + x, file=sys.stderr)
+    if isinstance(code, str):
+        _FMT_DONE[code] = out
     return out
 
 
