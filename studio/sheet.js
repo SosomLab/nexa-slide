@@ -4200,7 +4200,7 @@
       ...(CMT ? [CMT.menuItem()] : []),  // 새 댓글(공용 - 슬라이드 · 페이지 더보기 메뉴와 같은 항목)
       ...(vba && !vba.hidden ? [{ label: "VBA 코드 보기·고치기", act: () => vba.click() }] : []), "-",
       ...(window.NexaPrefs ? [{ label: "옵션…", act: () => NexaPrefs.open() }] : []),  // 옵션 창(공용 nexa-prefs.js - 세 화면 같은 자리: 화면 배치 초기화 바로 위)
-      { label: "편집기 화면 배치 초기화", act: () => { LS.set("sheetNoSide", ""); LS.set("sheetSideW", ""); location.reload(); } },
+      { label: "편집기 화면 배치 초기화", act: () => { try { ["nexa-sheetNoSide", "nexa-sheetSideW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },  // 키를 지워 기본값으로(빈 값은 기본이 아니라 그 값으로 읽힌다)
     ], { right: true }); };
     bindDeckTabs();
     // '← 편집기' 링크는 뺐다(0.25.130 - 머리줄 배치를 세 화면 같게) - 다른 문서로 가는 길은 덱 탭 줄 · ☰ 덱 목록 · 앱 메뉴(세 화면 같다)

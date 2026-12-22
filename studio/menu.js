@@ -196,7 +196,7 @@
       if (r) { close(); go(r.dataset.path, !e.shiftKey); return; }  // 기본 = 새 탭 · Shift+누름 = 이 탭에서
       if (e.target.closest("[data-logout]")) { close(); logout(); return; }
       if (e.target.closest("[data-keys]")) { close(); window.NexaKeys.show(); return; }
-      if (e.target.closest("[data-prefs]")) { close(); window.NexaPrefs.open(); return; }
+      if (e.target.closest("[data-prefs]")) { close(); window.NexaPrefs.open(null, NOTICE.btn); return; }  // 닫으면 초점은 ☰ 단추로(서랍 안 단추는 숨는다)
       if (e.target.closest("[data-langbtn]")) { langOpen = !langOpen; root.querySelector(".nx-body").innerHTML = items(); renderRecent(); return; }
       const lg = e.target.closest("[data-lang]");
       if (lg) { langOpen = false; window.I18N.set(lg.dataset.lang); root.querySelector(".nx-body").innerHTML = items(); renderRecent(); return; }

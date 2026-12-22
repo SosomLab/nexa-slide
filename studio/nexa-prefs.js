@@ -3,11 +3,14 @@
  *   NexaPrefs.add({ id, tab, group, label, help, def, apply, store, later })   항목 하나(켬/끔 체크 하나)
  *       tab   = 왼쪽 탭(기본 "perf" = 성능) · group = 묶음 제목 · label = 이름 · help = 한 줄 설명(끄면 무엇이 빨라지고 무엇을 못 보는지)
  *       def   = 기본값(성능 항목은 모두 true = 켬) · apply(on) = 바뀐 값을 바로 적용(새로 고침 없이)
- *       store = { get() → bool, set(on) } - 이미 다른 키로 저장되는 기존 스위치(키를 옮기지 않는다 - 그 함수로 읽고 씀)
+ *       store = { get() → bool, set(on), key } - 이미 다른 키로 저장되는 기존 스위치(키를 옮기지 않는다 - 그 함수로 읽고 씀)
+ *               key = 그 localStorage 키 - 다른 창에서 이 키가 바뀌면(storage 이벤트) apply 를 부르고 열린 창의 체크를 맞춘다
  *       later = true 면 설명 끝에 "다시 열면 적용"(바로 적용할 수 없는 항목)
  *     COMMON 의 id(clipPng · changes · presence)는 이름 · 설명 · 묶음을 여기서 채운다(세 화면 같은 글)
  *   NexaPrefs.common({ chgKey, side, live })   공통 세 항목을 한 번에(변경 표시 끄개 키 · 옆 패널 · 실시간 연결을 돌려주는 함수)
- *   NexaPrefs.get(id) → bool(동기 - localStorage 에서 바로 · 값이 없으면 def · 모르는 항목 = true) · set(id, on) · reset(tab) · open(tab) · close() · isOpen() · ready()
+ *   NexaPrefs.get(id) → bool(동기 - localStorage 에서 바로 · 값이 없으면 def · 모르는 항목 = true) · set(id, on) · reset(tab) · open(tab, ret) · close() · isOpen() · ready()
+ *     open 의 ret = 닫을 때 초점을 돌려줄 요소(없으면 연 때의 초점). 그 요소가 문서에 없거나 보이지 않으면(숨은 서랍 · 닫힌 메뉴의 항목)
+ *     ⋯ 더보기 단추(#moreBtn) → ☰ 메뉴 단추(#menuBtn) 가운데 보이는 것으로 준다(초점이 body 로 떨어지지 않게)
  * 저장: localStorage "nexa-perf-<편집기>-<항목>" 에 끈 것만 "0"(켬 = 키 없음 - 기본이 켬이므로). store 를 준 항목은 store 로.
  * 창: 가운데 대화 상자 · 왼쪽 탭 목록 · 오른쪽 묶음별 체크 줄 · 아래 "모두 켜기(기본값)" · "닫기". 체크를 바꾸면 바로 적용.
  *   Esc · 바깥 누름 = 닫기 · ↑↓ = 줄 이동 · Space = 켬/끔 · Tab = 창 안에서만 돈다(포커스가 창 밖으로 나가지 않는다).
@@ -23,13 +26,15 @@
   /** 세 화면 공통 항목의 글 - 설명은 "끄면 무엇이 빨라지는지 · 무엇을 못 보는지" */
   const COMMON = {
     clipPng: { label: "복사할 때 그림도 함께 담기", help: "끄면 복사가 빨라집니다. 다른 프로그램에 그림으로 붙여넣을 수 없습니다",
-      store: { get: () => LSR("nexa-clipPng") !== "0", set: (on) => LSW("nexa-clipPng", on ? "1" : "0") } },  // nexa-clip.js pngOn 과 같은 키 · 같은 뜻(골라 붙여넣기 창의 스위치와 값을 같이 쓴다)
+      store: { key: "nexa-clipPng", get: () => LSR("nexa-clipPng") !== "0", set: (on) => LSW("nexa-clipPng", on ? "1" : "0") } },  // nexa-clip.js pngOn 과 같은 키 · 같은 뜻(골라 붙여넣기 창의 스위치와 값을 같이 쓴다)
     changes: { label: "변경 표시", help: "끄면 저장할 때마다 변경 기록을 불러와 표시하지 않아 가벼워집니다. 밖에서 바뀐 곳의 파란 점선과 배지가 나오지 않습니다(변경 탭을 열면 목록은 봅니다)" },
     presence: { label: "함께 보는 사람 표시", help: "끄면 다른 창이 고른 곳의 색 테두리 · 이름을 그리지 않아 가벼워집니다. 내 위치는 계속 보내므로 남에게는 내가 보입니다(머리줄의 '함께' 칩은 그대로)" },
   };
   const items = new Map(), cache = new Map();
   let APP = "", back = null, tabNow = "perf", prevFocus = null;
   const call = (f, ...a) => { try { return f && f(...a); } catch (e) { return undefined; } };
+  /** 선택자 안의 값 - 이 모듈의 CSS(창 꾸밈 글)가 전역 CSS 를 가리므로 root.CSS.escape 로 */
+  const cssq = (s) => (root.CSS && root.CSS.escape ? root.CSS.escape(s) : String(s).replace(/["\\]/g, "\\$&"));
 
   function app(name) { APP = String(name || ""); cache.clear(); }
   function add(it) {
@@ -64,7 +69,7 @@
   /** 공통 세 항목 - chgKey = 변경 표시 끄개의 localStorage 키(nexa-side.js keys.off · 앞말 "nexa-" 까지) · side() → setOff(off) 가 있는 옆 패널 · live() → redraw() 가 있는 실시간 연결 */
   function common(o) {
     add({ id: "clipPng" });
-    add({ id: "changes", store: { get: () => LSR(o.chgKey) !== "1", set: (on) => LSW(o.chgKey, on ? null : "1") },
+    add({ id: "changes", store: { key: o.chgKey, get: () => LSR(o.chgKey) !== "1", set: (on) => LSW(o.chgKey, on ? null : "1") },
       apply: (on) => { const s = call(o.side); if (s && s.setOff) s.setOff(!on); } });
     add({ id: "presence", apply: () => { const l = call(o.live); if (l && l.redraw) l.redraw(); } });
   }
@@ -123,18 +128,30 @@
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && a && a.matches && a.matches("input[data-pref], .nxp-tabs button")) {  // 같은 목록 안에서 위아래로
       const list = [...back.querySelectorAll(a.matches("input[data-pref]") ? "input[data-pref]" : ".nxp-tabs button")], i = list.indexOf(a), d = e.key === "ArrowDown" ? 1 : -1;
       e.preventDefault(); list[(i + d + list.length) % list.length].focus();
-      if (!a.matches("input[data-pref]")) { tabNow = document.activeElement.dataset.tab; draw(); back.querySelector(`.nxp-tabs [data-tab="${CSS.escape(tabNow)}"]`).focus(); }
+      if (!a.matches("input[data-pref]")) { tabNow = document.activeElement.dataset.tab; draw(); back.querySelector(`.nxp-tabs [data-tab="${cssq(tabNow)}"]`).focus(); }
       return;
     }
     if (e.key === "Enter" && a && a.matches && a.matches("input[data-pref]")) { e.preventDefault(); a.click(); }  // Enter 도 켬/끔(Space 와 같게)
   }
-  function open(tab) {
+  /** 초점을 줄 수 있게 보이는가 - 문서 안 · 상자가 있음(display:none 조상이면 getClientRects 가 빈다) · body 는 아님 */
+  function shown(el) {
+    const doc = root.document;
+    if (!el || !el.focus || el === doc.body || !doc.contains(el)) return false;
+    try { return el.getClientRects().length > 0; } catch (e) { return false; }
+  }
+  /** 닫을 때 초점을 돌려줄 곳 - 연 때의 요소가 숨었으면 ⋯ 더보기 → ☰ 메뉴 단추 가운데 보이는 것(없으면 null = 그대로) */
+  function backTarget(el) {
+    if (shown(el)) return el;
+    for (const sel of ["#moreBtn", "#menuBtn"]) { const b = root.document.querySelector(sel); if (shown(b)) return b; }
+    return null;
+  }
+  function open(tab, ret) {
     if (!ready()) return;
     if (tab) tabNow = tab;
     if (back) { draw(); return; }
     const doc = root.document;
     if (!doc.getElementById("nxp-css")) { const st = doc.createElement("style"); st.id = "nxp-css"; st.textContent = CSS; doc.head.appendChild(st); }
-    prevFocus = doc.activeElement;
+    prevFocus = ret || doc.activeElement;
     back = doc.createElement("div"); back.className = "nxp-back dlg";  // .dlg - 화면의 키 처리가 창 안의 키를 건드리지 않게(공용 가드 · nexa-clip.js 골라 붙여넣기 창과 같다)
     back.innerHTML = `<div class="nxp-dlg" role="dialog" aria-modal="true" aria-labelledby="nxpTitle"><h3 id="nxpTitle">옵션</h3><div class="nxp-main"><div class="nxp-tabs" role="tablist" aria-orientation="vertical"></div><div class="nxp-page" role="tabpanel"></div></div>`
       + `<div class="nxp-foot"><button type="button" data-reset>모두 켜기(기본값)</button><button type="button" class="pri" data-close>닫기</button></div></div>`;
@@ -146,7 +163,7 @@
       const t = e.target.closest && e.target.closest("button"); if (!t) return;
       if (t.hasAttribute("data-close")) close();
       else if (t.hasAttribute("data-reset")) reset(tabNow);
-      else if (t.dataset.tab) { tabNow = t.dataset.tab; draw(); const nb = back.querySelector(`.nxp-tabs [data-tab="${CSS.escape(tabNow)}"]`); if (nb) nb.focus(); }
+      else if (t.dataset.tab) { tabNow = t.dataset.tab; draw(); const nb = back.querySelector(`.nxp-tabs [data-tab="${cssq(tabNow)}"]`); if (nb) nb.focus(); }
     });
     doc.body.appendChild(back);
     const first = back.querySelector("input[data-pref]") || back.querySelector("[data-close]"); if (first) first.focus();
@@ -154,14 +171,20 @@
   function close() {
     if (!back) return;
     back.remove(); back = null;
-    if (prevFocus && prevFocus.focus && root.document.contains(prevFocus)) try { prevFocus.focus(); } catch (e) { /* 그대로 */ }
+    const to = backTarget(prevFocus);
+    if (to) try { to.focus(); } catch (e) { /* 그대로 */ }
     prevFocus = null;
   }
-  // 다른 창(탭)에서 바꾼 값 - 기억을 버리고 바로 적용(같은 편집기 키만)
-  if (root.addEventListener) root.addEventListener("storage", (e) => {
-    if (!e || !e.key || !APP || e.key.indexOf(KEY(APP, "")) !== 0) return;
-    const id = e.key.slice(KEY(APP, "").length), o = items.get(id); if (!o || o.store) return;
-    cache.delete(id); call(o.apply, get(id)); if (back) syncBoxes();
-  });
-  root.NexaPrefs = { app, add, get, set, reset, common, open, close, isOpen, ready, COMMON, KEY, items: () => [...items.values()], groups };
+  /** 다른 창(탭)에서 바꾼 값 - 기억을 버리고 바로 적용. 이 편집기의 새 키(nexa-perf-<편집기>-<항목>) 또는 store.key(기존 키 - langTag · rail · clipPng · 변경 표시).
+   *  기존 키를 쓰던 코드는 storage 이벤트를 따로 받지 않으므로 여기서 한 번만 적용한다 */
+  function onStorage(e) {
+    if (!e || !e.key || !APP) return;
+    let o = null;
+    if (e.key.indexOf(KEY(APP, "")) === 0) { o = items.get(e.key.slice(KEY(APP, "").length)); if (o && o.store) o = null; }
+    else for (const x of items.values()) if (x.store && x.store.key === e.key) { o = x; break; }
+    if (!o) return;
+    cache.delete(o.id); call(o.apply, get(o.id)); if (back) syncBoxes();
+  }
+  if (root.addEventListener) root.addEventListener("storage", onStorage);
+  root.NexaPrefs = { app, add, get, set, reset, common, open, close, isOpen, ready, COMMON, KEY, items: () => [...items.values()], groups, backTarget };
 })(typeof window !== "undefined" ? window : globalThis);
