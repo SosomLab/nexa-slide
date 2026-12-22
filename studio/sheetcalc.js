@@ -240,7 +240,7 @@
   // 수식 글(= 뺀 것) → {T 토큰(아직 트리를 만들지 않았으면), a 구문 트리 | bad 문법 오류(x = 던진 것), dyn 동적 배열 함수 · 넘친 범위 참조, soft INDEX · XLOOKUP 넘침 후보}.
   // 수식 글만으로 정해지는 것만 담는다 - 이름 정의(["name"]) · 표 구조적 참조(["sref"]) · 다른 탭 이름은 트리에 글 그대로 남고 계산(ev)할 때 문서에서 푼다.
   // 계산은 트리를 고치지 않는다(인수를 바꿀 때는 slice 한 사본 - subtotal) · 배열 상수 Rng 도 읽기만. 한도를 넘으면 통째로 비운다.
-  // 조건부 서식의 칸마다 옮긴 수식(condEval - 칸 수만큼 다른 글)은 따로(PCF) - 마지막으로 판정한 탭 하나 것만(다른 탭이면 비운다 · 한도 15만) · 칸 수식 기억(PC)을 밀어내지 않게.
+  // 조건부 서식의 칸마다 옮긴 수식(condEval 옛 길 - 틀(cfTemplate)을 만들지 못한 규칙만 · 칸 수만큼 다른 글)은 따로(PCF) -마지막으로 판정한 탭 하나 것만(다른 탭이면 비운다 · 한도 15만) · 칸 수식 기억(PC)을 밀어내지 않게.
   // 실측 일정표: 칸 수식 22,549개 ≈ 87MB(전에도 recalc 마다 이만큼 만들었다 - 최대 메모리는 그대로) · 조건부 서식 큰 탭 하나 83,404개 ≈ 60MB(새로 남는 몫)
   const PC = new Map(), PC_MAX = 200000, PCF = new Map(), PCF_MAX = 150000; let pcfTab = null;
   function pcEntry(src, M = PC) {
@@ -1811,6 +1811,76 @@
     }
     return out;
   }
+  // ---- 조건부 서식 수식의 틀 - 규칙 수식을 한 번만 구문 분석하고, 칸 (dr, dc) 마다는 상대 좌표만 옮긴 트리를 만든다.
+  // 칸마다 만든 트리 = parse(shiftRefs(src, dr, dc)) 와 같은 것(바뀌는 참조 노드와 그 조상만 새로 · 나머지는 틀 것을 같이 쓴다 - 계산은 트리를 고치지 않는다).
+  // 틀을 만들지 않는(옛 길 - 칸마다 shiftRefs + parse) 수식: 구문 오류 · 넘친 범위 참조 A1#(shiftRefs 가 '#' 뒤를 옮기지 않는다) · 참조 바로 앞이 숫자나 '.'(옮긴 글이 지수 1E5 로 붙을 수 있다) · 모르는 노드.
+  // 칸 하나만 옛 길: 옮긴 열이 세 글자(ZZZ)를 넘을 때(옮긴 글이 참조로 읽히지 않는다). 시트 밖(행 < 1 · 열 < A)은 shiftRefs 처럼 그 참조를 #REF! 로.
+  const CFT = new Map(), CFT_MAX = 4000, CF_OLD = { old: true }, CF_COLMAX = 18277;
+  function cfTemplate(src) {
+    let t = CFT.get(src); if (t !== undefined) return t;
+    if (CFT.size >= CFT_MAX) CFT.clear();
+    try { t = cfBuild(src); } catch (e) { t = null; }
+    CFT.set(src, t); return t;
+  }
+  function cfBuild(src) {
+    const specs = []; let i = 0;
+    while (i < src.length) {
+      TOK.lastIndex = i; const m = TOK.exec(src);
+      if (!m || TOK.lastIndex === i) return null;
+      i = TOK.lastIndex;
+      if (!m[4]) continue;
+      if (src[i] === "#" && !m[4].includes(":")) return null;
+      if (m.index > 0 && /[0-9.]/.test(src[m.index - 1])) return null;
+      const ends = m[4].split(":").map((p) => {
+        let q = /^(\$?)([A-Za-z]{1,3})(\$?)(\d+)$/.exec(p);
+        if (q) return { k: "cell", ca: !!q[1], c: colIndex(q[2]), ra: !!q[3], r: +q[4] };
+        if ((q = /^(\$?)([A-Za-z]{1,3})$/.exec(p))) return { k: "col", ca: !!q[1], c: colIndex(q[2]) };
+        if ((q = /^(\$?)(\d+)$/.exec(p))) return { k: "row", ra: !!q[1], r: +q[2] };
+        return null;
+      });
+      if (ends.some((e) => !e) || new Set(ends.map((e) => e.k)).size !== 1) return null;
+      specs.push({ k: ends[0].k, ends, fixed: ends.every((e) => (e.k !== "row" ? e.ca : true) && (e.k !== "col" ? e.ra : true)) });
+    }
+    const ast = parse(src);
+    let n = 0;
+    const comp = (node) => {
+      if (!Array.isArray(node)) throw new Error("cf");
+      const h = node[0];
+      if (h === "ref" || h === "range" || h === "spill") {
+        const s = specs[n++]; if (!s || h === "spill") throw new Error("cf");
+        if (JSON.stringify(cfNode(s, node[1], 0, 0)) !== JSON.stringify(node)) throw new Error("cf");
+        if (s.fixed) return null;
+        const tab = node[1]; return (dr, dc) => cfNode(s, tab, dr, dc);
+      }
+      if (h === "lit" || h === "err" || h === "name" || h === "sref" || h === "arr") return null;
+      if (h === "bin") { const a = comp(node[2]), b = comp(node[3]); return a || b ? (dr, dc) => ["bin", node[1], a ? a(dr, dc) : node[2], b ? b(dr, dc) : node[3]] : null; }
+      if (h === "span") { const a = comp(node[1]), b = comp(node[2]); return a || b ? (dr, dc) => ["span", a ? a(dr, dc) : node[1], b ? b(dr, dc) : node[2]] : null; }
+      if (h === "neg" || h === "pct") { const a = comp(node[1]); return a ? (dr, dc) => [h, a(dr, dc)] : null; }
+      if (h === "fn") {
+        const fs = node[2].map(comp); if (!fs.some(Boolean)) return null;
+        const nm = node[1], args = node[2];
+        return (dr, dc) => ["fn", nm, args.map((x, j) => (fs[j] ? fs[j](dr, dc) : x))];
+      }
+      throw new Error("cf");
+    };
+    const f = comp(ast); if (n !== specs.length) return null;
+    return { ast, f };
+  }
+  /** 참조 하나를 (dr, dc) 옮긴 노드 - parse(shiftRefs 한 글) 와 같다. 시트 밖이면 ["err", "#REF!"] · 옮긴 글이 참조로 읽히지 않으면 CF_OLD 를 던진다 */
+  function cfNode(s, tab, dr, dc) {
+    const e = s.ends.map((p) => ({ c: p.k === "row" ? 0 : p.c + (p.ca ? 0 : dc), r: p.k === "col" ? 1 : p.r + (p.ra ? 0 : dr) }));
+    if (e.some((p) => p.c < 0 || p.r < 1)) return ["err", "#REF!"];
+    if (e.some((p) => p.c > CF_COLMAX)) throw CF_OLD;
+    const a = e[0], b = e[e.length - 1];
+    if (s.k === "col") return ["range", tab, 0, a.c, -1, b.c];
+    if (s.k === "row") return ["range", tab, a.r - 1, 0, b.r - 1, -1];
+    return e.length > 1 ? ["range", tab, Math.min(a.r, b.r) - 1, Math.min(a.c, b.c), Math.max(a.r, b.r) - 1, Math.max(a.c, b.c)] : ["ref", tab, a.r - 1, a.c];
+  }
+  /** 틀 → 칸 (dr, dc) 의 트리(옛 길이 필요하면 null) */
+  function cfTree(t, dr, dc) {
+    if (!t.f) return t.ast;
+    try { return t.f(dr, dc); } catch (e) { if (e === CF_OLD) return null; throw e; }
+  }
   const CF_ICON_N = { "3Arrows": 3, "3ArrowsGray": 3, "3Flags": 3, "3TrafficLights1": 3, "3TrafficLights2": 3, "3Signs": 3, "3Symbols": 3, "3Symbols2": 3, "3Stars": 3, "3Triangles": 3,
     "4Arrows": 4, "4ArrowsGray": 4, "4RedToBlack": 4, "4Rating": 4, "4TrafficLights": 4, "5Arrows": 5, "5ArrowsGray": 5, "5Rating": 5, "5Quarters": 5, "5Boxes": 5 };
   const CF_CUTS = { 3: [33, 67], 4: [25, 50, 75], 5: [20, 40, 60, 80] };
@@ -1853,19 +1923,21 @@
     };
     let calc = null;
     if (pcfTab !== sh.id) { PCF.clear(); pcfTab = sh.id; }  // 옮긴 수식 기억은 지금 탭 것만
-    const evalF = (src, r, c) => {
+    /** 칸 (r, c) 자리에서 계산 - a = 구문 트리(틀로 옮긴 것) 또는 수식 글(옛 길 - 칸마다 옮긴 글을 PCF 로 구문 분석) */
+    const evalF = (a, r, c) => {
       if (!calc) calc = keptFor(opt.doc) || new Calc(opt.doc || { sheets: [sh] });  // 같은 문서의 남긴 계산기(recalc retain)면 참조 칸을 다시 계산하지 않는다
       calc.at.push([r, c]); calc.ids.push(sh.id + "!" + colName(c) + (r + 1));
-      try { const v = calc.ev(parseC(src, PCF), sh); return v instanceof Rng ? v.vals[0] : v; } catch (e) { return null; } finally { calc.at.pop(); calc.ids.pop(); }
+      try { const v = calc.ev(typeof a === "string" ? parseC(a, PCF) : a, sh); return v instanceof Rng ? v.vals[0] : v; } catch (e) { return null; } finally { calc.at.pop(); calc.ids.pop(); }
     };
     const fin = (v) => typeof v === "number" && isFinite(v), stopped = new Set();
     for (const cd of conds) {
       if (!cd || !cd.type) continue;
-      const gs = String(cd.range || "").split(/\s+/).filter(Boolean).map(part).filter(Boolean), pts = [];
-      for (const g of gs) for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) { const v = val(r, c); pts.push([r, c, v, text(r, c, v)]); }
-      if (!pts.length) continue;
-      const nums = pts.map((q) => q[2]).filter(fin), t = cd.type, v1 = cd.value, v2 = cd.value2;
+      const gs = String(cd.range || "").split(/\s+/).filter(Boolean).map(part).filter(Boolean), pts = [], t = cd.type, v1 = cd.value, v2 = cd.value2;
       const n1 = typeof v1 === "number" ? v1 : parseFloat(v1), n2 = typeof v2 === "number" ? v2 : parseFloat(v2);
+      const wantTx = t === "dup" || t === "unique" || t === "text" || (["gt", "ge", "lt", "le", "eq", "ne"].includes(t) && isNaN(n1));  // 보이는 글(표시 형식)은 글로 견주는 규칙만 - 나머지는 값만 본다
+      for (const g of gs) for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) { const v = val(r, c); pts.push([r, c, v, wantTx ? text(r, c, v) : ""]); }
+      if (!pts.length) continue;
+      const nums = pts.map((q) => q[2]).filter(fin);
       let test = null, put = null;
       if (t === "scale") {
         if (!nums.length) continue;
@@ -1885,7 +1957,11 @@
         put = (v) => { if (!fin(v)) return null; let i = 0; for (const p of cut) if (v >= lo + (hi - lo) * p / 100) i++; return { cfIcon: { set, i: ic.rev ? n - 1 - i : i, ...(ic.only ? { only: true } : {}) } }; };
       } else if (t === "formula") {
         const g0 = gs[0], src = String(v1 == null ? "" : v1).replace(/^=/, "");
-        test = (v, tx, r, c) => { const x = evalF(shiftRefs(src, r - g0.r1, c - g0.c1), r, c); return x === true || (fin(x) && x !== 0); };
+        const tp = API.cfOld ? null : cfTemplate(src);  // 규칙마다 한 번 구문 분석한 틀(없으면 옛 길 - API.cfOld = 시험의 옛 길 끄개)
+        test = (v, tx, r, c) => {
+          const dr = r - g0.r1, dc = c - g0.c1, a = tp ? cfTree(tp, dr, dc) : null;
+          const x = evalF(a || shiftRefs(src, dr, dc), r, c); return x === true || (fin(x) && x !== 0);
+        };
       } else if (t === "dup" || t === "unique") {
         const cnt = new Map(); for (const q of pts) if (q[3] !== "") cnt.set(q[3], (cnt.get(q[3]) || 0) + 1);
         test = t === "dup" ? (v, tx) => tx !== "" && cnt.get(tx) > 1 : (v, tx) => tx !== "" && cnt.get(tx) === 1;
@@ -1923,6 +1999,6 @@
   }
   const blank =() => { const sh = { id: "", name: "", cells: {} }; return { c: new Calc({ sheets: [sh] }), sh }; };
   const VOLATILE = ["NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT"];  // 휘발성 함수(엑셀 - 계산할 때마다 다시) 가운데 여기 있는 것. CELL · INFO 는 아직 없다
-  const API = { recalc, forget, retained: () => (KEPT ? KEPT.c : null), cell, link, evalText, evaluator, condEval, shiftRefs, CF_ICON_N, setVba, sheetFn, vba: null, parse, tokenize, formatValue, parseNumberText, FUNCS: Object.keys(FUNCS), VOLATILE, FErr };
+  const API = { recalc, forget, retained: () => (KEPT ? KEPT.c : null), cell, link, evalText, evaluator, condEval, shiftRefs, cfOld: false, cfShifted: (src, dr, dc) => { const t = cfTemplate(src); return t ? cfTree(t, dr, dc) : undefined; }, CF_ICON_N, setVba, sheetFn, vba: null, parse, tokenize, formatValue, parseNumberText, FUNCS: Object.keys(FUNCS), VOLATILE, FErr };
   if (typeof module === "object" && module.exports) module.exports = API; else root.NexaCalc = API;
 })(typeof window !== "undefined" ? window : globalThis);
