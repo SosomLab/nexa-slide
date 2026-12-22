@@ -9,8 +9,12 @@
 #      xl/workbook.xml 탭 이름 · 이름 정의 / xl/worksheets/sheet1.xml 수식 · 유효성 · 조건부 서식 · 링크 / xl/charts/chart1.xml c:f 에 새 이름 · 옛 이름 없음
 #   ⑦ #REF!: =OFFSET(A1,0,40000) · =INDIRECT("A2000000") · =OFFSET(A1,1048576,0) · =INDIRECT("XFE1") → #REF! / 경계 =OFFSET(A1,1048575,0) · =INDIRECT("XFD1048576") → 0 ·
 #      대조 =OFFSET(A1,0,1)(B1 글) · =INDIRECT("'판 매'!B3") → 5
+#   ⑨~⑪ 작은따옴표 탭 이름 풀기(0.26.55 e7fbad3 - sheet.js splitTab 공용)를 화면에서: ⑨ 칸 링크 #'O''Neil'!B1 실제 Ctrl+클릭 → 그 탭 · 그 칸 ·
+#      ⑩ 이름 상자 실제 키 'O''Neil'!A1 Enter → 그 탭 A1 · ⑪ 유효성 목록(원본 'O''Neil'!$B$1:$B$2) 칸에 목록 밖 '3월' → 거절(중지) / 목록 안 '1월' → 받아들임
+#   import_doc._resolve(가져온 XLSX 차트 범위 값 읽기)는 여기 넣지 않는다 - 서버 API 가 부르지 않는 CLI 길(nexa.py import_doc)이고,
+#      서버의 XLSX 가져오기(server.py _import_xlsx → sheet_import → sheet_theme.export_shapes → xlsx_shapes.ps1)는 Excel 을 띄우는 길이라서
 # 덱 = ztabren(이 시나리오 전용). 끝에 덱을 지운다(휴지통) · localStorage 의 차트 기준 SVG 도 지운다.
-# ⚠ 예상 실패(코드 읽기 - 2026-12-23): sheetx.js dvItems 의 원본 해석 /^(?:'?(.+?)'?!)?(.+)$/ 은 '' 를 ' 로 풀지 않아 원본 'O''Neil'!$B$1:$B$2 의
+# (0.26.55 e7fbad3 에서 고침 - dvItems 가 공용 splitTab 을 쓴다. 아래는 고치기 전 기록) ⚠ 예상 실패(코드 읽기 - 2026-12-23): sheetx.js dvItems 의 원본 해석 /^(?:'?(.+?)'?!)?(.+)$/ 은 '' 를 ' 로 풀지 않아 원본 'O''Neil'!$B$1:$B$2 의
 #   탭을 못 찾는다 → D1 ▼ 가 "목록이 비었습니다". ④ · ⑤ 의 D1 ▼ 판정이 그 때문에 실패하면 renameRefs 가 아니라 dvItems 쪽 결함이다(J(...) 의 dvD 로 보인다).
 #   python mk_tabrename.py [--out <json>]
 import json
@@ -212,6 +216,41 @@ const got=IN.map((x,i)=>[x[0], raw('t01',x[0])&&raw('t01',x[0]).f, TX(i,5), V('t
 const bad=got.filter((g,i)=>g[1]!==IN[i][1]||g[2]!==IN[i][2]); const vals=VALS();
 return (!bad.length&&J(vals)===J(__VALS__))||J({bad,got,vals});""".replace("__IN__", json.dumps(REF_IN, ensure_ascii=False)).replace("__VALS__", json.dumps(VALS, ensure_ascii=False))
 
+# ---------------------------------------------------------------- ⑨ 칸 링크 실제 Ctrl+클릭 → 'O''Neil' 탭 B1
+#   sheet.js:3830 onGridDown - Ctrl(또는 ⌘)+누름이 followCell → followHref(3755) → splitTab('O''Neil'!B1) → switchTab · selectRange · focusGrid
+#   S!B2 링크는 ④ 에서 #'O''Neil'!B1 로 바뀌었다(EXP2 link t01!B2)
+S9L_PRE = r"""await tab('t01'); if(S.edit) X.endEdit(true); X.selectCell(0,0); X.focusGrid(); await w(200); q('#toast').textContent='';
+return J(raw('t01','B2'))===J({v:'판매로',link:"#'O''Neil'!B1"})||J(raw('t01','B2'));"""
+S9L_CDP = r"""const e=td(1,1); if(!e) return '[]'; const [x,y]=mid(e);
+return J([MS('mouseMoved',x,y,{modifiers:2}), MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:1,modifiers:2}), {...MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:1,modifiers:2}),wait:500}]);"""
+S9L = r"""await w(300); const r={tab:X.sheet().id, cur:{...S.cur}, sel:{...S.sel}, nb:q('#nameBox').value, toast:q('#toast').textContent, foc:document.activeElement===ED()};
+return (r.tab==='t03'&&r.cur.r===0&&r.cur.c===1&&J(r.sel)===J({r1:0,c1:1,r2:0,c2:1})&&!/찾을 수 없는/.test(r.toast)&&r.foc)||J(r);"""
+
+# ---------------------------------------------------------------- ⑩ 이름 상자에 실제 키 'O''Neil'!A1 + Enter
+#   sheet.js:4283 #nameBox keydown Enter → splitTab(v)(381 - '' → ') → 탭 이름(소문자 비교) 찾기 → switchTab · selectRange · focusGrid
+#   시작 칸을 S!C3 로 두어 이름 상자 글이 'C3' - 실제 두 번 누름(낱말 고르기)으로 'C3' 를 고른 뒤 실제 글 입력이 덮어쓴다
+S10_PRE = r"""await tab('t01'); if(S.edit) X.endEdit(true); X.selectCell(2,2); await w(200); q('#toast').textContent='';
+return q('#nameBox').value==='C3'||J({nb:q('#nameBox').value});"""
+S10_CDP = r"""const b=q('#nameBox'); if(!b) return '[]'; const [x,y]=mid(b);
+return J([MS('mouseMoved',x,y), MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:1}), MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:1}),
+ MS('mousePressed',x,y,{button:'left',buttons:1,clickCount:2}), {...MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:2}),wait:300}]);"""
+S10 = r"""await w(300); const r={tab:X.sheet().id, cur:{...S.cur}, sel:{...S.sel}, nb:q('#nameBox').value, toast:q('#toast').textContent, foc:document.activeElement===ED()};
+return (r.tab==='t03'&&r.cur.r===0&&r.cur.c===0&&J(r.sel)===J({r1:0,c1:0,r2:0,c2:0})&&r.nb==='A1'&&!/읽지 못했습니다/.test(r.toast)&&r.foc)||J(r);"""
+
+# ---------------------------------------------------------------- ⑪ 유효성 목록(원본 'O''Neil'!$B$1:$B$2) 칸에 실제 입력
+#   sheet.js:1977 endEdit(commit) → dvAfter(1985) → sheetx.js:976 dvVerdict → dvOk(954 - 목록이면 dvItems(875 · splitTab)에 있는가)
+#   error.style 이 없으면 'stop'(sheetx.js:979) → undo() · 알림 "데이터 유효성 - 이 칸에는 목록에 있는 값만 넣을 수 있습니다"(dvRule 966) · 그 칸을 다시 고치게 startEdit('edit', 넣은 글)(sheet.js:1988)
+#   목록 밖 값 '3월' 을 D1(값 1월)에 → 거절(D1 그대로 1월 · 편집 칸이 '3월' 로 다시 열림) / 목록 안 값 '1월' 을 빈 D2 에 → 받아들임(알림 없음 · 목록 밖 표지 td.dvx 없음)
+S11_PRE = r"""await tab('t01'); if(S.edit) X.endEdit(false); X.selectCell(__R__,3); X.focusGrid(); await w(200); q('#toast').textContent='';
+return (document.activeElement===ED()&&!S.edit&&J(V('t01','D__K__'))===J(__V0__))||J({foc:document.activeElement===ED(), edit:!!S.edit, v:V('t01','D__K__')});"""
+S11A = r"""await w(500); const r={D1:V('t01','D1'), edit:S.edit&&{r:S.edit.r,c:S.edit.c}, ed:ED().value, toast:q('#toast').textContent};
+if(S.edit) X.endEdit(false); await w(200); r.after=V('t01','D1');
+return (r.D1==='1월'&&!!r.edit&&r.edit.r===0&&r.edit.c===3&&r.ed==='3월'&&r.toast.includes('목록에 있는 값')&&r.after==='1월')||J(r);"""
+S11B = r"""await w(500); const e=td(1,3), r={D2:V('t01','D2'), edit:!!S.edit, toast:q('#toast').textContent, dvx:!!(e&&e.classList.contains('dvx')), dvx1:!!(td(0,3)&&td(0,3).classList.contains('dvx'))};
+return (r.D2==='1월'&&!r.edit&&!/유효성/.test(r.toast)&&!r.dvx&&!r.dvx1)||J(r);"""
+S11A_PRE = S11_PRE.replace("__R__", "0").replace("__K__", "1").replace("__V0__", json.dumps("1월", ensure_ascii=False))
+S11B_PRE = S11_PRE.replace("__R__", "1").replace("__K__", "2").replace("__V0__", "null")
+
 S9 = r"""const del=async(id)=>(await (await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id})})).json()).ok;
 const b=await del('__DID__'); localStorage.removeItem('sheetZoom-__DID__'); localStorage.removeItem('ztabren-sv0');
 const lst=await (await fetch('/api/decks',{cache:'no-store'})).text(); const left=lst.includes('"__DID__"')?'listed':'gone';
@@ -258,6 +297,14 @@ P2 = [
     step("⑦ XLSX 내보내기(POST /api/export/ztabren · Office 없음) → 받은 zip 을 브라우저에서 풀어(DecompressionStream) workbook.xml 탭 이름 S · 판 매 · O'Neil · 이름 정의 '판 매'! · sheet1.xml 수식 · 유효성 · 조건부 서식 · 링크 · chart1.xml c:f 가 새 이름 · 옛 이름(T! · 판매 1월) 없음",
          S7, extra=UNZ),
     step("⑧ #REF! - 칸 F1:F4 =OFFSET(A1,0,40000) · =INDIRECT(\"A2000000\") · =OFFSET(A1,1048576,0) · =INDIRECT(\"XFE1\") 은 '#REF!' / 경계 F5 =OFFSET(A1,1048575,0) · F6 =INDIRECT(\"XFD1048576\") 은 '0' · 대조 F7 =OFFSET(A1,0,1) 'T 로 가기' · F8 =INDIRECT(\"'판 매'!B3\") '5' · S!A1:A9 값 그대로", S8),
+    step("⑨ 칸 링크 S!B2(#'O''Neil'!B1)를 실제 Ctrl+클릭 → 탭 O'Neil(t03) · 고른 칸 B1 · 격자 초점 · '찾을 수 없는 링크 대상' 알림 없음",
+         S9L, pre=S9L_PRE, cdp_js=S9L_CDP),
+    step("⑩ S!C3 에서 이름 상자를 실제 두 번 눌러 'C3' 고름 → 실제 키 'O''Neil'!A1 + Enter → 탭 O'Neil(t03) · 고른 칸 A1 · 이름 상자 A1 · '셀 주소를 읽지 못했습니다' 알림 없음",
+         S10, pre=S10_PRE, cdp_js=S10_CDP, cdp=typ("'O''Neil'!A1") + ENTER),
+    step("⑪ 유효성 목록 칸 D1(원본 'O''Neil'!$B$1:$B$2 · 값 1월)에 실제 키 '3월' + Enter → 거절(중지 - D1 그대로 1월 · 편집 칸이 '3월' 로 다시 열림 · 알림 '목록에 있는 값') → 편집 취소",
+         S11A, pre=S11A_PRE, cdp=typ("3월") + ENTER),
+    step("⑪ 빈 D2 에 실제 키 '1월'(목록 안) + Enter → 받아들임(D2 = 1월 · 편집 끝 · 유효성 알림 없음 · D1 · D2 에 목록 밖 표지 td.dvx 없음)",
+         S11B, pre=S11B_PRE, cdp=typ("1월") + ENTER),
 ]
 P3 = [bare("정리 - ztabren 지우기(POST /api/decks delete → 휴지통) · 덱 목록에 없음 · localStorage 차트 기준 지움", S9)]
 
