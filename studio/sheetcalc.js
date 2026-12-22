@@ -239,11 +239,13 @@
   // ---------------------------------------------------------------- 수식 글 기억(계산 사이에 남는다 - 화면은 고칠 때마다 recalc 를 새 Calc 로 부른다)
   // 수식 글(= 뺀 것) → {T 토큰(아직 트리를 만들지 않았으면), a 구문 트리 | bad 문법 오류(x = 던진 것), dyn 동적 배열 함수 · 넘친 범위 참조, soft INDEX · XLOOKUP 넘침 후보}.
   // 수식 글만으로 정해지는 것만 담는다 - 이름 정의(["name"]) · 표 구조적 참조(["sref"]) · 다른 탭 이름은 트리에 글 그대로 남고 계산(ev)할 때 문서에서 푼다.
-  // 계산은 트리를 고치지 않는다(인수를 바꿀 때는 slice 한 사본 - subtotal) · 배열 상수 Rng 도 읽기만. 한도를 넘으면 통째로 비운다
-  const PC = new Map(), PC_MAX = 200000;
-  function pcEntry(src) {
-    let e = PC.get(src);
-    if (!e) { if (PC.size >= PC_MAX) PC.clear(); e = { T: null, a: null, bad: false, x: null, dyn: null, soft: null }; PC.set(src, e); }
+  // 계산은 트리를 고치지 않는다(인수를 바꿀 때는 slice 한 사본 - subtotal) · 배열 상수 Rng 도 읽기만. 한도를 넘으면 통째로 비운다.
+  // 조건부 서식의 칸마다 옮긴 수식(condEval - 칸 수만큼 다른 글)은 따로(PCF) - 마지막으로 판정한 탭 하나 것만(다른 탭이면 비운다 · 한도 15만) · 칸 수식 기억(PC)을 밀어내지 않게.
+  // 실측 일정표: 칸 수식 22,549개 ≈ 87MB(전에도 recalc 마다 이만큼 만들었다 - 최대 메모리는 그대로) · 조건부 서식 큰 탭 하나 83,404개 ≈ 60MB(새로 남는 몫)
+  const PC = new Map(), PC_MAX = 200000, PCF = new Map(), PCF_MAX = 150000; let pcfTab = null;
+  function pcEntry(src, M = PC) {
+    let e = M.get(src);
+    if (!e) { if (M.size >= (M === PC ? PC_MAX : PCF_MAX)) M.clear(); e = { T: null, a: null, bad: false, x: null, dyn: null, soft: null }; M.set(src, e); }
     return e;
   }
   /** 동적 배열인가 · 넘침 후보인가 - 한 번 토큰으로 나눠 같이 정한다(트리를 아직 만들지 않았으면 토큰을 남겨 parse 에 넘긴다 · 문법 오류면 둘 다 아니다) */
@@ -257,8 +259,8 @@
     return e;
   }
   /** 수식 글 → 구문 트리(기억) - 문법 오류면 parse 가 던진 것과 같은 것을 던진다(FErr 는 새 것) */
-  function parseC(src) {
-    const e = pcEntry(src);
+  function parseC(src, M) {
+    const e = pcEntry(src, M);
     if (!e.a && !e.bad) { const T = e.T; e.T = null; try { e.a = parse(src, T || undefined); } catch (err) { e.bad = true; e.x = err; } }
     if (e.bad) throw e.x instanceof FErr ? new FErr(e.x.code) : e.x;
     return e.a;
@@ -1835,10 +1837,11 @@
       return g.r1 <= g.r2 && g.c1 <= g.c2 ? g : null;
     };
     let calc = null;
+    if (pcfTab !== sh.id) { PCF.clear(); pcfTab = sh.id; }  // 옮긴 수식 기억은 지금 탭 것만
     const evalF = (src, r, c) => {
       if (!calc) calc = new Calc(opt.doc || { sheets: [sh] });
       calc.at.push([r, c]); calc.ids.push(sh.id + "!" + colName(c) + (r + 1));
-      try { const v = calc.ev(parseC(src), sh); return v instanceof Rng ? v.vals[0] : v; } catch (e) { return null; } finally { calc.at.pop(); calc.ids.pop(); }
+      try { const v = calc.ev(parseC(src, PCF), sh); return v instanceof Rng ? v.vals[0] : v; } catch (e) { return null; } finally { calc.at.pop(); calc.ids.pop(); }
     };
     const fin = (v) => typeof v === "number" && isFinite(v), stopped = new Set();
     for (const cd of conds) {
