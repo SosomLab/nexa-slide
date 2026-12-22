@@ -69,7 +69,7 @@ const UNDER=(x,y)=>{ for(const h of document.elementsFromPoint(x,y)){ if(h.close
 const RFH=(pin,sel)=>{ const L=qa('#gridIn .rf[data-pin="'+pin+'"] '+sel);
  for(const e of L){ const b=e.getBoundingClientRect(), hz=b.width>=b.height; for(const f of [.5,.35,.65,.2,.8]){ const x=hz?b.left+b.width*f:b.left+b.width/2, y=hz?b.top+b.height/2:b.top+b.height*f; if(document.elementFromPoint(x,y)===e) return {x,y,hit:'ok'}; } }
  const e=L[0]; if(!e) return {x:1,y:1,hit:'none:'+pin+' '+sel}; const b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2, h=document.elementFromPoint(x,y); return {x,y,hit:'covered:'+(h?(h.id||String(h.className)||h.tagName):'null')}; };
-const GO=(h,r,c,hold,from)=>{ const t=td(r,c); let x=1,y=1,u=null; if(t){ const b=t.getBoundingClientRect(); x=b.left+b.width/2; y=b.top+b.height/2; u=UNDER(x,y); }
+const GO=(h,r,c,hold,from)=>{ const t=td(r,c); let x=1,y=1,u=null; if(t){ const b=t.getBoundingClientRect(), g=q('#gridWrap'), gb=g?g.getBoundingClientRect():null, L=gb?Math.max(b.left,gb.left+g.clientLeft):b.left, R2=gb?Math.min(b.right,gb.left+g.clientLeft+g.clientWidth):b.right, T=gb?Math.max(b.top,gb.top+g.clientTop):b.top, B=gb?Math.min(b.bottom,gb.top+g.clientTop+g.clientHeight):b.bottom; x=(L+R2)/2; y=(T+B)/2; u=UNDER(x,y); }
  (window.__hits=window.__hits||[]).push({h:h.hit,from:from||null,to:[r,c],under:u,ok:!!u&&u.r===r&&u.c===c}); window.__lastXY={x,y};
  const ev=[MS('mouseMoved',h.x,h.y),{...MS('mousePressed',h.x,h.y,{button:'left',buttons:1,clickCount:1}),wait:200},{...MS('mouseMoved',x-1,y,{button:'left',buttons:1}),wait:120},{...MS('mouseMoved',x,y,{button:'left',buttons:1}),wait:300}];
  if(!hold) ev.push({...MS('mouseReleased',x,y,{button:'left',buttons:0,clickCount:1}),wait:400}); return ev; };
