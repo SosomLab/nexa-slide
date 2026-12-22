@@ -21,6 +21,20 @@
   const GRID = 8, SW = 1280, SH = 720;
   const LS = { get(k, d) { try { const v = localStorage.getItem("nexa-" + k); return v == null ? d : v; } catch (e) { return d; } },
                set(k, v) { try { localStorage.setItem("nexa-" + k, v); } catch (e) { /* 저장소 없음 */ } } };
+  /** 옵션 창(공용 nexa-prefs.js)의 켬/끔 - 기본 켬 · 모듈이 없으면 늘 켬. 동기(localStorage 를 바로 읽는다) */
+  const PREF = (id) => !window.NexaPrefs || NexaPrefs.get(id);
+  // 옵션 창 '성능' 항목 - 끄면 그 기능을 쓰지 않을 뿐 덱 내용 · 저장 · 내보내기는 같다. 덱을 읽기 전에 등록한다(store 항목의 값을 처음부터 그 키로 읽게)
+  if (window.NexaPrefs) {
+    NexaPrefs.app("slide");
+    NexaPrefs.common({ chgKey: "nexa-chgOff", side: () => SIDE, live: () => LIVE });  // 변경 표시 끄개 = 변경 탭 [표시 끄기]와 같은 키(keys.off "chgOff")
+    NexaPrefs.add({ id: "autoCheck", group: "슬라이드", label: "저장할 때마다 자동 검사", help: "끄면 저장 뒤의 레이아웃 검사를 건너뛰어 가벼워집니다. 검사 결과는 [다시 검사]를 눌러야 새로 나옵니다(그 전 결과는 '지난 결과'로 표시)",
+      apply: (on) => { if (on && S.check && S.check.stale) scheduleCheck(0); } });
+    NexaPrefs.add({ id: "liveThumbs", group: "슬라이드", label: "편집 중 미리보기 바로 갱신", help: "끄면 고칠 때마다 왼쪽 미리보기를 다시 그리지 않고 편집이 멈춘 뒤 한 번에 그립니다. 슬라이드를 바꾸거나 저장하면 바로 맞춥니다",
+      apply: (on) => { if (on) thumbFlush(); } });
+    NexaPrefs.add({ id: "overflowHint", group: "슬라이드", label: "넘침 예상 표시", help: "끄면 글을 고치는 동안 상자 높이를 재지 않아 입력이 가벼워집니다. '넘침 예상' 안내가 나오지 않습니다(다음 편집부터)" });
+    NexaPrefs.add({ id: "langTag", group: "슬라이드", label: "코드 언어 이름표", help: "끄면 캔버스의 코드 블록 오른쪽 위 언어 이름표를 그리지 않습니다(⋯ 더보기의 같은 항목과 값을 같이 씁니다)",
+      store: { get: () => LS.get("langTag", "1") === "1", set: (on) => LS.set("langTag", on ? "1" : "0") }, apply: () => { renderMarks(); renderProps(); } });
+  }
   // 아직 남기지 않은 요청 입력 - 덱·슬라이드(·요소)별로 보관해 슬라이드를 옮겨 다녀도·새로 고쳐도 남는다
   // 중계로 열면 여러 작업 공간이 한 주소(origin)의 저장소를 같이 쓰므로 작업 공간 이름을 앞에 붙여 섞이지 않게 한다
   const NS = BASE ? BASE.slice(3) + ":" : "";
@@ -90,8 +104,19 @@
     S.dirty = true; setStatus("dirty", "저장 대기");
     cmtOrphans(slide());
     updUndo();
-    if (full) { renderAll(); ensureThumbVisible(S.cur); } else { renderCanvas(); renderThumb(S.cur); renderProps(); renderFtb(); renderOutline(); }
+    if (full) { renderAll(); ensureThumbVisible(S.cur); } else { renderCanvas(); thumbSoon(S.cur); renderProps(); renderFtb(); renderOutline(); }
     scheduleSave();
+  }
+  // 미리보기 미루기 - 옵션 '편집 중 미리보기 바로 갱신'(liveThumbs)을 끄면 고친 슬라이드 번호를 모아 두었다가 편집이 멈춘 뒤(1.5초) 한 번에 그린다.
+  //   슬라이드를 바꾸면(renderAll → renderThumbs 가 모두 그림 · 모아 둔 것을 비운다) · 저장하면(onSaved → thumbFlush) 바로 맞춘다
+  let thumbT = 0;
+  const thumbWait = new Set();
+  function thumbSoon(i) { if (PREF("liveThumbs")) { renderThumb(i); return; } thumbWait.add(i); clearTimeout(thumbT); thumbT = setTimeout(thumbFlush, 1500); }
+  function thumbFlush() { clearTimeout(thumbT); thumbT = 0; const l = [...thumbWait]; thumbWait.clear(); for (const i of l) if (S.deck && i < S.deck.slides.length) renderThumb(i); }
+  /** 저장 뒤 검사 - 옵션 '저장할 때마다 자동 검사'(autoCheck)를 끄면 건너뛰고 지금 결과를 '지난 결과'로 표시한다(다시 검사 단추 · 수동 검사는 그대로) */
+  function checkSoon() {
+    if (PREF("autoCheck")) { scheduleCheck(); return; }
+    if (S.check && !S.check.stale) { S.check.stale = true; renderCheck(); }
   }
   // 자동 저장 - 상태기계는 공용(nexa-doc.js · 시트·페이지 편집기와 같이 쓴다). 여기는 슬라이드 고유: 보내는 방법(작업 저장·action) · 합친 뒤 선택 보정·그리기·알림
   const SAVER = NexaDoc.saver({
@@ -111,12 +136,12 @@
     onMerged: (r) => {
       if (S.cur >= S.deck.slides.length) S.cur = Math.max(0, S.deck.slides.length - 1);
       if (S.sel && !selEl()) S.sel = null;
-      renderAll(); scheduleCheck();
+      renderAll(); checkSoon();
       const nt = NexaMerge.notice(r.data.conflicts);
       const dn = r.viaOps ? NexaMerge.droppedNotice(r.data) : "";
       if (r.data.conflicts && r.data.conflicts.length) { notice(nt.text, [{ act: "changes", label: "변경 보기", primary: true }]); $("#noticeMsg").title = nt.detail; } else toast(dn ? nt.text + "\n" + dn : nt.text, dn ? 7000 : 3500);
     },
-    onSaved: () => scheduleCheck(),
+    onSaved: () => { thumbFlush(); checkSoon(); },  // 저장하면 미뤄 둔 미리보기를 바로(liveThumbs) · 검사는 옵션 autoCheck 를 따른다
     conflictText: () => "저장하려는 사이 덱 파일이 밖에서(Claude 등) 바뀌었고, 자동으로 합칠 수 없습니다(서버가 다시 시작됨 등). 어느 쪽을 남길까요?",
   });
   const scheduleSave = SAVER.schedule, save = SAVER.save, stopSave = SAVER.cancel;
@@ -165,7 +190,7 @@
     gone: () => S.id === S.goneId,  // 지우는 중인 덱 - 다음 덱을 열기 전에 다시 읽으면 404
     editing: () => !!S.editing, save: async () => { stopSave(); await save(); },
     reload: () => reloadExternal("밖에서 바뀐 덱을 다시 불러왔습니다"),
-    after: async (v, gone) => { if (!gone && SIDE && v.changes !== undefined && v.changes !== SIDE.P.ver) await SIDE.loadChanges(); },  // 내 저장·다른 창·Claude·빌드 - 원장이 자라면 변경 탭 갱신
+    after: async (v, gone) => { if (!gone && SIDE && v.changes !== undefined && v.changes !== SIDE.P.ver) { if (SIDE.paused()) SIDE.P.loaded = false; else await SIDE.loadChanges(); } },  // 내 저장·다른 창·Claude·빌드 - 원장이 자라면 변경 탭 갱신 · 변경 표시를 끈 동안은 읽지 않는다(옵션 changes - 켜거나 변경 탭을 열 때)
   });
   const poll = FOLLOW.poll, applyVersion = FOLLOW.apply;
   /** 함께 보는 사람에게 내 위치 - 장·고른 요소·글 편집 중(바뀔 때만 보낸다) */
@@ -377,6 +402,7 @@
   const secFolded = () => { try { return new Set(JSON.parse(LS.get(secFoldKey(), "") || "[]")); } catch (e) { return new Set(); } };
   function toggleSec(i) { const f = secFolded(); if (f.has(i)) f.delete(i); else f.add(i); LS.set(secFoldKey(), JSON.stringify([...f])); renderThumbs(); }
   function renderThumbs() {
+    thumbWait.clear();  // 모두 다시 그린다 - 미뤄 둔 미리보기(thumbSoon)도 이것으로 맞는다
     const L = $("#railScroll"), top = L.scrollTop, folded = secFolded();  // 썸네일 목록 = 스크롤하는 안쪽 #railScroll(바깥 #left 는 손잡이 자리 - nexa-shell.css .nx-pane)
     $$("#left .thumb, #addSlide, #left .sechead").forEach((x) => x.remove());
     let html = "", fold = false, start = -1, n = 0;
@@ -2411,9 +2437,9 @@
     if (!c) { C.innerHTML = `<div class="hint">검사 중…</div>`; cnts.forEach((x) => (x.style.display = "none")); return; }
     const s = slide(), mine = c.issues.filter((x) => s && x.slide === s.id);
     const tot = mine.filter((x) => x.severity !== "INFO").length;  // INFO(대체 텍스트 없음 등)는 목록에만, 건수 배지에는 안 센다
-    cnts.forEach((x) => { x.textContent = tot; x.style.display = tot ? "" : "none"; x.style.background = mine.some((i) => i.severity === "ERROR") ? "var(--err)" : "var(--warn)"; });
+    cnts.forEach((x) => { x.textContent = tot; x.style.display = tot ? "" : "none"; x.style.background = mine.some((i) => i.severity === "ERROR") ? "var(--err)" : "var(--warn)"; x.style.opacity = c.stale ? ".5" : ""; x.title = c.stale ? "지난 검사 결과 - 저장할 때마다 자동 검사를 껐습니다(옵션)" : ""; });  // stale = 자동 검사를 끈 채 저장함(checkSoon) - 흐리게
     const list = S.chkOnlySlide ? mine : c.issues;
-    C.innerHTML = `<div class="row" style="margin-top:0"><b>레이아웃 검사</b><span class="hint">덱 전체 ERROR ${c.errors} · WARNING ${c.warnings} · 템플릿 ${esc(c.template || "")} · 최소 ${Object.entries(c.minFontPt).map(([k, v]) => `${k} ${v}pt`).join(" · ")}</span>
+    C.innerHTML = (c.stale ? `<div class="hint" style="margin:0 0 4px">지난 검사 결과입니다 - 저장할 때마다 자동 검사를 껐습니다(옵션). [다시 검사]로 새로 봅니다</div>` : "") + `<div class="row" style="margin-top:0"><b>레이아웃 검사</b><span class="hint">덱 전체 ERROR ${c.errors} · WARNING ${c.warnings} · 템플릿 ${esc(c.template || "")} · 최소 ${Object.entries(c.minFontPt).map(([k, v]) => `${k} ${v}pt`).join(" · ")}</span>
       <span class="seg" id="chkFilter" style="margin-left:auto"><button data-v="1" class="${S.chkOnlySlide ? "on" : ""}">이 슬라이드 (${mine.length})</button><button data-v="0" class="${S.chkOnlySlide ? "" : "on"}">전체 (${c.issues.length})</button></span>
       <button class="chip sm" id="chkRun">다시 검사</button>${mine.length ? `<button class="chip sm" id="chkTidy" title="AI 없이 기계적으로 - 슬라이드 밖 요소를 안으로, 글자가 넘치는 상자를 늘린다(자리가 있을 때)">⚒ 자동 정리</button><button class="chip sm" id="chkFix">✨ 세션에 고치기 요청</button>` : ""}</div>
       ${list.length ? list.map((x) => `<div class="chk" data-k="${c.issues.indexOf(x)}"><span class="sev ${x.severity}">${x.severity}</span>
@@ -2818,7 +2844,7 @@
       fontSize: (el.size || 20) + "px", lineHeight: (el.lineHeight || 1.4), fontFamily: dfont || (mono ? "Consolas, 'Malgun Gothic', monospace" : "'Malgun Gothic', sans-serif"), fontWeight: dweight || "" });
     ed.textContent = raw; ed.spellcheck = true; ed.lang = document.documentElement.lang || "ko";
     $("#stage").appendChild(ed);
-    if (TEXTY.has(el.type) && (el.wrap === undefined ? el.type === "text" || el.type === "rect" : el.wrap)) {  // 입력 중 넘침 예상(상자 높이 대비) - 차단하지 않고 알려만 준다
+    if (TEXTY.has(el.type) && (el.wrap === undefined ? el.type === "text" || el.type === "rect" : el.wrap) && PREF("overflowHint")) {  // 입력 중 넘침 예상(상자 높이 대비) - 차단하지 않고 알려만 준다 · 옵션 overflowHint 를 끄면 재지 않는다
       const ov = document.createElement("div"); ov.className = "ovwarn"; ov.style.left = b.x + "px"; ov.style.top = (b.y + Math.max(24, b.h)) + "px"; $("#stage").appendChild(ov);
       const chk = () => { const over = ed.scrollHeight - 4 - Math.max(24, b.h); ov.textContent = over > 2 ? `넘침 예상 +${Math.round(over)}px - 상자를 늘리거나 글을 줄이세요` : ""; ov.style.display = over > 2 ? "" : "none"; };
       ed.addEventListener("input", chk); ed.addEventListener("nt-change", chk); chk();
@@ -4174,6 +4200,7 @@
       { label: "코드 언어 이름표 표시", on: LS.get("langTag", "1") === "1", act: () => { LS.set("langTag", LS.get("langTag", "1") === "1" ? "0" : "1"); renderMarks(); renderProps(); } },
       ...(CMT ? [CMT.menuItem()] : []),
       { label: "단축키 보기", key: "?", act: showHelp },
+      ...(window.NexaPrefs ? [{ label: "옵션…", act: () => NexaPrefs.open() }] : []),  // 옵션 창(공용 nexa-prefs.js - 성능 항목 켬/끔 · 세 화면 같은 자리: 화면 배치 초기화 바로 위)
       { label: "편집기 화면 배치 초기화", act: () => { ["mode", "btab", "bfold", "noright", "norail", "railW", "rightW", "bottomH", "maxi", "langTag"].forEach((k) => LS.set(k, "")); location.reload(); } },
     ], { right: true });
   }
