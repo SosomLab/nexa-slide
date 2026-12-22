@@ -520,9 +520,15 @@
       const editingOk = !!o.pasteCtx && !!(o.editing && o.editing(e)) && !(o.keys ? !o.keys(e, { cmd: "paste" }) : !!(e.target && e.target.closest && e.target.closest("input, select, textarea, .dlg, .nd-box")));
       if (e.altKey && !e.shiftKey && o.pasteAs && C() && C().special && !e.repeat && !drag && (editingOk || !blockedAt(e))) {
         e.preventDefault(); e.stopPropagation();
-        const ctx = o.pasteCtx ? o.pasteCtx(e) || null : null;
-        C().special({ toast: o.toast, face: !!o.pasteFace, ppt: !!o.pastePpt, off: ctx && ctx.off, more: o.pasteMore ? (d) => o.pasteMore(d, ctx) : null, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d, ctx)) });
+        openSpecial(e);
       }
+    }
+    /** 골라 붙여넣기 창(nexa-clip.js special) - Ctrl+Alt+V 와 화면의 명령(기능 찾기)이 같이 쓴다. e = 그 키(있으면 화면의 pasteCtx 로 받을 자리를 잡는다 · 없으면 자리 없음 = 키와 같은 기본 자리) */
+    function openSpecial(e) {
+      if (!o.pasteAs || !C() || !C().special) return false;
+      const ctx = o.pasteCtx && e ? o.pasteCtx(e) || null : null;
+      C().special({ toast: o.toast, face: !!o.pasteFace, ppt: !!o.pastePpt, off: ctx && ctx.off, more: o.pasteMore ? (d) => o.pasteMore(d, ctx) : null, pasteAs: (mode, d) => (mode === "default" && d.rec ? pasteRec(d.rec) : o.pasteAs(mode, d, ctx)) });
+      return true;
     }
     /** 메뉴의 복사 · 잘라내기 - 키 입력이 아니라 copy 이벤트가 없다. 되는 만큼 시스템 클립보드에 같은 형식으로 쓴다(권한이 없어도 이 화면 · 다른 화면 붙여넣기는 보관한 것으로 된다) */
     function writeClip(cl) {
@@ -546,6 +552,7 @@
       paste: () => { const s = stored(), r = CLIP && (!s || s.id === CLIP.id || (+CLIP.t || 0) >= (+s.t || 0)) ? CLIP : s; return r ? pasteRec(r) : []; }, hasClip: () => !!(CLIP || stored()),  // 다른 탭 · 화면에서 더 나중에 복사한 것이 있으면 그것
       // 메뉴 붙여넣기가 시스템 클립보드를 직접 읽은 것(navigator.clipboard.read() 로 만든 얇은 객체 { getData }) - 개체 복사면 Ctrl+V(onPaste)와 같은 pasteRec → 새 id 들 · 아니면 null(화면의 붙여넣기로).
       // 직접 읽은 HTML 은 브라우저가 다듬어 표식이 빠졌을 수 있어 글로도 견준다(loose - 골라 붙여넣기 special 과 같은 기준 · PG-178)
+      pasteSpecial: () => openSpecial(null),  // 골라 붙여넣기 창을 연다(Ctrl+Alt+V 와 같은 창 · 같은 pasteAs) - 기능 찾기 명령용
       pasteFrom: (dt) => { const c = C(); const rec = c && dt ? c.match(dt, true) || (CLIP && c.idOf && c.idOf(dt) === CLIP.id ? CLIP : null) : null; return rec ? pasteRec(rec) : null; },
       destroy() { for (const L of o.layers) { L.removeEventListener("pointerdown", onDown); L.removeEventListener("mousedown", onDown); } doc.removeEventListener("mousedown", onDocDown); doc.removeEventListener("keydown", onKey, true); doc.removeEventListener("copy", onCopy, true); doc.removeEventListener("cut", onCopy, true); doc.removeEventListener("paste", onPaste, true); doc.removeEventListener("keydown", onPasteKey, true); },
     };

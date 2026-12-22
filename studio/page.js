@@ -3461,6 +3461,7 @@
     const pick = (fn) => (list.length ? list.map((x) => ({ label: x.label, act: () => fn(x.to) })) : none);
     openMenu(anchor, [
       { h: "삽입 - 목차 · 기호 · 책갈피 · 문서 안 링크 · 상호 참조 · 캡션 번호" },
+      ...(window.NexaCmd && NexaCmd.ready() ? [{ label: "모두 보기 · 찾기…", act: () => NexaCmd.insert(anchor) }, "-"] : []),  // 공용 넣기 패널(nexa-cmd.js - 표 · 그림 · 도형 · 각주 · 링크 · 댓글까지 · 시트 · 슬라이드 ＋ 넣기와 같은 것). 도구줄에 단추를 더하지 않는다(넓은 창 예산 - toolbar_prio_check · tbprio ①)
       { label: "기호…", act: () => symbolPick(anchor) },  // 기호 창(공용 NexaSymbols) - 도구줄 Ω 단추를 이 메뉴로 합침
       { label: "목차 넣기", sub: [[2, "제목 1~2"], [3, "제목 1~3 (기본)"], [4, "제목 1~4"], [6, "제목 1~6"]].map(([n, t]) => ({ label: t, act: () => insertToc(n) })) },  // 목차 단추를 이 메뉴로 합침(도구줄 자리)
       "-",
@@ -3473,6 +3474,92 @@
       { label: "캡션 번호 - 표 n", act: () => putField({ seq: "표" }, "표 ", range) },
     ]);
   }
+  // ---------------------------------------------------------------- 기능 찾기 · 넣기 패널(공용 nexa-cmd.js) - 실행은 도구줄 · 메뉴가 부르던 함수 그대로(새 동작 없음)
+  //   넣기(ins) = 넣기 패널(도구줄 '넣기' 메뉴 맨 위 '모두 보기 · 찾기…')의 묶음 · 나머지는 기능 찾기(Alt+Q · 🔍 · ⋯ 맨 위)에서만. 못 쓰는 것은 흐리게 + 까닭(표 칸 안 · 칸 밖)
+  const WHY_BODY = "본문에서(표 칸 밖)", WHY_CELL = "표 칸에 커서를 둔 뒤";
+  /** 자리를 잡아 뜨는 메뉴(표 고르기 · 다단 · 상호 참조 · 기호)의 기준 - 보이는 그 도구 단추 → 넣기(data-act=xref) 단추 → ⋯ 더보기 */
+  const cmdAnchor = (act) => [`#tools [data-act="${act}"]`, `#tools [data-act="xref"]`, "#moreBtn"].map((q) => $(q)).find((b) => b && b.getClientRects().length && b.getBoundingClientRect().width > 0) || $("#moreBtn");
+  /** 도구줄 단추를 누른 것과 같은 길(⋯ 넘침 창 안에 있어도 - 도구줄의 click 위임이 받는다) */
+  const tool = (sel) => { const b = $(`#tools ${sel}`); if (b) b.click(); };
+  const PAGE_SHAPE_ICON = { rect: "▭", round: "▢", ellipse: "◯", line: "╱", arrow: "→", "bracket-l": "[", "bracket-r": "]", "brace-l": "{", "brace-r": "}" };
+  function pageCommands() {
+    const inBody = () => (cur || ed) === ed, inCell = () => !!curCell(), sel = () => (cur || ed).state().sel;
+    const lines = (what) => { const c = S.cell; if (!c) return; focusCellById(c.cid); tableLines(c.tid, c.cid, what); };
+    const cellDo = (fn) => { const c = S.cell; if (!c) return; focusCellById(c.cid); fn(c.tid, c.cid); };
+    const G_INS = "넣기 · ";
+    const ins = [
+      { id: "ins:table", ins: "표", icon: "▦", label: "표 넣기…", kw: "table 표 격자 grid", disabled: () => !inBody(), why: WHY_BODY, run: () => tablePicker(cmdAnchor("table")) },
+      { id: "ins:image", ins: "그림", icon: "🖼", label: "그림 넣기…", kw: "image picture photo 그림 사진 파일", run: () => $("#inImage").click() },
+      { id: "ins:textbox", ins: "도형", icon: "▤", label: "글 상자", kw: "text box textbox 글상자 글 상자 도형 shape", run: () => insertObj("rect", true) },
+      ...NexaShape.kindList("page").map(([k, l]) => ({ id: "ins:shape:" + k, ins: "도형", icon: PAGE_SHAPE_ICON[k] || "▭", label: l, kw: `도형 shape ${k}${k === "arrow" ? " 화살표 arrow 선 line" : k === "line" ? " 선 line" : ""}`, run: () => insertObj(k) })),
+      { id: "ins:break", ins: "쪽", icon: "⤓", label: "쪽 나누기", key: "Ctrl+Enter", kw: "page break 쪽 나누기 페이지", disabled: () => !inBody(), why: WHY_BODY, run: () => insertBreak() },
+      { id: "ins:cols", ins: "쪽", icon: "▥", label: "다단…", kw: "columns 단 다단 구역 section", disabled: () => !inBody(), why: WHY_BODY, run: () => colsMenu(cmdAnchor("cols")) },
+      { id: "ins:toc", ins: "참조", icon: "☰", label: "목차 넣기", kw: "toc table of contents 목차 차례", run: () => insertToc(3) },
+      { id: "ins:bookmark", ins: "참조", icon: "🔖", label: "책갈피…", kw: "bookmark 책갈피", run: () => setBookmark() },
+      { id: "ins:xref", ins: "참조", icon: "↪", label: "상호 참조 · 문서 안 링크…", kw: "cross reference xref 상호 참조 문서 안 링크 캡션", run: () => xrefMenu(cmdAnchor("xref")) },
+      { id: "ins:capFig", ins: "참조", icon: "①", label: "캡션 번호 - 그림 n", kw: "caption figure 캡션 그림 번호", run: () => putField({ seq: "그림" }, "그림 ", sel()) },
+      { id: "ins:capTbl", ins: "참조", icon: "①", label: "캡션 번호 - 표 n", kw: "caption table 캡션 표 번호", run: () => putField({ seq: "표" }, "표 ", sel()) },
+      { id: "ins:symbol", ins: "글", icon: "Ω", label: "기호…", kw: "symbol 기호 특수 문자 화살표 수학 통화 원문자", run: () => symbolPick(cmdAnchor("xref")) },
+      { id: "ins:fn", ins: "글", icon: "¹", label: "각주", kw: "footnote 각주", run: () => setFn() },
+      { id: "ins:en", ins: "글", icon: "ⁱ", label: "미주", kw: "endnote 미주", run: () => setEn() },
+      { id: "ins:link", ins: "글", icon: "🔗", label: "링크…", key: "Ctrl+K", kw: "link hyperlink 링크 주소", run: () => setLink() },
+      { id: "ins:ruby", ins: "글", icon: "ᵃ", label: "윗주", kw: "ruby 윗주 읽는 법", run: () => setRuby() },
+      { id: "ins:gloss", ins: "글", icon: "▤", label: "낱말 풀이 표", kw: "gloss 낱말 풀이", disabled: () => !inBody(), why: WHY_BODY, run: () => glossTable() },
+      ...(CMT ? [{ id: "ins:comment", ins: "검토", icon: "💬", label: "새 댓글", key: "Ctrl+Alt+M", kw: "comment 댓글 메모", disabled: () => !!CMT.menuItem().disabled, why: "댓글을 달 수 있는 자리에서", run: () => CMT.menuItem().act() }] : []),
+    ].map((c) => ({ group: G_INS + c.ins, ...c }));
+    const cmds = [
+      // 문서
+      { id: "save", group: "문서", label: "저장", key: "Ctrl+S", kw: "save 저장", run: () => save() },
+      { id: "undo", group: "문서", label: "실행 취소", key: "Ctrl+Z", kw: "undo 되돌리기", run: () => undo() },
+      { id: "redo", group: "문서", label: "다시 실행", key: "Ctrl+Y", kw: "redo", run: () => redo() },
+      { id: "setup", group: "문서", label: "쪽 설정 · 머리말 · 꼬리말 · 쪽 번호…", kw: "page setup paper margin header footer page number 용지 여백 방향 머리말 꼬리말 쪽 번호", run: () => pageSetup() },
+      { id: "find", group: "문서", label: "찾기", key: "Ctrl+F", kw: "find search 찾기 검색", run: () => openFind(false) },
+      { id: "replace", group: "문서", label: "찾기·바꾸기", key: "Ctrl+H", kw: "find replace 찾기 바꾸기", run: () => openFind(true) },
+      { id: "count", group: "문서", label: "글자 수 세기", kw: "word count characters 글자 수 낱말 수", run: () => countDialog() },
+      { id: "print", group: "문서", label: "인쇄…", key: "Ctrl+P", kw: "print pdf 인쇄", run: () => window.print() },
+      { id: "docx", group: "문서", label: "Word 문서 (.docx) 내보내기", kw: "export word docx 내보내기", run: () => doExport(false) },
+      { id: "pdfWord", group: "문서", label: "PDF 내보내기 (Word 로 변환)", kw: "export pdf 내보내기", run: () => doExport(true) },
+      { id: "pdfChrome", group: "문서", label: "PDF 내보내기 (화면 그대로)", kw: "export pdf chrome 내보내기 화면", run: () => doExport(true, "chrome") },
+      // 서식
+      { id: "paint", group: "서식", label: "서식 복사", kw: "format painter 서식 복사 붓", run: () => paintClick() },
+      { id: "paintKeep", group: "서식", label: "서식 복사 - 계속(여러 곳에)", kw: "format painter keep 서식 복사 계속", run: () => paintDbl() },
+      { id: "clearFmt", group: "서식", label: "서식 지우기", kw: "clear format 서식 지우기", run: () => tool('[data-act="clear"]') },
+      { id: "styles", group: "서식", label: "스타일 관리…", kw: "style styles 스타일 문단 스타일", run: () => styleDialog() },
+      { id: "para", group: "서식", label: "문단 서식…", kw: "paragraph spacing indent 문단 간격 줄 간격 들여쓰기", run: () => paraDialog() },
+      { id: "chars", group: "서식", label: "글자 서식…", kw: "character font underline spacing 글자 밑줄 자간 대문자", run: () => charDialog() },
+      { id: "listfmt", group: "서식", label: "목록 서식…", kw: "list numbering bullet 목록 번호 매기기 글머리", run: () => listDialog() },
+      { id: "bullet", group: "서식", label: "글머리 기호", kw: "bullet list 글머리 목록", disabled: () => !inBody(), why: WHY_BODY, run: () => setList("bullet") },
+      { id: "number", group: "서식", label: "번호 매기기", kw: "numbered list 번호 목록", disabled: () => !inBody(), why: WHY_BODY, run: () => setList("number") },
+      { id: "check", group: "서식", label: "확인란", kw: "checkbox check list 확인란 체크", disabled: () => !inBody(), why: WHY_BODY, run: () => setList("check") },
+      { id: "indent", group: "서식", label: "들여쓰기", key: "Tab", kw: "indent 들여쓰기", disabled: () => !inBody(), why: WHY_BODY, run: () => shiftLevel(1) },
+      { id: "outdent", group: "서식", label: "내어쓰기", key: "Shift+Tab", kw: "outdent 내어쓰기", disabled: () => !inBody(), why: WHY_BODY, run: () => shiftLevel(-1) },
+      { id: "shade", group: "서식", label: "문단 음영", kw: "shading 음영 회색 상자", run: () => tool('[data-act="shade"]') },
+      // 표(커서가 표 칸에 있을 때)
+      { id: "rowAbove", group: "표", label: "위에 행 넣기", kw: "table row insert above 표 행 넣기", disabled: () => !inCell(), why: WHY_CELL, run: () => lines("row-above") },
+      { id: "rowBelow", group: "표", label: "아래에 행 넣기", kw: "table row insert below 표 행 넣기", disabled: () => !inCell(), why: WHY_CELL, run: () => lines("row-below") },
+      { id: "colLeft", group: "표", label: "왼쪽에 열 넣기", kw: "table column insert left 표 열 넣기", disabled: () => !inCell(), why: WHY_CELL, run: () => lines("col-left") },
+      { id: "colRight", group: "표", label: "오른쪽에 열 넣기", kw: "table column insert right 표 열 넣기", disabled: () => !inCell(), why: WHY_CELL, run: () => lines("col-right") },
+      { id: "rowDel", group: "표", label: "행 지우기", kw: "table row delete 표 행 지우기 삭제", disabled: () => !inCell(), why: WHY_CELL, run: () => lines("row-del") },
+      { id: "colDel", group: "표", label: "열 지우기", kw: "table column delete 표 열 지우기 삭제", disabled: () => !inCell(), why: WHY_CELL, run: () => lines("col-del") },
+      { id: "rowUp", group: "표", label: "행 위로 옮기기", key: "Alt+Shift+↑", kw: "table row move up 표 행 옮기기", disabled: () => !inCell(), why: WHY_CELL, run: () => cellDo((t, c) => moveRow(t, c, -1)) },
+      { id: "rowDown", group: "표", label: "행 아래로 옮기기", key: "Alt+Shift+↓", kw: "table row move down 표 행 옮기기", disabled: () => !inCell(), why: WHY_CELL, run: () => cellDo((t, c) => moveRow(t, c, 1)) },
+      { id: "colL", group: "표", label: "열 왼쪽으로 옮기기", key: "Alt+Shift+←", kw: "table column move left 표 열 옮기기", disabled: () => !inCell(), why: WHY_CELL, run: () => cellDo((t, c) => moveCol(t, c, -1)) },
+      { id: "colR", group: "표", label: "열 오른쪽으로 옮기기", key: "Alt+Shift+→", kw: "table column move right 표 열 옮기기", disabled: () => !inCell(), why: WHY_CELL, run: () => cellDo((t, c) => moveCol(t, c, 1)) },
+      { id: "evenRows", group: "표", label: "행 높이 고르게", kw: "table even rows 행 높이 고르게", disabled: () => !inCell(), why: WHY_CELL, run: () => cellDo((t, c) => evenRows(t, c)) },
+      { id: "tableText", group: "표", label: "표를 글로(칸 = 탭)", kw: "table to text 표 글 변환", disabled: () => !inCell(), why: WHY_CELL, run: () => cellDo((t) => tableToText(t)) },
+      // 보기 · 도움말
+      { id: "behind", group: "보기", label: "글 뒤로 보낸 개체 고르기 - Alt+클릭", kw: "behind text object select alt click 글 뒤 개체 고르기", run: () => toast("글 뒤로 보낸 도형 · 그림은 Alt 를 누른 채 누르면 고릅니다", 4000) },
+      { id: "rail", group: "보기", label: "쪽 미리보기 보이기/숨기기", key: "Ctrl+Shift+\\", kw: "page preview rail thumbnail 쪽 미리보기", run: () => toggleRail() },
+      { id: "side", group: "보기", label: "오른쪽 패널 보이기/숨기기", key: "Ctrl+\\", kw: "panel side 오른쪽 패널", run: () => $("#sideBtn").click() },
+      { id: "zoomFit", group: "보기", label: "폭 맞춤", key: "Ctrl+0", kw: "zoom fit width 확대 폭 맞춤", run: () => { $("#selZoom").value = "fit"; applyZoom("fit"); } },
+      ...(window.NexaPrefs ? [{ id: "prefs", group: "보기", label: "옵션…", kw: "options preferences settings 옵션 설정 성능", run: () => NexaPrefs.open() }] : []),
+      { id: "resetLayout", group: "보기", label: "편집기 화면 배치 초기화", kw: "reset layout 배치 초기화", run: () => resetPageLayout() },
+      { id: "help", group: "도움말", label: "단축키 도움말", key: "F1", kw: "help shortcuts 단축키", run: () => NexaKeys.show() },
+    ];
+    return [...ins, ...cmds];
+  }
+  /** 화면 배치 초기화 - ⋯ 더보기 · 기능 찾기가 같이 쓴다 */
+  function resetPageLayout() { try { ["nexaPageSide", "nexaPageSideW", "nexaPageRail", "nexaPageRailW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); }
   /** 기호 넣기(공용 NexaSymbols 창) - 고를 때마다 지금 커서 자리에(고른 글은 바뀐다) · 창은 열어 둔다 */
   function symbolPick(anchor) {
     if (!window.NexaSymbols) return;
@@ -3846,7 +3933,7 @@
     if (!window.NexaDeckTabs) return;
     if (window.NexaMenu && NexaMenu.mount && $("#menuBtn")) NexaMenu.mount($("#menuBtn"));  // 앱 메뉴(☰) - 슬라이드·시트와 같은 것
     shellKeys({ save: () => save(), undo: () => undo(), redo: () => redo() });  // 본문 밖(패널 · 창 · 개체를 고른 뒤)에서도 Ctrl+S 가 저장
-    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 문서 전체 · <kbd>Enter</kbd> 다음 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 이전 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["쪽", "<kbd>Ctrl</kbd>+<kbd>Enter</kbd> 쪽 나누기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 인쇄"], ["표", "칸에서 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> 행 옮기기 · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> 열 옮기기"],["개체", "글 뒤로 보낸 개체는 <kbd>Alt</kbd>+클릭으로 고르기 · <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Esc</kbd> 선택 풀기"], NexaKeys.ROW.zoom, NexaKeys.ROW.req, NexaKeys.ROW.cmt, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>\\</kbd> 쪽 미리보기"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 본문은 늘 글을 치는 자리라 ? 는 글자)
+    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.cmd, ["넣기", "도구 줄 표 · 그림 · 도형 · 넣기 ▸ 모두 보기 · 찾기… - 표 · 그림 · 도형 · 글 상자 · 쪽 나누기 · 목차 · 기호 · 각주 · 링크 · 댓글(검색 칸에 글자를 치면 바로 걸러짐 · <kbd>Enter</kbd> = 첫 항목)"], NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 문서 전체 · <kbd>Enter</kbd> 다음 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 이전 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["쪽", "<kbd>Ctrl</kbd>+<kbd>Enter</kbd> 쪽 나누기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 인쇄"], ["표", "칸에서 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> 행 옮기기 · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> 열 옮기기"],["개체", "글 뒤로 보낸 개체는 <kbd>Alt</kbd>+클릭으로 고르기 · <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Esc</kbd> 선택 풀기"], NexaKeys.ROW.zoom, NexaKeys.ROW.req, NexaKeys.ROW.cmt, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>\\</kbd> 쪽 미리보기"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 본문은 늘 글을 치는 자리라 ? 는 글자)
     TABS = NexaDeckTabs.mount({ host: "#deckBar", listId: "btnDecks", api, toast, openMenu, id: () => S.id, go: goDeck, make: newDeck,
       retitled: (t) => { S.deck.title = t; S.savedJson = deckJson(); $("#docTitle").value = t; document.title = `${t} - 페이지`; S.selfChange = Date.now(); },  // 곧 판이 바뀌어 다시 읽는다 - 내가 한 일이니 알림은 띄우지 않는다
       beforeGone: () => { S.gone = true; FOLLOW.stop(); stopSave(); },  // 지금 덱을 지운다 - 더 저장하지 않는다
@@ -4069,14 +4156,17 @@
       { icon: "⎙", label: "인쇄…", key: "Ctrl+P", act: () => window.print() },
     ], { right: true });
     $("#moreBtn").onclick = (e) => openMenu(e.currentTarget, [
+      ...(window.NexaCmd ? [{ label: "기능 찾기…", key: "Alt+Q", act: () => NexaCmd.open($("#moreBtn")) }, "-"] : []),  // 기능 찾기(공용 nexa-cmd.js - 세 화면 같은 자리: ⋯ 맨 위)
       { h: "문서" },
       { label: "쪽 설정…", act: () => pageSetup() },
       { label: "찾기·바꾸기", key: "Ctrl+H", act: () => openFind(true) }, ...(CMT ? [CMT.menuItem()] : []), "-",
       { label: "쪽 미리보기", on: !document.body.classList.contains("norail"), key: "Ctrl+Shift+\\", act: () => toggleRail() },
       ...(window.NexaPrefs ? [{ label: "옵션…", act: () => NexaPrefs.open() }] : []),  // 옵션 창(공용 nexa-prefs.js - 세 화면 같은 자리: 화면 배치 초기화 바로 위)
-      { label: "편집기 화면 배치 초기화", act: () => { try { ["nexaPageSide", "nexaPageSideW", "nexaPageRail", "nexaPageRailW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },
+      { label: "편집기 화면 배치 초기화", act: resetPageLayout },
     ], { right: true });
     $("#bnMine").onclick = () => save(true);
+    NexaCmd.app("page", { openMenu, closeMenu });  // 기능 찾기 · 넣기 패널(공용 nexa-cmd.js) - 창은 이 화면의 메뉴 · 최근 쓴 것 = nexa-cmd-recent-page
+    NexaCmd.add(pageCommands);
     $("#bnTheirs").onclick = async () => { const mine = S.deck ? deckJson() : null; if (await loadDeck(true)) { HIST.revive(mine); toast("밖의 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)", 4000); banner(false); cur = ed; S.pick = null; layout(); ed.refresh(); decorateAll(); sweepCells(); setStatus("saved", "저장됨"); } };
     document.addEventListener("mousedown", (e) => { if (!e.target.closest(".menu")) closeMenu(); });
     window.addEventListener("resize", () => { if (S.zoom === "fit") applyZoom("fit"); else pageLines(); });

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-i18n-scope="#help, #toast, .nxc-back, .nxp-back">
+<html lang="ko" data-i18n-scope="#help, #toast, .nxc-back, .nxp-back, #cmdpal, .inspanel">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,6 +16,7 @@
 <script src="i18n/en.js"></script>
 <script src="i18n/en.keys.js"></script>
 <script src="i18n/en.prefs.js"></script><!-- 옵션 창(nexa-prefs.js) 사전 -->
+<script src="i18n/en.cmd.js"></script><!-- 기능 찾기 창 · 넣기 패널(nexa-cmd.js) 사전 -->
 <script src="i18n.js"></script>
 <link rel="stylesheet" href="nexa-shell.css">
 <link rel="stylesheet" href="nexa-side.css"><!-- 공용 뼈대(nexa-shell.css) 뒤 - 같은 무게의 선택자면 옆 패널 규칙이 이긴다(공용 → 개별 순서) -->
@@ -108,7 +109,7 @@
   main { flex: 1; display: grid; grid-template-columns: 1fr var(--sideW, 392px); min-height: 0; }  /* 기본 폭 = 슬라이드의 오른쪽 패널과 같다 */
   body.noside main { grid-template-columns: 1fr 0; }
   /* 테마 미리 보기(sheet.html?preview=) - 시작 페이지 창 안. 저장·요청·세션·내보내기 단추는 없다 */
-  body.preview #backLink, body.preview #deckBar, body.preview #themeChip, body.preview #fontChip, body.preview #sessChip, body.preview #exportBtn, body.preview #moreBtn, body.preview #sideBtn, body.preview #vbaBtn { display: none !important; }
+  body.preview #backLink, body.preview #deckBar, body.preview #themeChip, body.preview #fontChip, body.preview #sessChip, body.preview #exportBtn, body.preview #moreBtn, body.preview #cmdBtn, body.preview #sideBtn, body.preview #vbaBtn { display: none !important; }
   #center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   #gridWrap { flex: 1; overflow: auto; background: #fff; position: relative; outline: none; isolation: isolate; }  /* isolate - 안쪽 쌓임(칸 · 겹층 · 머리글 1~7)이 밖(수식 줄 띠 · 메뉴)과 섞이지 않게 */
   #gridIn { position: relative; width: max-content; }
@@ -323,7 +324,7 @@
 </head>
 <body>
 <header>
-  <button id="menuBtn" title="메뉴"></button>
+  <button id="menuBtn" title="메뉴" aria-label="메뉴"></button>
   <div id="deckBar"></div><!-- 덱 탭 막대(☰ · 덱 탭들 · ＋ - 슬라이드와 같은 모양 · 공용 nexa-decktabs.js) -->
   <h1 id="title"><span class="k">▦</span><span id="titleText">시트</span></h1>
   <span class="sp"></span><!-- 빈칸의 자리 = 세 화면 같다(덱 탭 줄 · 제목 뒤) - 상태 칩부터는 오른쪽 묶음 -->
@@ -334,8 +335,9 @@
   <button class="chip sm" id="vbaBtn" hidden title="VBA 코드 보기·고치기 - 표준 모듈의 Function 은 칸에서 부를 수 있다(이 화면에서 계산)">{ } VBA</button>
   <a id="dl" class="chip sm" style="display:none;text-decoration:none" download>⬇ 받기</a><!-- 방금 내보낸 파일 다시 받기(슬라이드와 같은 자리 - 내보내기 단추 앞) -->
   <button class="chip primary sm" id="exportBtn" title="내보내기 - 엑셀(.xlsx)">내보내기 ▾</button>
-  <button class="ib" id="moreBtn" title="더보기 - 테마 · 글꼴 세트 · 화면 배치">⋯</button>
-  <button class="ib" id="sideBtn" title="오른쪽 패널 접기/펴기 (Ctrl+\)">▤</button>
+  <button class="ib" id="cmdBtn" type="button" title="기능 찾기 (Alt+Q)" aria-label="기능 찾기 (Alt+Q)">🔍</button><!-- 기능 찾기 - 세 화면 같은 자리(⋯ 왼쪽 · 머리줄이라 좁아져도 접히지 않음) · nexa-cmd.js -->
+  <button class="ib" id="moreBtn" title="더보기 - 테마 · 글꼴 세트 · 화면 배치" aria-label="더보기 - 테마 · 글꼴 세트 · 화면 배치">⋯</button>
+  <button class="ib" id="sideBtn" title="오른쪽 패널 접기/펴기 (Ctrl+\)" aria-label="오른쪽 패널 접기/펴기 (Ctrl+\)">▤</button>
 </header>
 <div id="evalTip" hidden></div>
 <div id="macroDlg" role="dialog" aria-label="매크로 포함 여부" tabindex="-1"><div class="box">
@@ -355,8 +357,8 @@
     <!-- 도구줄 · 수식 줄은 가운데 칸의 위(슬라이드의 가운데 칸과 같은 구조) - 옆 패널은 머리줄 아래부터 끝까지 -->
 <div id="tools"><!-- data-prio = 좁을 때 남는 차례(클수록 오래 · 공용 nexa-shell.js planOverflow - 페이지 · 슬라이드와 같은 규칙 PG-128): 10 글자 서식(B/I/U/S · 글자색 · 배경) · 9 크기 · 8 글꼴 · 정렬(왼/가/오) · 7 표시 형식 · 줄바꿈 · 들여쓰기 ⇤⇥(한 묶음 data-tie) · 6 ↶↷ · % · 쉼표 · 5 색 지우기 · 자릿수 · 테두리 · 4 병합 · 행·열 · 3 틀 고정 · 2 눈금선 · 1 셀 스타일 - 글자 서식 · 색 · 크기 · 정렬 · 분리형 테두리는 sheet.js 가 만들며 붙인다 -->
   <!-- 실행 취소 · 다시 실행 = 도구줄 맨 앞(페이지와 같은 자리 · 같은 아이콘 · 같은 문구). 머리줄에 있던 것을 옮겼다 - id 는 그대로 -->
-  <button class="ib" id="undoBtn" data-prio="6" title="실행 취소 (Ctrl+Z)" disabled>↶</button>
-  <button class="ib" id="redoBtn" data-prio="6" data-tie title="다시 실행 (Ctrl+Y)" disabled>↷</button>
+  <button class="ib" id="undoBtn" data-prio="6" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소 (Ctrl+Z)" disabled>↶</button>
+  <button class="ib" id="redoBtn" data-prio="6" data-tie title="다시 실행 (Ctrl+Y)" aria-label="다시 실행 (Ctrl+Y)" disabled>↷</button>
   <span class="vsep" id="undoSep"></span>
   <!-- 굵게 · 기울임 · 밑줄 · 취소선 = 공용 글자 서식 단추(nexa-format.js - 슬라이드·페이지와 같은 모양·순서). sheet.js init 가 실행 취소 구분선 바로 뒤에 넣는다 -->
   <select id="fontSel" data-prio="8" title="글꼴 - 문서 기본 · 제목/고정폭(글꼴 세트의 역할) · 글꼴 이름"></select>
@@ -382,6 +384,7 @@
   <span class="vsep"></span>
   <button class="ib" data-t="border" data-prio="5" title="테두리 - 모든·바깥·아래·없음">▦ 테두리 ▾</button>
   <button class="ib" data-t="grid" data-prio="2" title="눈금선 보이기/숨기기(이 탭)">＃ 눈금선</button>
+  <button class="ib" data-t="insert" data-prio="9" title="도형 · 그림 · 글 상자 · 차트 넣기" aria-haspopup="dialog">＋ 넣기 ▾</button><!-- 넣기 패널(공용 nexa-cmd.js - 세 화면 같은 패널 · 화살표 같은 기본 도형도 여기서) · 차례 9(오래 남음 - 글자 서식 10 다음) -->
   <button class="ib" data-t="chart" data-prio="2" title="차트 넣기 - 고른 범위(한 칸이면 이어진 데이터)로 · 첫 행 = 계열 이름 · 첫 열 = 범주">📊 차트 ▾</button>
   <span class="vsep" id="styleSep" hidden></span>
   <select id="styleSel" data-prio="1" title="테마 셀 스타일 - 고른 범위에 적용(셀에 직접 준 서식이 이긴다)" hidden></select>
@@ -474,6 +477,7 @@
 <script src="nexa-dialog.js"></script><!-- 확인·입력 대화 상자 공용(브라우저 기본 창 대신) -->
 <script src="nexa-keys.js"></script><!-- 단축키 도움말 공용(F1 - 세 화면 같은 창) -->
 <script src="nexa-prefs.js"></script><!-- 옵션 창 공용(성능 항목 켬/끔 - 세 화면 같은 창 · ⋯ 더보기 · ☰ 메뉴) -->
+<script src="nexa-cmd.js"></script><!-- 기능 찾기(Alt+Q · 🔍) · 넣기 패널 공용(세 화면 같은 창 · 같은 등록표 - 편집기가 명령을 더한다) -->
 <script src="nexa-zoom.js"></script><!-- 확대·축소 조작 공용(Ctrl+휠 · Ctrl+= − 0 1 · 한 걸음) -->
 <script src="nexa-export.js"></script><!-- 내보내기 공용(진행 표시 · 저장 뒤 내보내기 · 받기 · 알림) -->
 <script src="nexa-image.js"></script><!-- 그림 넣기 공용(파일 · 끌어다 놓기 · 붙여넣기 · 올리기) -->

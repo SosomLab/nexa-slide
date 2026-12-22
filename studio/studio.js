@@ -3327,7 +3327,6 @@
       series: pie ? [{ name: "비중", values: [35, 25, 25, 15] }] : kind === "combo" ? [{ name: "매출", values: [120, 150, 110, 180] }, { name: "성장률", values: [0.05, 0.25, -0.27, 0.64] }] : [{ name: "계열 1", values: [120, 150, 110, 180] }, { name: "계열 2", values: [80, 95, 130, 140] }], labels: pie,
       ...(kind === "combo" ? { lineSeries: ["성장률"], secondaryAxis: true, numFmt2: "0%" } : {}) };  // 콤보 기본 = 마지막 계열을 보조 축의 선으로
   }
-  function chartMenu(btn) { openMenu(btn, [{ h: "차트" }, ...CHART_KINDS.map(([k, i, l]) => ({ icon: i, label: l, act: () => addEl("chart:" + k) }))]); }
   const chartToText = (el) => ["범주 | " + (el.series || []).map((s) => s.name || "").join(" | "), ...(el.categories || []).map((c, i) => [c, ...(el.series || []).map((s) => (s.values || [])[i] == null ? "" : (s.values || [])[i])].join(" | "))].join("\n");
   function textToChart(t, el) {  // 첫 줄 = "범주 | 계열 이름…", 다음 줄들 = "범주 | 값…" (빈 값 = 없음)
     const rows = t.split("\n").map((l) => splitCells(l).map((x) => x.trim())).filter((r) => r.some(Boolean));
@@ -3340,15 +3339,10 @@
     const [w, h] = SHAPE_SIZE[shape] || [160, 120];
     return { type: "shape", shape, x: Math.round(640 - w / 2), y: Math.round(360 - h / 2), w, h, fill: `${part}-container`, color: `on-${part}-container`, text: "", size: 18 };
   }
-  // ＋ 추가 → 도형… : 도형 격자(아이콘 = render.js 경로) - 갈래(NexaShape.presetCats - 기본 도형 · 블록 화살표 · 순서도 · 설명선 · 별 및 현수막 · 수식 도형)마다 머리 + 격자
+  // 도형 그림(아이콘 = render.js 경로) - ＋ 넣기 패널의 도형 갈래 타일(NexaShape.presetCats - 기본 도형 · 블록 화살표 · 순서도 · 설명선 · 별 및 현수막 · 수식 도형)
   const shapeIcon = (k, w, h) => `<svg viewBox="-2 -2 52 40" width="${w}" height="${h}"><path d="${Render.shapePath(k, 48, 36)}" fill="currentColor"/></svg>`;
-  function shapeMenu(btn) {
-    const bind = (div) => div.querySelectorAll("[data-shape]").forEach((b) => { b.onclick = () => { closeMenu(); addEl("shape:" + b.dataset.shape); }; });
-    openMenu(btn, NexaShape.presetCats().flatMap(([cat, ks]) => [{ h: cat }, { html: `<div class="shpgrid">${ks.map(([k, ko]) => `<button type="button" class="shp" data-shape="${k}" title="${esc(ko)}">${shapeIcon(k, 40, 30)}</button>`).join("")}</div>`, bind }]));
-  }
-  // ＋ 추가 → 다이어그램… : 요소 묶음을 넣는다(SmartArt 대신 - 넣은 뒤 요소마다 자유롭게 고친다)
+  // ＋ 넣기 → 다이어그램 : 요소 묶음을 넣는다(SmartArt 대신 - 넣은 뒤 요소마다 자유롭게 고친다)
   const DIAGRAMS = [["process", "⮞⮞⮞", "프로세스 (갈매기)"], ["flow", "▭→▭", "흐름 (상자·화살표)"], ["cycle", "↻", "순환"], ["hierarchy", "⏢", "계층 (조직도)"], ["columns", "▥", "열 목록"], ["venn", "◎", "벤 다이어그램"], ["timeline", "⋯", "타임라인"], ["matrix", "▦", "매트릭스 2×2"], ["pyramid", "▲", "피라미드"]];
-  function diagramMenu(btn) { openMenu(btn, [{ h: "다이어그램" }, ...DIAGRAMS.map(([k, i, l]) => ({ icon: i, label: l, act: () => addDiagram(k) }))]); }
   function addDiagram(kind) {
     const s = slide(); if (!s) return;
     const part = S.deck.part || "day1", P1 = part, P2 = `${part}-container`, C1 = "white", C2 = `on-${part}-container`;
@@ -3581,23 +3575,17 @@
       dlg.remove(); toast(`${lk.range} 를 ${lk.as === "chart" ? "차트" : "표"}로 넣었습니다 - 원본 시트와 연결됨`, 3500);
     });
   }
-  function addMenu(btn) {
-    const groups = insertItems();
-    const html = `<div class="inspanel"><input type="search" class="insq" placeholder="무엇을 넣을까요? 예: 차트, 별, 화살표  (Enter = 첫 항목)" autocomplete="off">
-      ${groups.map(([g, items]) => `<div class="insg" data-g="${esc(g)}"><div class="h">${esc(g)}</div><div class="instiles">${items.map(([k, i, l, kw]) => `<button type="button" class="tile" data-ins="${esc(k)}" data-kw="${esc((l + " " + (kw || "")).toLowerCase())}" title="${esc(l)}"><span class="ic">${i}</span><span class="lb">${esc(l)}</span></button>`).join("")}</div></div>`).join("")}
-      <div class="hint" style="padding:4px 8px 2px">명령 팔레트 <kbd>Ctrl</kbd>+<kbd>K</kbd> 에서도 넣을 수 있습니다</div></div>`;
-    openMenu(btn, [{ html, bind: (div) => {
-      const q = div.querySelector(".insq"); setTimeout(() => q.focus(), 0);
-      const filter = () => { const t = q.value.trim().toLowerCase(); div.querySelectorAll(".tile").forEach((b) => { b.style.display = !t || b.dataset.kw.includes(t) ? "" : "none"; }); div.querySelectorAll(".insg").forEach((g) => { g.style.display = [...g.querySelectorAll(".tile")].some((b) => b.style.display !== "none") ? "" : "none"; }); };
-      q.addEventListener("input", filter);
-      q.addEventListener("keydown", (e) => { if (e.key === "Enter") { const first = [...div.querySelectorAll(".tile")].find((b) => b.style.display !== "none"); if (first) { closeMenu(); runInsert(first.dataset.ins); } e.preventDefault(); } if (e.key === "Escape") closeMenu(); e.stopPropagation(); });
-      div.querySelectorAll(".tile").forEach((b) => { b.onclick = () => { closeMenu(); runInsert(b.dataset.ins); }; });
-    } }]);
-  }
-  // ---- 명령 팔레트(Ctrl+K): 넣기 + 동작을 글자로 찾아 Enter. 최근 쓴 것이 위
-  function commandList() {
-    const el = selEl(), sel = selEls().length;
-    const ins = insertItems().flatMap(([g, items]) => items.map(([k, , l, kw]) => ({ id: "ins:" + k, label: `${l}`, group: `넣기 · ${g}`, kw: (l + " " + (kw || "")).toLowerCase(), run: () => runInsert(k) })));
+  /** ＋ 넣기 패널 = 공용(nexa-cmd.js NexaCmd.insert - 세 화면 같은 패널 · 같은 꼴: 검색 칸 + 묶음 타일). 타일 = 등록표에서 ins 가 있는 명령(아래 slideCommands 의 ins:<종류>) */
+  function addMenu(btn) { NexaCmd.insert(btn, { hint: "기능 찾기 <kbd>Alt</kbd>+<kbd>Q</kbd> · 명령 팔레트 <kbd>Ctrl</kbd>+<kbd>K</kbd> 에서도 넣을 수 있습니다" }); }
+  /** 화면 배치 초기화 - ⋯ 더보기 · 기능 찾기가 같이 쓴다(키를 지워 기본값으로) */
+  function resetLayout() { ["mode", "btab", "bfold", "noright", "norail", "railW", "rightW", "bottomH", "maxi", "langTag"].forEach((k) => { try { localStorage.removeItem("nexa-" + k); } catch (err) { /* 저장소 없음 */ } }); location.reload(); }
+  function toggleLangTag() { LS.set("langTag", LS.get("langTag", "1") === "1" ? "0" : "1"); renderMarks(); renderProps(); }
+  // ---- 기능 찾기(Alt+Q · 🔍 · Ctrl+K · /) = 공용 창(nexa-cmd.js). 넣기 + 동작을 글자로 찾아 Enter · 최근 쓴 것이 위(nexa-cmd-recent - 전과 같은 키)
+  //   열 때마다 불린다(지금 고른 요소에 따라 못 쓰는 항목이 바뀐다) - 넣기 항목(ins:<종류>)은 ＋ 넣기 패널의 타일과 같은 것
+  const WHY_EL = "요소를 고른 뒤", WHY_SEL2 = "요소를 둘 이상 고른 뒤", WHY_GROUP = "묶음을 고른 뒤", WHY_CHART = "차트를 고른 뒤", WHY_EDIT = "편집 모드에서";
+  function slideCommands() {
+    const el = selEl(), sel = selEls().length, edit = S.mode === "edit";
+    const ins = insertItems().flatMap(([g, items]) => items.map(([k, i, l, kw]) => ({ id: "ins:" + k, insKey: k, icon: i, label: `${l}`, group: `넣기 · ${g}`, ins: g, kw: (l + " " + (kw || "")).toLowerCase(), run: () => runInsert(k) })));
     const btn = (id) => { const b = $("#" + id); if (b) b.click(); else toast("지금은 쓸 수 없습니다"); };
     const cmds = [
       { id: "present", label: "발표 (처음부터)", key: "F5", kw: "발표 present play", run: () => present(false) },
@@ -3610,28 +3598,48 @@
       { id: "polish", label: "다듬기 (세션에 요청)", kw: "polish 다듬기 ai", run: () => btn("aiPolishBtn") },
       { id: "dupSlide", label: "슬라이드 복제", kw: "slide duplicate 복제", run: () => dupSlide(S.cur) },
       { id: "delSlide", label: "슬라이드 삭제", kw: "slide delete 삭제", run: () => delSlide(S.cur) },
-      { id: "group", label: "묶기", key: "Ctrl+G", kw: "group 묶음", disabled: sel < 2, run: () => groupSel() },
-      { id: "ungroup", label: "묶음 풀기", key: "Ctrl+Shift+G", kw: "ungroup", disabled: !el || el.type !== "group", run: () => ungroupSel() },
-      { id: "dup", label: "요소 복제", key: "Ctrl+D", kw: "duplicate", disabled: !el, run: () => dupEl() },
-      { id: "del", label: "요소 삭제", key: "Delete", kw: "delete remove", disabled: !el, run: () => delEl() },
-      { id: "front", label: "맨 앞으로", kw: "z order front", disabled: !el, run: () => zorder("front") },
-      { id: "back", label: "맨 뒤로", kw: "z order back", disabled: !el, run: () => zorder("back") },
+      { id: "group", label: "묶기", key: "Ctrl+G", kw: "group 묶음", disabled: sel < 2, why: WHY_SEL2, run: () => groupSel() },
+      { id: "ungroup", label: "묶음 풀기", key: "Ctrl+Shift+G", kw: "ungroup", disabled: !el || el.type !== "group", why: WHY_GROUP, run: () => ungroupSel() },
+      { id: "dup", label: "요소 복제", key: "Ctrl+D", kw: "duplicate", disabled: !el, why: WHY_EL, run: () => dupEl() },
+      { id: "del", label: "요소 삭제", key: "Delete", kw: "delete remove", disabled: !el, why: WHY_EL, run: () => delEl() },
+      { id: "front", label: "맨 앞으로", kw: "z order front", disabled: !el, why: WHY_EL, run: () => zorder("front") },
+      { id: "back", label: "맨 뒤로", kw: "z order back", disabled: !el, why: WHY_EL, run: () => zorder("back") },
       { id: "maxi", label: "최대화 배치 켜기/끄기", key: "Ctrl+Shift+M", kw: "maximize layout 배치", run: () => setMaxi(!document.body.classList.contains("maxi")) },
       { id: "right", label: "오른쪽 패널 보이기/숨기기", key: "Ctrl+\\", kw: "panel 패널", run: () => toggleRight() },
       { id: "rail", label: "슬라이드 미리보기 보이기/숨기기", key: "Ctrl+Shift+\\", kw: "rail thumbnail 미리보기 왼쪽", run: () => toggleRail() },
       { id: "zoomFit", label: "화면 맞춤", key: "Ctrl+0", kw: "zoom fit 확대", run: () => setZoom(null) },
       { id: "find", label: "찾기/바꾸기 (덱 전체)", key: "Ctrl+F", kw: "find replace 찾기 바꾸기 검색", run: () => openFind(undefined, true) },
       { id: "import", label: "다른 덱에서 장 가져오기", kw: "import reuse slides 가져오기 다른 덱", run: () => openImportDlg() },
-      { id: "fmtcopy", label: "서식 복사", key: "Ctrl+Shift+C", kw: "format painter 서식 복사", disabled: !el, run: () => fmtCopy(false) },
+      { id: "fmtcopy", label: "서식 복사", key: "Ctrl+Shift+C", kw: "format painter 서식 복사", disabled: !el, why: WHY_EL, run: () => fmtCopy(false) },
       { id: "tidy", label: "자동 정리 (검사 결과 - 안으로·상자 늘리기)", kw: "tidy auto fix 정리 자동", run: () => autoTidy() },
-      { id: "charttbl", label: "차트 데이터 표로 편집", kw: "chart data table 차트 데이터", disabled: !el || el.type !== "chart", run: () => openChartTable(el) },
+      { id: "charttbl", label: "차트 데이터 표로 편집", kw: "chart data table 차트 데이터", disabled: !el || el.type !== "chart", why: WHY_CHART, run: () => openChartTable(el) },
       { id: "help", label: "단축키 도움말", key: "?", kw: "help shortcuts 단축키", run: () => showHelp() },
-    ].map((c) => ({ ...c, group: "동작" }));
-    const recent = (LS.get("cmd-recent", "") || "").split(",").filter(Boolean);
-    const all = [...cmds, ...ins];
-    return all.sort((a, b) => (recent.indexOf(b.id) >= 0 ? recent.length - recent.indexOf(b.id) : 0) - (recent.indexOf(a.id) >= 0 ? recent.length - recent.indexOf(a.id) : 0));
+      // 0.26.54 - 머리줄 · ⋯ 더보기 · 슬라이드 메뉴에만 있던 것(실행 = 그 메뉴가 부르던 함수 그대로)
+      { id: "save", label: "저장", key: "Ctrl+S", kw: "save 저장", run: () => save() },
+      { id: "undo", label: "실행 취소", key: "Ctrl+Z", kw: "undo 되돌리기", run: () => undo() },
+      { id: "redo", label: "다시 실행", key: "Ctrl+Y", kw: "redo", run: () => redo() },
+      { id: "newSlide", label: "아래에 새 슬라이드", kw: "new slide add 슬라이드 추가 넣기", run: () => openAddDlg() },
+      { id: "slideType", label: "슬라이드 유형 바꾸기", kw: "layout change type 레이아웃 유형", run: () => openAddDlg("replace") },
+      { id: "memo", label: "이 슬라이드에 요청 메모", kw: "memo request 요청 메모 ai", run: () => openMemo({ element: null }) },
+      { id: "selAll", label: "모두 고르기", key: "Ctrl+A", kw: "select all 전체 선택", disabled: !edit, why: WHY_EDIT, run: () => { if (slide()) setSelection(slide().elements.filter((x) => !x.locked).map((x) => x.id)); } },
+      { id: "fwd", label: "앞으로", key: "Ctrl+]", kw: "z order forward 순서", disabled: !el, why: WHY_EL, run: () => zorder("fwd") },
+      { id: "bwd", label: "뒤로", key: "Ctrl+[", kw: "z order backward 순서", disabled: !el, why: WHY_EL, run: () => zorder("bwd") },
+      { id: "modeEdit", label: "편집 모드", key: "E", kw: "edit mode 편집", run: () => setMode("edit") },
+      { id: "modePick", label: "선택 모드 (요청 메모)", key: "M", kw: "pick mode 선택 메모", run: () => setMode("pick") },
+      { id: "modeDraw", label: "그리기 모드 (영역에 요청 메모)", key: "D", kw: "draw mode 그리기 펜", run: () => setMode("draw") },
+      { id: "pptxFont", label: "PPTX 내보내기 - 글꼴 포함", kw: "export pptx embed font 글꼴 포함", run: () => doExport(true) },
+      { id: "handout3", label: "유인물 PDF - 쪽당 3장 + 메모 줄", kw: "handout pdf 유인물", run: () => doExportPdf("h3") },
+      { id: "render", label: "PowerPoint 렌더 미리보기", kw: "render powerpoint preview 렌더 미리보기", run: () => doRender() },
+      { id: "fonts", label: "글꼴 세트 바꾸기…", kw: "font set preset 글꼴 세트 서체", run: () => moreMenu($("#moreBtn")) },
+      { id: "fontsShow", label: "글꼴 설정 보기·수정", kw: "font settings 글꼴 설정", run: () => showFonts() },
+      { id: "langTag", label: "코드 언어 이름표 표시", kw: "code language tag 코드 이름표", run: () => toggleLangTag() },
+      ...(CMT ? [{ id: "comment", label: "새 댓글", key: "Ctrl+Alt+M", kw: "comment 댓글 메모", disabled: () => !!CMT.menuItem().disabled, why: "댓글을 달 수 있는 자리에서", run: () => CMT.menuItem().act() }] : []),
+      ...(window.NexaPrefs ? [{ id: "prefs", label: "옵션…", kw: "options preferences settings 옵션 설정 성능", run: () => NexaPrefs.open() }] : []),
+      { id: "resetLayout", label: "편집기 화면 배치 초기화", kw: "reset layout 배치 초기화", run: () => resetLayout() },
+    ].map((c) => ({ group: "동작", ...c }));
+    return [...cmds, ...ins];
   }
-  // ---- 찾기/바꾸기(Ctrl+F · Ctrl+H) - 덱 전체의 글·글머리·표 셀·차트 라벨·노트. 찾기 · 바꾸기 모두 글자 그대로(Aa · ab · .* - 공용 NexaSearch.exact · DR-P37)
+    // ---- 찾기/바꾸기(Ctrl+F · Ctrl+H) - 덱 전체의 글·글머리·표 셀·차트 라벨·노트. 찾기 · 바꾸기 모두 글자 그대로(Aa · ab · .* - 공용 NexaSearch.exact · DR-P37)
   function textSlots(s, withNotes) {  // → [{label, get(), set(v)}] 글을 담은 자리 전부
     const out = [];
     const slot = (label, el, get, set) => out.push({ label, el, get, set });
@@ -3795,32 +3803,7 @@
     snapshot(); fixes.forEach((f) => { f(); n++; }); afterChange(true);
     toast(`${n}개를 정리했습니다(슬라이드 안으로·상자 늘리기) - 다시 검사합니다 (Ctrl+Z 로 되돌리기)`, 3500);
   }
-  function commandPalette() {
-    closeMenu();
-    const back = document.createElement("div"); back.id = "cmdpal";
-    back.innerHTML = `<div class="box"><input type="search" placeholder="무엇을 할까요? 넣기·발표·내보내기·검사… (↑↓ 고르고 Enter)" autocomplete="off"><div class="list"></div></div>`;
-    document.body.appendChild(back);
-    const q = back.querySelector("input"), list = back.querySelector(".list"); let items = commandList(), cur = 0;
-    const render = () => {
-      const t = q.value.trim().toLowerCase(), show = items.filter((c) => !t || c.label.toLowerCase().includes(t) || c.kw.includes(t)).slice(0, 40);
-      cur = Math.max(0, Math.min(cur, show.length - 1));
-      list.innerHTML = show.length ? show.map((c, i) => `<div class="it${i === cur ? " on" : ""}${c.disabled ? " dis" : ""}" data-i="${i}"><span class="g">${esc(c.group)}</span><span class="l">${esc(c.label)}</span>${c.key ? `<span class="k">${esc(c.key)}</span>` : ""}</div>`).join("") : `<div class="empty">찾는 것이 없습니다</div>`;
-      list.dataset.n = show.length; list._show = show;
-    };
-    const close = () => back.remove();
-    const run = (c) => { if (!c || c.disabled) return; close(); LS.set("cmd-recent", [c.id, ...(LS.get("cmd-recent", "") || "").split(",").filter((x) => x && x !== c.id)].slice(0, 8).join(",")); c.run(); };
-    q.addEventListener("input", () => { cur = 0; render(); });
-    q.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowDown") { cur = Math.min(+list.dataset.n - 1, cur + 1); render(); e.preventDefault(); }
-      else if (e.key === "ArrowUp") { cur = Math.max(0, cur - 1); render(); e.preventDefault(); }
-      else if (e.key === "Enter") { run(list._show[cur]); e.preventDefault(); }
-      else if (e.key === "Escape") close();
-      e.stopPropagation();
-    });
-    list.addEventListener("click", (e) => { const it = e.target.closest(".it"); if (it) run(list._show[+it.dataset.i]); });
-    back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
-    render(); q.focus();
-  }
+  function commandPalette() { NexaCmd.open(); }  // 명령 팔레트(Ctrl+K · /) = 기능 찾기 창(공용 nexa-cmd.js - Alt+Q · 🔍 와 같은 창)
   function goSlide(i) { if (!S.deck) return; S.cur = Math.max(0, Math.min(S.deck.slides.length - 1, i)); S.sel = null; S.cell = null; S.chkBox = S.chkBox && S.chkBox.slide === slide().id ? S.chkBox : null; closeMemo(); renderAll(); ensureThumbVisible(S.cur); }
   function dupSlide(i) { snapshot(); const c = clone(S.deck.slides[i]); c.id = newSlideId(); S.deck.slides.splice(i + 1, 0, c); S.cur = i + 1; S.sel = null; afterChange(true); }
   async function delSlide(i) {
@@ -4001,11 +3984,12 @@
   function toggleRail() { const n = !document.body.classList.contains("norail"); document.body.classList.toggle("norail", n); LS.set("norail", n ? "1" : ""); setTimeout(() => { fitStage(); fitThumbs(); if (!n) ensureThumbVisible(S.cur); }, 0); }
   function toggleRight() { const n = !document.body.classList.contains("noright"); if (n && document.body.classList.contains("maxi")) setMaxi(false); /* 오른쪽을 숨기면 노트가 갈 곳이 없으니 먼저 복원 */ document.body.classList.toggle("noright", n); LS.set("noright", n ? "1" : "0"); setTimeout(() => { fitStage(); fitThumbs(); }, 0); }
   const HELP = [
+    NexaKeys.ROW.cmd,
     ["명령 팔레트", "<kbd>Ctrl</kbd>+<kbd>K</kbd> 또는 <kbd>/</kbd> - 넣기·발표·내보내기·검사를 글자로 찾아 <kbd>Enter</kbd>"],
     ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> - 덱 전체의 글·글머리·표·차트 라벨·노트. 글자 그대로 찾고 바꾼다"],
     ["서식 복사", "<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> 복사 · 요소 클릭 또는 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 적용 · 서식 줄 🖌 두 번 클릭 = 여러 요소에 계속"],
     ["발표 중", "<kbd>N</kbd> 노트 · <kbd>P</kbd> 발표자 보기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 펜 · <kbd>Ctrl</kbd>+<kbd>L</kbd> 레이저 · <kbd>E</kbd> 지우기 · <kbd>Esc</kbd> 끝"],
-    ["넣기", "＋ 추가 패널에서 글자를 치면 바로 걸러짐 · <kbd>Enter</kbd> = 첫 항목"],
+    ["넣기", "＋ 넣기 패널에서 글자를 치면 바로 걸러짐 · <kbd>Enter</kbd> = 첫 항목"],
     ["묶음", "<kbd>Ctrl</kbd>+<kbd>G</kbd> 묶기 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> 풀기"],
     ["스마트 가이드", "끌 때 다른 요소의 가장자리·가운데, 슬라이드 가운데에 붙는다(빨간 안내선) · <kbd>Ctrl</kbd> = 자유"],
     ["모드", "<kbd>E</kbd> 편집 · <kbd>M</kbd> 선택(요청 메모) · <kbd>D</kbd> 그리기(영역 메모)"],
@@ -4193,15 +4177,16 @@
   function moreMenu(btn) {
     const f = S.fonts || { presets: [] };
     openMenu(btn, [
+      ...(window.NexaCmd ? [{ label: "기능 찾기…", key: "Alt+Q", act: () => NexaCmd.open(btn) }, "-"] : []),  // 기능 찾기(공용 nexa-cmd.js - 세 화면 같은 자리: ⋯ 맨 위)
       { h: "글꼴 세트 - 템플릿 기본" }, ...f.presets.filter((p) => p.source !== "workspace").map((p) => ({ label: `${p.name} - ${p.label}`, on: p.name === f.current, act: () => setFonts(p.name) })),
       ...(f.presets.some((p) => p.source === "workspace") ? [{ h: "글꼴 세트 - 작업 공간 지정(nexa-slide.json)" }, ...f.presets.filter((p) => p.source === "workspace").map((p) => ({ label: `${p.name} - ${p.label}`, on: p.name === f.current, act: () => setFonts(p.name) }))] : []),
       { label: "글꼴 설정 보기·수정", act: showFonts }, "-",
       { h: `템플릿: ${S.template ? I18N.pick(S.template, "label") : "-"}` },
-      { label: "코드 언어 이름표 표시", on: LS.get("langTag", "1") === "1", act: () => { LS.set("langTag", LS.get("langTag", "1") === "1" ? "0" : "1"); renderMarks(); renderProps(); } },
+      { label: "코드 언어 이름표 표시", on: LS.get("langTag", "1") === "1", act: toggleLangTag },
       ...(CMT ? [CMT.menuItem()] : []),
       { label: "단축키 보기", key: "?", act: showHelp },
       ...(window.NexaPrefs ? [{ label: "옵션…", act: () => NexaPrefs.open() }] : []),  // 옵션 창(공용 nexa-prefs.js - 성능 항목 켬/끔 · 세 화면 같은 자리: 화면 배치 초기화 바로 위)
-      { label: "편집기 화면 배치 초기화", act: () => { ["mode", "btab", "bfold", "noright", "norail", "railW", "rightW", "bottomH", "maxi", "langTag"].forEach((k) => { try { localStorage.removeItem("nexa-" + k); } catch (err) { /* 저장소 없음 */ } }); location.reload(); } },
+      { label: "편집기 화면 배치 초기화", act: resetLayout },
     ], { right: true });
   }
   async function loadConfig() {
@@ -4285,6 +4270,10 @@
     $$("#modeSeg [data-mode]").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
     $$("#drawTools [data-tool]").forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
     $("#addBtn").onclick = (e) => addMenu(e.currentTarget);
+    // 기능 찾기 · 넣기 패널 = 공용(nexa-cmd.js) - 창 · 패널은 이 화면의 메뉴 · 글. 최근 쓴 것 = 전의 팔레트 키(nexa-cmd-recent) 그대로 · 발표 · 새 슬라이드 창이 떠 있으면 열지 않는다(Ctrl+K 와 같은 기준)
+    NexaCmd.app("slide", { openMenu, closeMenu, recentKey: "nexa-cmd-recent", off: () => $("#present").classList.contains("show") || $("#addDlg").classList.contains("show"),
+      placeholder: "무엇을 할까요? 넣기·발표·내보내기·검사… (↑↓ 고르고 Enter)", insPlaceholder: "무엇을 넣을까요? 예: 차트, 별, 화살표  (Enter = 첫 항목)" });
+    NexaCmd.add(slideCommands);
     wireImageDrop();
     $("#chkBtn").onclick = () => { S.chkOnlySlide = true; setBtab("check"); renderCheck(); };
     $("#aiFixBtn").onclick = aiFix; $("#aiPolishBtn").onclick = aiPolish;

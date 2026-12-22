@@ -3432,13 +3432,119 @@
       { label: "탭 색…", act: () => tabColor(i) },
       { label: "페이지 설정…", act: () => pageSetup(i) },
       sh.protect ? { label: "시트 보호 해제", act: () => unprotect(i) } : { label: "시트 보호…", act: () => protectDialog(i) },
-      { label: sh.hidden ? "숨기기 취소" : "숨기기", disabled: !sh.hidden && S.deck.sheets.filter((t) => !t.hidden).length <= 1, act: () => mutate(() => { if (sh.hidden) delete sh.hidden; else sh.hidden = true; }) },  // 숨긴 탭은 흐리게 남는다(고칠 수 있게) · 보이는 탭이 하나면 숨기지 않는다(엑셀과 같다)
+      { label: sh.hidden ? "숨기기 취소" : "숨기기", disabled: !tabHideOk(i), act: () => tabHide(i) },  // 숨긴 탭은 흐리게 남는다(고칠 수 있게) · 보이는 탭이 하나면 숨기지 않는다(엑셀과 같다)
       ...(S.deck.sheets.some((t) => t.hidden) ? [{ label: "숨긴 시트", sub: S.deck.sheets.map((t, j) => (t.hidden ? { label: `${t.name} 숨기기 취소`, act: () => mutate(() => { delete S.deck.sheets[j].hidden; }) } : null)).filter(Boolean) }] : []),
       { label: "행·열 머리글 표시(엑셀)", on: sh.headers !== false, act: () => mutate(() => { if (sh.headers === false) delete sh.headers; else sh.headers = false; }) },  // 엑셀 보기 → 머리글 - 이 편집기는 늘 머리글을 보인다(편집에 필요) · 내보낼 때 그대로
       "-",
-      { label: "탭 삭제", disabled: n <= 1, act: async () => { const d0 = S.deck; if (!((await sure(`탭 "${sh.name}" 을 지울까요? (Ctrl+Z 로 되돌릴 수 있습니다)`, { title: "탭 삭제", ok: "지우기", danger: true })) && sameDoc(d0)) || S.deck.sheets.length <= 1) return; mutate(() => { S.deck.sheets.splice(i, 1); S.ti = Math.max(0, Math.min(S.ti, S.deck.sheets.length - 1)); }); } },
+      { label: "탭 삭제", disabled: n <= 1, act: () => tabDelete(i) },
     ]);
   }
+  /** 탭 숨기기 · 숨기기 취소 - 숨긴 탭은 흐리게 남는다(고칠 수 있게) · 보이는 탭이 하나면 숨기지 않는다(엑셀과 같다) */
+  const tabHideOk = (i) => { const sh = S.deck.sheets[i]; return !!sh && (!!sh.hidden || S.deck.sheets.filter((t) => !t.hidden).length > 1); };
+  function tabHide(i) { const sh = S.deck.sheets[i]; if (!sh || !tabHideOk(i)) return; mutate(() => { if (sh.hidden) delete sh.hidden; else sh.hidden = true; }); }
+  /** 탭 삭제(묻고 - Ctrl+Z 로 되돌린다) · 마지막 탭은 지우지 않는다 */
+  async function tabDelete(i) { const sh = S.deck.sheets[i]; if (!sh || S.deck.sheets.length <= 1) return; const d0 = S.deck; if (!((await sure(`탭 "${sh.name}" 을 지울까요? (Ctrl+Z 로 되돌릴 수 있습니다)`, { title: "탭 삭제", ok: "지우기", danger: true })) && sameDoc(d0)) || S.deck.sheets.length <= 1) return; mutate(() => { S.deck.sheets.splice(i, 1); S.ti = Math.max(0, Math.min(S.ti, S.deck.sheets.length - 1)); }); }
+
+  // ---------------------------------------------------------------- 기능 찾기 · 넣기 패널(공용 nexa-cmd.js) - 실행은 도구줄 · 칸 메뉴 · 탭 메뉴가 부르던 함수 그대로(새 동작 없음)
+  //   넣기(ins) = 도구줄 '＋ 넣기 ▾' 패널의 묶음(칸 오른쪽 클릭 '넣기 ›'와 같은 함수 · 같은 자리 = 지금 칸) · 나머지는 기능 찾기(Alt+Q · 🔍 · ⋯ 맨 위)에서만
+  const WHY_FX = "수식을 고치는 중에", WHY_FILL = "방금 채우기를 한 뒤", WHY_DV = "목록이 있는 칸에서", WHY_VBA = "VBA 가 든 문서에서", WHY_TAB = "탭이 둘 이상일 때";
+  const SHEET_SHAPE_ICON = { rect: "▭", round: "▢", ellipse: "◯", line: "╱", arrow: "→" };
+  /** 도구줄 단추를 누른 것과 같은 길(⋯ 넘침 창 안에 있어도 - 도구줄의 click 위임이 받는다) */
+  const tool = (sel) => { const b = $(`#tools ${sel}`); if (b) b.click(); };
+  function sheetCommands() {
+    const SX = window.NexaSheetX, CH = window.NexaSheetChart, x = (f) => () => { if (S.edit) endEdit(true); return f(); };
+    const chartKinds = (window.Render && window.Render.chartKinds) || [["column", "▮▮", "세로 막대"]];
+    const ins = [
+      ...NexaShape.kindList("sheet").map(([k, l]) => ({ id: "ins:shape:" + k, ins: "도형", icon: SHEET_SHAPE_ICON[k] || "▭", label: l, kw: `도형 shape ${k}${k === "arrow" ? " 화살표 arrow 선 line" : k === "line" ? " 선 line" : ""}`, run: x(() => insertShape(k)) })),
+      { id: "ins:textbox", ins: "글 상자 · 그림", icon: "▤", label: "글 상자", kw: "text box textbox 글상자 글 상자", run: x(() => insertShape("rect", true)) },
+      { id: "ins:image", ins: "글 상자 · 그림", icon: "🖼", label: "그림…", kw: "image picture photo 그림 사진 파일", run: x(() => pickImages()) },
+      ...(CH ? chartKinds.map(([k, i, l]) => ({ id: "ins:chart:" + k, ins: "차트", icon: i, label: l, kw: `차트 chart graph 그래프 ${k}`, run: x(() => CH.insert(k)) })) : []),
+      { id: "ins:link", ins: "칸에 달기", icon: "🔗", label: "링크…", key: "Ctrl+K", kw: "link hyperlink 링크 주소", run: x(() => insertLink()) },
+      { id: "ins:note", ins: "칸에 달기", icon: "🗒", label: "메모", key: "Shift+F2", kw: "note memo 메모", run: x(() => noteEdit()) },
+      ...(CMT ? [{ id: "ins:comment", ins: "칸에 달기", icon: "💬", label: "새 댓글", key: "Ctrl+Alt+M", kw: "comment 댓글", disabled: () => !!CMT.menuItem().disabled, why: "댓글을 달 수 있는 자리에서", run: () => CMT.menuItem().act() }] : []),
+    ].map((c) => ({ group: "넣기 · " + c.ins, ...c }));
+    const sx = (f) => () => { if (SX) { if (S.edit) endEdit(true); f(SX); } };
+    const cmds = [
+      // 칸 · 편집
+      { id: "save", group: "칸 · 편집", label: "저장", key: "Ctrl+S", kw: "save 저장", run: () => save() },
+      { id: "undo", group: "칸 · 편집", label: "실행 취소", key: "Ctrl+Z", kw: "undo 되돌리기", run: () => { undo(); focusGrid(); } },
+      { id: "redo", group: "칸 · 편집", label: "다시 실행", key: "Ctrl+Y", kw: "redo", run: () => { redo(); focusGrid(); } },
+      { id: "flash", group: "칸 · 편집", label: "빠른 채우기", key: "Ctrl+E", kw: "flash fill 빠른 채우기 패턴", run: () => flashFillKey() },
+      { id: "fillDown", group: "칸 · 편집", label: "아래로 채우기", key: "Ctrl+D", kw: "fill down 채우기 아래", run: sx((X) => X.fillDir(true)) },
+      { id: "fillRight", group: "칸 · 편집", label: "오른쪽으로 채우기", key: "Ctrl+R", kw: "fill right 채우기 오른쪽", run: sx((X) => X.fillDir(false)) },
+      { id: "fillOpt", group: "칸 · 편집", label: "자동 채우기 옵션", key: "Alt+Shift+F10", kw: "auto fill options 자동 채우기 옵션 연속 복사", disabled: () => !fillOptLive(), why: WHY_FILL, run: () => fillOptMenu() },
+      { id: "paste", group: "칸 · 편집", label: "붙여넣기", key: "Ctrl+V", kw: "paste 붙여넣기", run: () => menuPaste() },
+      { id: "pasteSpecial", group: "칸 · 편집", label: "골라 붙여넣기…", key: "Ctrl+Alt+V", kw: "paste special 골라 붙여넣기 값만 서식만 수식만 행 열 바꿈", run: () => { if (S.edit) endEdit(true); if (DRW && DRW.pasteSpecial) DRW.pasteSpecial(); } },  // Ctrl+Alt+V 와 같은 창(공용 nexa-objects openSpecial - 키 처리와 같은 함수)
+      { id: "dvPick", group: "칸 · 편집", label: "유효성 목록 열기", key: "Alt+↓", kw: "dropdown list validation 유효성 목록 드롭다운", disabled: () => !SX || !$("#dvBtn") || $("#dvBtn").hidden, why: WHY_DV, run: sx((X) => X.dvPick()) },
+      { id: "f4", group: "칸 · 편집", label: "참조 절대/상대 바꾸기", key: "F4", kw: "absolute relative reference f4 참조 절대 상대 $", disabled: () => !S.edit, why: WHY_FX, run: () => pointF4(ED()) },
+      { id: "fxBar", group: "칸 · 편집", label: "수식 입력줄 넓히기/접기", key: "Ctrl+Shift+U", kw: "formula bar expand 수식 입력줄 넓히기 펼치기", run: () => { const b = $("#fxTog"); if (b) b.click(); } },
+      { id: "clear", group: "칸 · 편집", label: "내용 지우기", key: "Delete", kw: "clear contents 내용 지우기", run: () => clearRange(S.sel) },
+      { id: "findBox", group: "칸 · 편집", label: "찾기", key: "Ctrl+F", kw: "find search 찾기 검색", run: sx((X) => X.findBox(false)) },
+      { id: "replace", group: "칸 · 편집", label: "찾기·바꾸기", key: "Ctrl+H", kw: "find replace 찾기 바꾸기", run: sx((X) => X.findBox(true)) },
+      { id: "gotoSpecial", group: "칸 · 편집", label: "이동 옵션…", kw: "go to special 이동 옵션 빈 셀 수식 상수", run: sx((X) => X.gotoSpecial()) },
+      // 서식
+      { id: "format", group: "서식", label: "셀 서식…", key: "Ctrl+1", kw: "format cells 셀 서식 표시 형식 맞춤 글꼴", run: x(() => formatDialog()) },
+      { id: "merge", group: "서식", label: "셀 병합 / 병합 해제", kw: "merge cells 병합 합치기", run: x(() => { toggleMerge(); focusGrid(); }) },
+      { id: "border", group: "서식", label: "테두리…", kw: "border 테두리 선", run: () => tool('[data-t="border"]') },
+      { id: "borderLast", group: "서식", label: "테두리 - 마지막 설정 다시 적용", kw: "border repeat 테두리 다시", run: () => tool('[data-t="borderlast"]') },
+      { id: "pct", group: "서식", label: "백분율 형식", key: "Ctrl+Shift+%", kw: "percent 백분율 % 표시 형식", run: () => { numFmt("pct"); focusGrid(); } },
+      { id: "comma", group: "서식", label: "쉼표 스타일(천 단위 구분)", key: "Ctrl+Shift+!", kw: "comma thousands 쉼표 천 단위 표시 형식", run: () => { numFmt("comma"); focusGrid(); } },
+      { id: "wrap", group: "서식", label: "줄바꿈", kw: "wrap text 줄바꿈 자동 줄 바꿈", run: () => tool('[data-t="wrap"]') },
+      { id: "paintFmt", group: "서식", label: "서식 복사", kw: "format painter 서식 복사 붓", run: sx((X) => X.paintArm(false)) },
+      { id: "cfNew", group: "서식", label: "조건부 서식 - 새 규칙…", kw: "conditional formatting 조건부 서식 규칙", run: sx((X) => X.condDialog()) },
+      { id: "cfManage", group: "서식", label: "조건부 서식 - 규칙 관리…", kw: "conditional formatting manage 조건부 서식 규칙 관리", run: sx((X) => X.condManage()) },
+      { id: "theme", group: "서식", label: "시트 테마…", kw: "theme 테마 색", run: () => themeMenu($("#themeChip")) },
+      { id: "fontSet", group: "서식", label: "글꼴 세트…", kw: "font set 글꼴 세트 서체", run: () => fontMenu($("#fontChip")) },
+      // 행 · 열
+      { id: "insCells", group: "행 · 열", label: "삽입(행 · 열 · 셀)", key: "Ctrl++", kw: "insert row column cells 삽입 행 열 셀 넣기", run: x(() => insDel(false)) },
+      { id: "delCells", group: "행 · 열", label: "삭제(행 · 열 · 셀)", key: "Ctrl+-", kw: "delete row column cells 삭제 행 열 셀 지우기", run: x(() => insDel(true)) },
+      { id: "hideRows", group: "행 · 열", label: "고른 행 숨기기", key: "Ctrl+9", kw: "hide rows 행 숨기기", run: sx((X) => X.hide("r", true)) },
+      { id: "hideCols", group: "행 · 열", label: "고른 열 숨기기", key: "Ctrl+0", kw: "hide columns 열 숨기기", run: sx((X) => X.hide("c", true)) },
+      { id: "showRows", group: "행 · 열", label: "행 숨기기 취소", kw: "unhide show rows 행 숨기기 취소 보이기", run: sx((X) => X.hide("r", false)) },
+      { id: "showCols", group: "행 · 열", label: "열 숨기기 취소", kw: "unhide show columns 열 숨기기 취소 보이기", run: sx((X) => X.hide("c", false)) },
+      { id: "freeze", group: "행 · 열", label: "틀 고정 / 해제", kw: "freeze panes 틀 고정", run: x(() => { toggleFreeze(); focusGrid(); }) },
+      // 데이터
+      { id: "sortAsc", group: "데이터", label: "오름차순 정렬", kw: "sort ascending 정렬 오름차순", run: sx((X) => X.sortRange(false)) },
+      { id: "sortDesc", group: "데이터", label: "내림차순 정렬", kw: "sort descending 정렬 내림차순", run: sx((X) => X.sortRange(true)) },
+      { id: "sortDlg", group: "데이터", label: "사용자 지정 정렬…", kw: "custom sort 정렬 여러 기준", run: sx((X) => X.sortDialog()) },
+      { id: "filter", group: "데이터", label: "필터 켜기/끄기", key: "Ctrl+Shift+L", kw: "filter autofilter 필터", run: sx((X) => X.filterToggle()) },
+      { id: "filterClear", group: "데이터", label: "필터 지우기(모든 조건)", kw: "clear filter 필터 지우기", disabled: () => !(sheet().filter && sheet().filter.cols), why: "필터 조건이 있을 때", run: sx((X) => X.filterClear()) },
+      { id: "table", group: "데이터", label: "표로 만들기…", key: "Ctrl+L", kw: "format as table 표 만들기", run: sx((X) => X.tableCreate()) },
+      { id: "autoSum", group: "데이터", label: "자동 합계", key: "Alt+=", kw: "autosum sum 합계 자동 합계 σ", run: sx((X) => X.autoSum()) },
+      { id: "dedupe", group: "데이터", label: "중복된 항목 제거…", kw: "remove duplicates 중복 제거", run: sx((X) => X.removeDuplicates()) },
+      { id: "split", group: "데이터", label: "텍스트 나누기…", kw: "text to columns 텍스트 나누기 열 분리", run: sx((X) => X.textToColumns()) },
+      { id: "dv", group: "데이터", label: "데이터 유효성 검사…", kw: "data validation 유효성 검사", run: sx((X) => X.dvDialog()) },
+      { id: "dvList", group: "데이터", label: "드롭다운 목록 만들기·고치기…", kw: "dropdown list 드롭다운 목록 유효성", run: sx((X) => X.dvCreate()) },
+      // 계산
+      { id: "calcNow", group: "계산", label: "지금 계산", key: "F9", kw: "calculate now 계산 지금", run: () => calcNow("all") },
+      { id: "calcSheet", group: "계산", label: "시트 계산", key: "Shift+F9", kw: "calculate sheet 시트 계산", run: () => calcNow("sheet") },
+      { id: "calcAuto", group: "계산", label: "자동 계산", kw: "automatic calculation 자동 계산 계산 옵션", run: () => setCalcMode("auto") },
+      { id: "calcManual", group: "계산", label: "수동 계산", kw: "manual calculation 수동 계산 계산 옵션", run: () => setCalcMode("manual") },
+      // 탭
+      { id: "tabRename", group: "탭", label: "탭 이름 바꾸기", kw: "rename sheet tab 탭 이름 바꾸기", run: () => renameTab(S.ti) },
+      { id: "tabAdd", group: "탭", label: "새 탭", kw: "add new sheet tab 탭 추가 새 시트", run: () => addTab() },
+      { id: "tabHide", group: "탭", label: "지금 탭 숨기기", kw: "hide sheet tab 탭 숨기기", disabled: () => !tabHideOk(S.ti) || !!sheet().hidden, why: WHY_TAB, run: () => tabHide(S.ti) },
+      { id: "tabDelete", group: "탭", label: "지금 탭 삭제", kw: "delete sheet tab 탭 삭제 지우기", disabled: () => S.deck.sheets.length <= 1, why: WHY_TAB, run: () => tabDelete(S.ti) },
+      { id: "tabNext", group: "탭", label: "다음 탭", key: "Ctrl+PageDown", kw: "next sheet tab 다음 탭", disabled: () => S.ti >= S.deck.sheets.length - 1, why: "마지막 탭이 아닐 때", run: () => { switchTab(S.ti + 1); focusGrid(); } },
+      { id: "tabPrev", group: "탭", label: "이전 탭", key: "Ctrl+PageUp", kw: "previous sheet tab 이전 탭", disabled: () => S.ti <= 0, why: "첫 탭이 아닐 때", run: () => { switchTab(S.ti - 1); focusGrid(); } },
+      { id: "pageSetup", group: "탭", label: "페이지 설정…", kw: "page setup print 페이지 설정 인쇄 용지", run: () => pageSetup(S.ti) },
+      // 문서
+      { id: "xlsx", group: "문서", label: "엑셀 내보내기 (.xlsx)", kw: "export excel xlsx 내보내기 엑셀", run: () => exportXlsx() },
+      { id: "csv", group: "문서", label: "CSV 내보내기 - 지금 탭(보이는 값)", kw: "export csv 내보내기", run: () => exportCsv("shown") },
+      { id: "csvImport", group: "문서", label: "CSV · TSV 파일을 새 탭으로 가져오기…", kw: "import csv tsv 가져오기", run: () => importCsv() },
+      { id: "vba", group: "문서", label: "VBA 코드 보기·고치기", kw: "vba macro 매크로 코드", disabled: () => !$("#vbaBtn") || $("#vbaBtn").hidden, why: WHY_VBA, run: () => vbaOpen() },
+      // 보기
+      { id: "grid", group: "보기", label: "눈금선 보이기/숨기기", kw: "gridlines 눈금선", run: x(() => { toggleGrid(); focusGrid(); }) },
+      { id: "zoom", group: "보기", label: "확대/축소…", kw: "zoom 확대 축소 배율", run: () => zoomMenu($("#zoomPct")) },
+      { id: "side", group: "보기", label: "오른쪽 패널 보이기/숨기기", key: "Ctrl+\\", kw: "panel side 오른쪽 패널", run: () => $("#sideBtn").click() },
+      ...(window.NexaPrefs ? [{ id: "prefs", group: "보기", label: "옵션…", kw: "options preferences settings 옵션 설정 성능", run: () => NexaPrefs.open() }] : []),
+      { id: "resetLayout", group: "보기", label: "편집기 화면 배치 초기화", kw: "reset layout 배치 초기화", run: () => resetSheetLayout() },
+      { id: "help", group: "도움말", label: "단축키 도움말", key: "F1", kw: "help shortcuts 단축키", run: () => NexaKeys.show() },
+    ];
+    return [...ins, ...cmds];
+  }
+  /** 화면 배치 초기화 - ⋯ 더보기 · 기능 찾기가 같이 쓴다(키를 지워 기본값으로 - 빈 값은 기본이 아니라 그 값으로 읽힌다) */
+  function resetSheetLayout() { try { ["nexa-sheetNoSide", "nexa-sheetSideW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); }
 
   // ---------------------------------------------------------------- 요청 - 범위(range)와 글. 세션이 sheets[].cells 를 고치고 done + reply(docs/sheets.md 3절)
   // 목록·카드·후속·첨부·기록 창·동기화는 nexa-requests.js(RQ, 편집기와 같은 뿌리 - docs/collab.md 0단계). 여기는 시트 쪽 대상(탭·범위)과 머리(대상 표시·보내기)만
@@ -4179,6 +4285,7 @@
       else if (t === "clearClr") applyStyle({ color: undefined, fill: undefined });
       else if (t === "merge") toggleMerge();
       else if (t === "rowcol") { rowColMenu(b); return; }
+      else if (t === "insert") { NexaCmd.insert(b); return; }  // ＋ 넣기 ▾ - 도형(화살표 등) · 글 상자 · 그림 · 차트 · 링크 · 메모 · 댓글(공용 nexa-cmd.js 패널)
       else if (t === "chart") { if (window.NexaSheetChart) NexaSheetChart.menu(b); return; }  // 차트 넣기 ▾ - 종류 목록(슬라이드와 같은 것)
       else if (t === "freeze") toggleFreeze();
       else if (t === "grid") toggleGrid();
@@ -4212,20 +4319,23 @@
       { icon: "🧾", label: "CSV 내보내기 - 지금 탭", sub: [{ label: "보이는 값 (.csv)", act: () => exportCsv("shown") }, { label: "원 값 (.csv)", act: () => exportCsv("raw") }, { label: "보이는 값 - 세미콜론 (.csv)", act: () => exportCsv("shown", "semicolon") }, { label: "보이는 값 - 탭 (.tsv)", act: () => exportCsv("shown", "tab") }, "-", { label: "보이는 값 - CP949 (한국어 ANSI .csv)", act: () => exportCsv("shown", "comma", "cp949") }] },
       "-", { icon: "📥", label: "가져오기", sub: [{ label: "CSV · TSV 파일을 새 탭으로…", act: importCsv }] }], { right: true });  // 내보내기 › CSV · 가져오기 › CSV(서버 sheet_csv.py)
     $("#moreBtn").onclick = (e) => { const b = e.currentTarget, vba = $("#vbaBtn"); openMenu(b, [
+      ...(window.NexaCmd ? [{ label: "기능 찾기…", key: "Alt+Q", act: () => NexaCmd.open(b) }, "-"] : []),  // 기능 찾기(공용 nexa-cmd.js - 세 화면 같은 자리: ⋯ 맨 위)
       { h: "문서" },
       { label: "시트 테마…", act: () => themeMenu(b) },
       { label: "글꼴 세트…", act: () => fontMenu(b) },
       ...(CMT ? [CMT.menuItem()] : []),  // 새 댓글(공용 - 슬라이드 · 페이지 더보기 메뉴와 같은 항목)
       ...(vba && !vba.hidden ? [{ label: "VBA 코드 보기·고치기", act: () => vba.click() }] : []), "-",
       ...(window.NexaPrefs ? [{ label: "옵션…", act: () => NexaPrefs.open() }] : []),  // 옵션 창(공용 nexa-prefs.js - 세 화면 같은 자리: 화면 배치 초기화 바로 위)
-      { label: "편집기 화면 배치 초기화", act: () => { try { ["nexa-sheetNoSide", "nexa-sheetSideW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },  // 키를 지워 기본값으로(빈 값은 기본이 아니라 그 값으로 읽힌다)
+      { label: "편집기 화면 배치 초기화", act: resetSheetLayout },  // 키를 지워 기본값으로(빈 값은 기본이 아니라 그 값으로 읽힌다)
     ], { right: true }); };
     bindDeckTabs();
     // '← 편집기' 링크는 뺐다(0.25.130 - 머리줄 배치를 세 화면 같게) - 다른 문서로 가는 길은 덱 탭 줄 · ☰ 덱 목록 · 앱 메뉴(세 화면 같다)
     const toggleSide = () => { const off = document.body.classList.toggle("noside"); LS.set("sheetNoSide", off ? "1" : ""); };  // 슬라이드(#rightBtn · Ctrl+\)와 같은 단추·같은 단축키
     $("#sideBtn").onclick = toggleSide;
     shellKeys({ save: () => save(), undo: () => { undo(); focusGrid(); }, redo: () => { redo(); focusGrid(); }, busy: () => !!S.edit });  // 격자 밖(패널 · 창 · 칸 편집 중)에서도 Ctrl+S 가 저장
-    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> 찾기 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 바꾸기 · <kbd>Enter</kbd> 다음 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>5</kbd> 취소선 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 셀 서식 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["고르기", "<kbd>Ctrl</kbd>+<kbd>A</kbd> 전체 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 열 전체 · <kbd>Ctrl</kbd>+<kbd>Home</kbd> 첫 칸 · <kbd>Ctrl</kbd>+<kbd>End</kbd> 마지막 칸"], ["채우기", "<kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 · <kbd>Ctrl</kbd>+<kbd>R</kbd> 오른쪽으로 · 편집 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 고른 범위에 채우기 · <kbd>Ctrl</kbd>+<kbd>;</kbd> 오늘 날짜 · <kbd>Ctrl</kbd>+<kbd>E</kbd> 빠른 채우기 · 채운 뒤 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 자동 채우기 옵션"], ["행 · 열", "<kbd>Ctrl</kbd>+<kbd>+</kbd> 삽입 · <kbd>Ctrl</kbd>+<kbd>-</kbd> 삭제 - 행·열 전체를 골랐으면 바로, 아니면 셀 삽입/삭제 창(↑↓ 로 고르고 Enter) · <kbd>Ctrl</kbd>+<kbd>9</kbd> 행 숨기기 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 열 숨기기"], ["그림 · 도형", "고른 뒤 <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Delete</kbd> 지우기 · <kbd>Esc</kbd> 선택 풀기 · 도형을 두 번 누르면 그 자리에서 글 고치기(<kbd>Enter</kbd> 줄바꿈 · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 또는 밖을 누르기 = 넣기 · <kbd>Esc</kbd> 도 넣기)"], ["시트 탭", "<kbd>Ctrl</kbd>+<kbd>PageDown</kbd> 다음 · <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> 이전"], ["수식 입력줄", "<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> 펼치기/접기 · 입력줄에서 <kbd>Alt</kbd>+<kbd>Enter</kbd> 줄바꿈 · <kbd>Enter</kbd> 넣기 · <kbd>Esc</kbd> 취소"], ["수식 편집", "<kbd>F4</kbd> 참조 절대/상대 바꾸기(A1 → $A$1 → A$1 → $A1 → A1 · 고른 글이면 걸친 참조 모두) · 칸을 누르면 참조 넣기(참조 뒤에서 누르면 바꾸기) · 색 상자의 변을 끌면 옮기기 · 모서리 = 크기"], ["계산", "<kbd>F9</kbd> 지금 계산 · <kbd>Shift</kbd>+<kbd>F9</kbd> 시트 계산 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F9</kbd> 전체 다시 계산 · 수식 편집 중 <kbd>F9</kbd> 고른 조각을 값으로"], ["확대", "<kbd>Ctrl</kbd>+휠"], NexaKeys.ROW.req, NexaKeys.ROW.cmt, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 격자는 늘 글을 치는 자리라 ? 는 글자)
+    // 기능 찾기 · 넣기 패널(공용 nexa-cmd.js) - 창은 이 화면의 메뉴 · 실행 뒤 초점이 없으면 격자로(메뉴 항목과 같다) · 최근 쓴 것 = nexa-cmd-recent-sheet
+    if (!PREVIEW) { NexaCmd.app("sheet", { openMenu, closeMenu, refocus: () => { if (!S.edit) focusGrid(); } }); NexaCmd.add(sheetCommands); }
+    if (window.NexaKeys) NexaKeys.set([NexaKeys.ROW.cmd, ["넣기", "도구 줄 ＋ 넣기 ▾ - 도형(사각형 · 타원 · 선 · 화살표) · 글 상자 · 그림 · 차트 · 링크 · 메모 · 댓글(검색 칸에 글자를 치면 바로 걸러짐 · <kbd>Enter</kbd> = 첫 항목)"], NexaKeys.ROW.save, ["붙여넣기", "<kbd>Ctrl</kbd>+<kbd>V</kbd> 그대로(개체 · 표) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> 글로 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>V</kbd> 골라 붙여넣기(개체 · 표 / 그림 / 글)"], ["찾기/바꾸기", "<kbd>Ctrl</kbd>+<kbd>F</kbd> 찾기 · <kbd>Ctrl</kbd>+<kbd>H</kbd> 바꾸기 · <kbd>Enter</kbd> 다음 · Aa/ab/.* 토글 · <kbd>Esc</kbd> 닫기"], ["글자 서식", "<kbd>Ctrl</kbd>+<kbd>B</kbd> 굵게 · <kbd>Ctrl</kbd>+<kbd>I</kbd> 기울임 · <kbd>Ctrl</kbd>+<kbd>U</kbd> 밑줄 · <kbd>Ctrl</kbd>+<kbd>5</kbd> 취소선 · <kbd>Ctrl</kbd>+<kbd>1</kbd> 셀 서식 · <kbd>Ctrl</kbd>+<kbd>K</kbd> 링크"], ["고르기", "<kbd>Ctrl</kbd>+<kbd>A</kbd> 전체 · <kbd>Ctrl</kbd>+<kbd>Space</kbd> 열 전체 · <kbd>Ctrl</kbd>+<kbd>Home</kbd> 첫 칸 · <kbd>Ctrl</kbd>+<kbd>End</kbd> 마지막 칸"], ["채우기", "<kbd>Ctrl</kbd>+<kbd>D</kbd> 아래로 · <kbd>Ctrl</kbd>+<kbd>R</kbd> 오른쪽으로 · 편집 중 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 고른 범위에 채우기 · <kbd>Ctrl</kbd>+<kbd>;</kbd> 오늘 날짜 · <kbd>Ctrl</kbd>+<kbd>E</kbd> 빠른 채우기 · 채운 뒤 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 자동 채우기 옵션"], ["행 · 열", "<kbd>Ctrl</kbd>+<kbd>+</kbd> 삽입 · <kbd>Ctrl</kbd>+<kbd>-</kbd> 삭제 - 행·열 전체를 골랐으면 바로, 아니면 셀 삽입/삭제 창(↑↓ 로 고르고 Enter) · <kbd>Ctrl</kbd>+<kbd>9</kbd> 행 숨기기 · <kbd>Ctrl</kbd>+<kbd>0</kbd> 열 숨기기"], ["그림 · 도형", "고른 뒤 <kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd> 복사 · 잘라내기 · 붙여넣기 · <kbd>Ctrl</kbd>+<kbd>A</kbd> 모두 고르기 · <kbd>Ctrl</kbd>+<kbd>]</kbd> 앞으로 · <kbd>Ctrl</kbd>+<kbd>[</kbd> 뒤로(<kbd>Alt</kbd> 를 더하면 맨 앞/맨 뒤) · <kbd>Delete</kbd> 지우기 · <kbd>Esc</kbd> 선택 풀기 · 도형을 두 번 누르면 그 자리에서 글 고치기(<kbd>Enter</kbd> 줄바꿈 · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 또는 밖을 누르기 = 넣기 · <kbd>Esc</kbd> 도 넣기)"], ["시트 탭", "<kbd>Ctrl</kbd>+<kbd>PageDown</kbd> 다음 · <kbd>Ctrl</kbd>+<kbd>PageUp</kbd> 이전"], ["수식 입력줄", "<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd> 펼치기/접기 · 입력줄에서 <kbd>Alt</kbd>+<kbd>Enter</kbd> 줄바꿈 · <kbd>Enter</kbd> 넣기 · <kbd>Esc</kbd> 취소"], ["수식 편집", "<kbd>F4</kbd> 참조 절대/상대 바꾸기(A1 → $A$1 → A$1 → $A1 → A1 · 고른 글이면 걸친 참조 모두) · 칸을 누르면 참조 넣기(참조 뒤에서 누르면 바꾸기) · 색 상자의 변을 끌면 옮기기 · 모서리 = 크기"], ["계산", "<kbd>F9</kbd> 지금 계산 · <kbd>Shift</kbd>+<kbd>F9</kbd> 시트 계산 · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F9</kbd> 전체 다시 계산 · 수식 편집 중 <kbd>F9</kbd> 고른 조각을 값으로"], ["확대", "<kbd>Ctrl</kbd>+휠"], NexaKeys.ROW.req, NexaKeys.ROW.cmt, ["패널", "<kbd>Ctrl</kbd>+<kbd>\\</kbd> 오른쪽 패널"], NexaKeys.ROW.help], { typing: () => true });  // F1 = 단축키 도움말(공용 - 격자는 늘 글을 치는 자리라 ? 는 글자)
     document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === "\\") { e.preventDefault(); toggleSide(); } });
     $("#bnTheirs").onclick = async () => { const mine = deckJson(); S.dirty = false; S.conflict = false; if (S.edit) endEdit(false); await reloadExternal("밖의 버전을 불러왔습니다(내 편집은 Ctrl+Z 로 복구)"); HIST.revive(mine); };  // Ctrl+Z 한 번 = 버린 내 문서(세 편집기 같다)
     $("#bnMine").onclick = async () => { S.conflict = false; if (S.edit) endEdit(true); await save(true); };

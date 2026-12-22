@@ -62,6 +62,7 @@
     return -1;
   }
   function unpop(n) { const mk = n && n._nxMark; if (mk && mk.parentNode) mk.parentNode.replaceChild(n, mk); }
+  let menuSeq = 0;  // 메뉴 항목 id 의 앞말(nxm<번호>-<항목>) - 메뉴를 열 때마다 새 번호
   function create(opts = {}) {
     const $ = (s) => document.querySelector(s);
     const esc = opts.esc || ((s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]));
@@ -84,7 +85,9 @@
     function overflowBar(el) {
       if (!el || el._nxOv) return; el._nxOv = true;
       const d = document, more = d.createElement("button"), pop = d.createElement("div");
-      more.type = "button"; more.className = "ib nx-more"; more.textContent = "⋯"; more.title = "가려진 단추 더 보기"; more.setAttribute("aria-haspopup", "true"); more.hidden = true;
+      more.type = "button"; more.className = "ib nx-more"; more.textContent = "⋯"; more.title = "가려진 단추 더 보기"; more.setAttribute("aria-label", more.title); more.setAttribute("aria-haspopup", "true"); more.setAttribute("aria-expanded", "false"); more.hidden = true;
+      const expd = () => more.setAttribute("aria-expanded", String(!pop.hidden));  // 넘침 창이 열렸는가(읽기 프로그램용) - 창을 열고 닫는 자리마다
+      if (root.MutationObserver) new MutationObserver(expd).observe(pop, { attributes: true, attributeFilter: ["hidden"] });
       pop.className = "nx-morepop"; pop.hidden = true;
       el.classList.add("nx-ovbar");
       const own = (n) => n === more || n === pop;
@@ -197,8 +200,11 @@
       const id = o.id || opts.menuId; if (id) m.id = id;
       // 항목 이름 - 같은 낱말이 자리마다 뜻이 다르면(예: 표 묶음 '모양' ↔ 도형 종류 '모양') 항목에 i18n: { en: { label } } 을 달아 사전보다 먼저 쓴다(I18N.pick)
       const lab = (it) => (it.i18n && window.I18N && window.I18N.pick ? window.I18N.pick(it, "label") : it.label);
-      m.innerHTML = items.map((it, i) => it === "-" ? "<hr>" : it.h ? `<div class="h">${esc(it.h)}</div>` : it.html ? `<div data-i="${i}">${it.html}</div>`
-        : `<button data-i="${i}" ${it.disabled ? "disabled" : ""}${it.sub ? ' data-sub="1"' : ""}${it.back ? ' data-back="1"' : ""}>${it.on ? "✓ " : ""}${it.icon ? `<span>${it.icon}</span>` : ""}<span>${esc(lab(it))}</span>${it.sub ? '<span class="k">›</span>' : it.key ? `<span class="k">${esc(it.key)}</span>` : ""}</button>`).join("");
+      // 읽기 프로그램용 - 단추가 있는 메뉴 = role menu · 항목 = menuitem(id 는 aria-activedescendant 가 가리킨다 - 키로 짚어도 실제 초점은 옮기지 않는다: 편집기 선택이 풀리지 않게)
+      const mid = "nxm" + (++menuSeq);
+      if (items.some((it) => it && it !== "-" && !it.h && !it.html)) m.setAttribute("role", "menu");
+      m.innerHTML = items.map((it, i) => it === "-" ? '<hr role="separator">' : it.h ? `<div class="h" role="presentation">${esc(it.h)}</div>` : it.html ? `<div data-i="${i}">${it.html}</div>`
+        : `<button data-i="${i}" id="${mid}-${i}" role="menuitem" ${it.disabled ? 'disabled aria-disabled="true"' : ""}${it.sub ? ' data-sub="1" aria-haspopup="true"' : ""}${it.back ? ' data-back="1"' : ""}>${it.on ? "✓ " : ""}${it.icon ? `<span>${it.icon}</span>` : ""}<span>${esc(lab(it))}</span>${it.sub ? '<span class="k">›</span>' : it.key ? `<span class="k">${esc(it.key)}</span>` : ""}</button>`).join("");
       document.body.appendChild(m);
       const rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
       let x, y;
@@ -228,7 +234,7 @@
         // Enter · → · ← 는 키로 항목을 짚은 뒤에만 받는다(짚지 않았으면 화면의 원래 키 동작 그대로). ↓ ↑ Home End 는 짚은 것이 없어도 받는다(menuStep)
         if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
         const bs = [...m.querySelectorAll("button[data-i]:not(:disabled)")], cur = m.querySelector("button.kb"), at = bs.indexOf(cur);
-        const mark = (b) => { if (cur) cur.classList.remove("kb"); if (b) { b.classList.add("kb"); if (b.scrollIntoView) b.scrollIntoView({ block: "nearest" }); } };
+        const mark = (b) => { if (cur) cur.classList.remove("kb"); if (b) { b.classList.add("kb"); if (b.id) m.setAttribute("aria-activedescendant", b.id); if (b.scrollIntoView) b.scrollIntoView({ block: "nearest" }); } };
         const eat = () => { e.preventDefault(); e.stopImmediatePropagation(); };
         const subOf = (menuEl, backBtn) => { const name = backBtn.textContent.replace(/^‹\s*/, "").trim(); return [...menuEl.querySelectorAll("button[data-sub]")].find((x) => x.textContent.replace("›", "").trim() === name) || menuEl.querySelector("button[data-sub]"); };  // 돌아왔을 때 나온 묶음을 짚는다
         if (!bs.length) return;
