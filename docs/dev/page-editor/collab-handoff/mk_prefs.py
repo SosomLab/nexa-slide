@@ -482,6 +482,39 @@ return await RT('sheet','zprefssh','__PH__');""".replace("__PH__", ph)
     return [step(app, f"{nm} - B2 9 · A5 =SUM(B2:B4) → {tail}", js, timeout=180000)]
 
 
+# ---------------------------------------------------------------- 5. 두 창 반영(storage 이벤트 · 0.26.53 수정 ④) · 화면 배치 초기화(수정 ②)
+# 다른 창 = 같은 출처 about:blank iframe(같은 localStorage · 쓰면 이 창에 storage 이벤트). 기존 키 항목(store)과 nexa-perf 키 항목 둘 다.
+TWO = {"slide": [("clipPng", "nexa-clipPng"), ("changes", "nexa-chgOff"), ("langTag", "nexa-langTag"), ("liveThumbs", "nexa-perf-slide-liveThumbs")],
+       "page": [("clipPng", "nexa-clipPng"), ("changes", "nexa-pageChgOff"), ("rail", "nexaPageRail"), ("liveRail", "nexa-perf-page-liveRail")],
+       "sheet": [("clipPng", "nexa-clipPng"), ("changes", "nexa-sheetChgOff"), ("statusSum", "nexa-perf-sheet-statusSum")]}
+
+
+def two_steps(app):
+    L = [[i, k, OFF_KEYS[k]] for i, k in TWO[app]]
+    js = r"""await closeP(); await openP(); const L=__L__; const fr=document.createElement('iframe'); fr.style.display='none'; document.body.appendChild(fr); const LS2=fr.contentWindow.localStorage;
+const st=()=>{ const bx=boxes(); return L.map(([i])=>[NP.get(i), bx[i]]); };
+const r={b0:st()}; for(const [,k,v] of L) LS2.setItem(k,v); await w(500); r.off=st(); for(const [,k] of L) LS2.removeItem(k); await w(500); r.on=st(); r.open=NP.isOpen(); fr.remove(); await closeP();
+const all=(a,v)=>a.every(([g,b])=>g===v&&b===v); return (all(r.b0,true)&&all(r.off,false)&&all(r.on,true)&&r.open)||J(r);""".replace("__L__", json.dumps(L))
+    names = " · ".join(f"{i}({k})" for i, k in TWO[app])
+    return [step(app, f"두 창 반영 - 다른 창(같은 출처 iframe)이 키를 끔 → 이 창 값 · 열린 옵션 창 체크 끔 → 키를 지움 → 켬: {names}", js)]
+
+
+RESET = {"slide": ({"nexa-langTag": "0", "nexa-noright": "1"}, ["nexa-langTag", "nexa-noright"]),
+         "page": ({"nexaPageSide": "0", "nexaPageSideW": "500", "nexaPageRail": "0"}, ["nexaPageSide", "nexaPageSideW", "nexaPageRail"]),
+         "sheet": ({"nexa-sheetNoSide": "1", "nexa-sheetSideW": "500"}, ["nexa-sheetNoSide", "nexa-sheetSideW"])}
+RESET_EFF = {"slide": "NP.get('langTag')===true&&!!q('.langtag')", "page": "NP.get('rail')===true&&!document.body.classList.contains('norail')",
+             "sheet": "!document.body.classList.contains('noside')&&!document.documentElement.style.getPropertyValue('--sideW')&&!document.body.style.getPropertyValue('--sideW')"}
+
+
+def reset_steps(app):
+    keys, gone = RESET[app]
+    pre = r"""await closeP(); const K=__K__; for(const [k,v] of Object.entries(K)) localStorage.setItem(k,v); const ok=await openMore(); const b=menuBtn(/화면 배치 초기화|layout/i); if(!b){ await menuEsc(); return J({ok,noBtn:true}); }
+setTimeout(()=>b.click(),50); return true;""".replace("__K__", json.dumps(keys))
+    chk = r"""await w(500); const G=__G__; const r={left:G.filter(k=>localStorage.getItem(k)!==null), eff:__EFF__}; return (!r.left.length&&r.eff)||J(r);""".replace("__G__", json.dumps(gone)).replace("__EFF__", RESET_EFF[app])
+    return ([step(app, f"화면 배치 초기화 ① 키 {', '.join(keys)} 를 끈 값으로 쓰고 ⋯ '편집기 화면 배치 초기화' 누름(다시 읽힘)", pre)],
+            [step(app, f"화면 배치 초기화 ② 다시 연 화면 - {', '.join(gone)} 키 없음 · 기본 화면({RESET_EFF[app]})", chk)])
+
+
 # ---------------------------------------------------------------- 준비 · 정리(허브 = 슬라이드 편집기 tbltest)
 MKPG = r"""const mkPage=async()=>{ const tp=await (await fetch('/api/deck/zzcmpage',{cache:'no-store'})).json(); delete tp.version; const pg={...(tp.page||{}),header:{blocks:[]},footer:{blocks:[]},number:{show:false,pos:'footer-center'},first:null}; delete pg.even;
  const d={...tp,id:'zprefspg',title:'옵션 시험 페이지',blocks:__PB__,objects:[],page:pg}; delete d.comments; return d; };
@@ -517,6 +550,10 @@ def build():
         pages.append({"url": URL[app]("p=2"), "wait": 3000, "steps": reload_steps(app)})
     for app in ("slide", "page", "sheet"):
         pages.append({"url": URL[app]("lang=en"), "wait": 3000, "steps": [en_step(app)]})
+    for app in ("slide", "page", "sheet"):
+        r1, r2 = reset_steps(app)
+        pages.append({"url": URL[app]("x=1"), "wait": 3000, "steps": two_steps(app) + r1})
+        pages.append({"url": URL[app]("x=2"), "wait": 3000, "steps": r2})
     pages.append({"url": "/studio/?h=2#tbltest/1", "wait": 2500, "steps": [bare("왕복 준비 ① nexa-lang 되돌림 · 덱 셋 처음으로(PUT) · 모든 항목 끈 키 쓰기(nexa-perf-* \"0\" + 기존 스위치)", RT_OFF_PREP)]})
     for app in ("slide", "page", "sheet"):
         pages.append({"url": URL[app]("rt=off"), "wait": 3000, "steps": rt_steps(app, "off")})
