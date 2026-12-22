@@ -2493,6 +2493,9 @@ def excel_rejects(f):
     """Excel 이 입력부터 받지 않는 수식이면 까닭(글) | None - 지금은 REF_ARGS 의 참조 인수에 참조가 아닌 것(_ref_only 와 같은 판정). 읽지 못하는 수식은 None."""
     if not isinstance(f, str) or not f.startswith("="):
         return None
+    up = f.upper()
+    if not any(k in up for k in REF_ARGS):
+        return None  # 거부 대상 함수 이름이 글에 없으면 구문을 나눌 것도 없다(함수 노드 이름은 글을 대문자로 바꾼 것 - 내보내기에서 칸마다 parse 하던 시간)
     try:
         tree = parse(f[1:])
     except Exception:  # noqa: BLE001
