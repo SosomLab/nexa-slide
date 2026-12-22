@@ -6,7 +6,8 @@
      LIVE.where(where, editing)   지금 선택(슬라이드 {slide, els} · 시트 {tab, range}) - 바뀌면 곧 보낸다
      LIVE.healthy()               SSE 가 살아 있으면 true - 그동안 2초 폴링은 쉬고 15초 안전망만
      LIVE.stop()                  연결을 끊고 더 보내지 않는다(지워진 문서)
-     LIVE.others()                다른 탭들 [{tab, user, color, where, editing}]
+     LIVE.others()                다른 탭들 [{tab, user, color, where, editing}] - 옵션 '함께 보는 사람 표시'(NexaPrefs presence)를 끄면 [] (그리지 않는다 · 칩 · 보내기는 그대로)
+     LIVE.redraw()                그 옵션을 바꾼 뒤 - onPresence 를 다시 불러 표시를 다시 그린다
      LIVE.reconnect()             덱이 바뀌었을 때(편집기 덱 탭 전환)
    연결은 스스로 지킨다 - 서버 재시작 등으로 스트림이 닫히면(200 이 아닌 응답이면 브라우저는 다시 붙지 않는다) 3초 뒤·7초마다 다시 붙는다 */
 (function () {
@@ -16,13 +17,14 @@
     const BASE = o.base || "";
     let src = null, lastAt = 0, others = [], myWhere = {}, myEditing = false, sentKey = "", sendT = 0, beatT = 0, deck = null, againT = 0;
     const id = () => o.deckId();
+    const shown = () => !window.NexaPrefs || NexaPrefs.get("presence");  // 함께 보는 사람 표시(옵션 창 · 기본 켬) - 끄면 받은 위치를 그리지 않는다(내 위치는 계속 보낸다)
     function connect() {
       if (src) { src.close(); src = null; }
       clearTimeout(againT); deck = id(); if (!deck || !window.EventSource) return;
       lastAt = Date.now();  // 붙는 중 - 지키기(watch)가 30초 안에 또 붙지 않게
       try { src = new EventSource(`${BASE}/api/stream/${encodeURIComponent(deck)}?tab=${encodeURIComponent(o.tab)}`); } catch (e) { src = null; return; }
       src.addEventListener("version", (e) => { lastAt = Date.now(); try { o.onVersion && o.onVersion(JSON.parse(e.data)); } catch (er) { /* 다음 이벤트·폴링에서 */ } });
-      src.addEventListener("presence", (e) => { lastAt = Date.now(); try { others = (JSON.parse(e.data).list || []).filter((x) => x.tab !== o.tab); renderChip(); o.onPresence && o.onPresence(others); } catch (er) { /* 무시 */ } });
+      src.addEventListener("presence", (e) => { lastAt = Date.now(); try { others = (JSON.parse(e.data).list || []).filter((x) => x.tab !== o.tab); renderChip(); if (shown()) o.onPresence && o.onPresence(others); } catch (er) { /* 무시 */ } });
       src.addEventListener("ping", () => { lastAt = Date.now(); });
       src.onopen = () => { lastAt = Date.now(); sentKey = ""; push(); };  // 다시 붙으면 내 위치를 다시 알린다(서버는 끊길 때 지웠다)
       // 끊기면 EventSource 가 retry 로 다시 붙는다(그동안 healthy() 가 false 라 폴링이 돈다). 다만 **응답이 200 이 아니면 영영 닫힌다**(readyState 2 -
@@ -61,7 +63,8 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) push(true); });
     connect(); beat();
     return {
-      where, healthy: () => !!src && Date.now() - lastAt < 25000, others: () => others,
+      where, healthy: () => !!src && Date.now() - lastAt < 25000, others: () => (shown() ? others : []),
+      redraw() { if (o.onPresence) o.onPresence(shown() ? others : []); },
       reconnect() { others = []; renderChip(); sentKey = ""; connect(); },
       stop() { if (src) { src.close(); src = null; } clearInterval(beatT); clearTimeout(sendT); clearTimeout(againT); deck = null; others = []; renderChip(); },  // 문서가 지워졌다 - 연결을 끊고 위치도 더 보내지 않는다
     };

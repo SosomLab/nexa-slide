@@ -465,5 +465,6 @@
       renderProps(); renderMarks();
     },
     onVersion(v) { if (started && SIDE) SIDE.onVersion(v); },
+    setOff(off) { if (started && SIDE) SIDE.setOff(off); },  // 옵션 창 '변경 표시'(공용 nexa-prefs.js) - 시작 전이면 키만(옵션이 써 둔 값을 mount 가 읽는다)
   };
 })();
