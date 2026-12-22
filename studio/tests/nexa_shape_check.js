@@ -275,7 +275,7 @@ eq2(P.borderCss({ w: 1, c: "red;x:y" }, {}, "mm"), "box-sizing:border-box;border
   ok(/NexaShape\.rotItems\(/.test(st) && !/label: "\+15°"/.test(st) && !/label: "−15°"/.test(st), "슬라이드 서식 줄 ↻ ▾ = NexaShape.rotItems(옛 +15° · −15° 없음)");
   ok((st.match(/NexaShape\.orderItems\(zorder\)/g) || []).length === 2 && !/맨 앞으로 가져오기/.test(st) && !/맨 뒤로 보내기/.test(st), "슬라이드 위치 조정(한 개 · 여럿) = NexaShape.orderItems(옛 '맨 앞으로 가져오기' 없음)");
   ok(/const EFFECTS = \[\.\.\.NexaShape\.EFFECT_LIST, \["frame"/.test(st) && !/"원형"\], \["frame"/.test(st), "슬라이드 그림 효과 = 공용 넷 + 액자 · 빛");
-  ok(!/Render\.shapeNames\(\)/.test(st) && (st.match(/SHAPE_PRESETS\(\)/g) || []).length === 2 && (st.match(/NexaShape\.presetCats\(\)/g) || []).length === 2, "슬라이드 도형 68종 목록 = 공용(속성 모양 두 곳 kindList · 넣기 패널 · 도형 메뉴 두 곳 presetCats)");
+  ok(!/Render\.shapeNames\(\)/.test(st) && (st.match(/SHAPE_PRESETS\(\)/g) || []).length === 2 && (st.match(/NexaShape\.presetCats\(\)/g) || []).length === 1, "슬라이드 도형 68종 목록 = 공용(속성 모양 두 곳 kindList · 넣기 패널 도형 갈래 presetCats 한 곳 - 0.26.54 옛 ＋ 추가 도형 메뉴는 넣기 패널로 합침)");
 }
 
 console.log(`nexa_shape_check: 통과 ${pass} · 실패 ${fail}`);
