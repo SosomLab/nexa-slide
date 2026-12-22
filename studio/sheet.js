@@ -88,12 +88,14 @@
     return { rows, cols };
   }
   // 숨긴 행·열 - 탭 hiddenRows(["5", …] 행 번호)·hiddenCols(["C", …]) 와 필터로 가린 행(filter.rows, sheetx.js) - 모두 저장
-  const colHidden = (sh, c) => !!(sh.hiddenCols && sh.hiddenCols.includes(colName(c)));
-  const ROWSET = new WeakMap(), rowSet = (a) => { let s = ROWSET.get(a); if (!s) ROWSET.set(a, (s = new Set(a))); return s; };  // 행 번호 목록 → Set(목록이 바뀌면 새 배열이라 다시 만든다)
+  const ROWSET = new WeakMap(), rowSet = (a) => { let s = ROWSET.get(a); if (!s) ROWSET.set(a, (s = new Set(a))); return s; };  // 행 번호 · 열 이름 목록 → Set(목록이 바뀌면 새 배열이라 다시 만든다)
+  const colHidden = (sh, c) => (Array.isArray(sh.hiddenCols) ? rowSet(sh.hiddenCols).has(colName(c)) : !!(sh.hiddenCols && sh.hiddenCols.includes(colName(c))));  // 칸마다 불린다 - 목록 Set(rowSet)
   const rowHidden = (sh, r) => !!((Array.isArray(sh.hiddenRows) && rowSet(sh.hiddenRows).has(String(r + 1))) || (sh.filter && Array.isArray(sh.filter.rows) && rowSet(sh.filter.rows).has(String(r + 1))));
   const colW = (sh, c) => (colHidden(sh, c) ? 0 : (sh.cols && +sh.cols[colName(c)]) || DEF_W);
   const rowH = (sh, r) => (rowHidden(sh, r) ? 0 : (sh.rows && +sh.rows[String(r + 1)]) || DEF_H);
-  const merges = (sh) => (sh.merges || []).map(parseRange).filter(Boolean);
+  // 병합 목록(["A1:B2", …]) → 범위 - 같은 배열이고 내용도 같으면 전에 읽은 것을 다시 쓴다(칸마다 · 그릴 때마다 불린다). 배열은 사본으로 돌려준다(범위 객체는 함께 쓴다 - 고치지 않는다)
+  // (한 줄 - 시험이 이 줄만 떼어 쓴다 · 기억 WeakMap 은 감싼 함수 인수 M)
+  const merges = ((M) => (sh) => { const a = sh.merges; if (!Array.isArray(a)) return (a || []).map(parseRange).filter(Boolean); let e = M.get(a); if (!e || e.src.length !== a.length || e.src.some((x, i) => x !== a[i])) M.set(a, (e = { src: a.slice(), out: a.map(parseRange).filter(Boolean) })); return e.out.slice(); })(new WeakMap());
   const mergeAt = (sh, r, c) => merges(sh).find((m) => inRange(m, r, c)) || null;
   function expandForMerges(sh, g) {  // 범위가 병합 셀에 걸치면 병합 전체가 들어가게 넓힌다
     const R = NexaTable.expandRange({ r0: g.r1, c0: g.c1, r1: g.r2, c1: g.c2 }, merges(sh).map(toMerge));  // 공용 계산(nexa-table.js · 슬라이드·페이지와 같은 뜻)
@@ -970,7 +972,7 @@
     const redraw = () => {
       if (!vRaf) return; cancelAnimationFrame(vRaf); clearTimeout(vTim); vRaf = 0;
       const W = $("#gridWrap"), a = rowAt(W.scrollTop / Z), b = rowAt((W.scrollTop + W.clientHeight) / Z), [r0, r1] = G.win || [0, 0];
-      if ((a < r0 + 10 && r0 > 0) || (b > r1 - 10 && r1 < G.rows - 1)) { renderGrid(); renderSel(); }
+      if ((a < r0 + 10 && r0 > (G.winLo || 0)) || (b > r1 - 10 && r1 < G.rows - 1)) { renderGrid(); renderSel(); }  // 위쪽 끝 = 틀 고정 아래 첫 행(G.winLo) - 거기까지 그렸으면 더 올릴 것이 없다(전에는 고정 행이 있으면 맨 위에서 스크롤마다 다시 그렸다)
     };
     vRaf = requestAnimationFrame(redraw); vTim = setTimeout(redraw, 150);
   }
@@ -1022,7 +1024,7 @@
     const CF = window.NexaSheetX && NexaSheetX.condMap ? NexaSheetX.condMap(sh) : null;  // 조건부 서식(sheetx.js) - 칸 → 덧씌울 서식
     const TB = window.NexaSheetX && NexaSheetX.tableMap ? NexaSheetX.tableMap(sh) : null;  // 표 스타일(sheetx.js) - 칸에 직접 준 서식이 없는 속성만
     const tbFill = (o, t) => { if (!t) return o; const y = { ...o }; for (const k of ["fill", "color", "b"]) if (y[k] == null || y[k] === "") y[k] = t[k]; return y; };
-    const [r0, r1] = G.win = rowWindow(sh, rows, fz, ms), nVis = visN(0, cols - 1, colHidden) + 1;
+    const [r0, r1] = G.win = rowWindow(sh, rows, fz, ms), nVis = visN(0, cols - 1, colHidden) + 1; G.winLo = fz.r;  // 그린 범위가 올라갈 수 있는 끝(틀 고정 아래 첫 행 - onGridScroll)
     // 넘침(엑셀과 같다) - 줄바꿈 없는 글(숫자·오류 아님)이 칸보다 길면 빈 옆 칸으로 이어 보인다. 왼쪽 정렬은 오른쪽, 오른쪽 정렬은 왼쪽, 가운데는 양쪽.
     // 값·수식이 있는 칸·병합·숨긴 열에서 멈춘다. 이어진 칸 사이 눈금선은 감춘다(직접 준 테두리는 그대로)
     // 틀 고정 칸(sticky)은 글을 칸 밖으로 내보낼 수 없어(뒤 칸이 덮는다) '조각'으로 그린다 - 이어지는 칸마다 같은 글 상자를 제 자리만큼 밀어 넣고 칸이 잘라 보인다(sl).
@@ -2036,10 +2038,11 @@
     for (const el of document.querySelectorAll("#gridIn [data-pin]:not(.pq-x)")) { const [r1, c1, r2, c2] = el.dataset.pin.split(",").map(Number); placeParts(el, { r1, c1, r2, c2 }); }
   }
   const MIRROR = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "textAlign"];
+  /** box = 거울 자리 {left, top, width, height, …} 를 돌려주는 함수 - 참조가 있을 때만 부른다(크기 읽기가 강제 레이아웃이라 편집 중이 아니면 읽지 않는다) */
   function mirror(el, hl, refs, box) {
     const on = refs.length > 0; el.classList.toggle("hl", on); hl.classList.toggle("on", on); if (!on) { hl.innerHTML = ""; return; }
     const cs = getComputedStyle(el); for (const p of MIRROR) hl.style[p] = cs[p];
-    Object.assign(hl.style, { borderStyle: "solid", borderColor: "transparent", lineHeight: cs.lineHeight, ...box });
+    Object.assign(hl.style, { borderStyle: "solid", borderColor: "transparent", lineHeight: cs.lineHeight, ...box() });
     let h = "", i = 0; const t = el.value;
     for (const r of refs) { h += esc(t.slice(i, r.s)) + `<span style="color:${r.color}">${esc(t.slice(r.s, r.e))}</span>`; i = r.e; }
     hl.innerHTML = h + esc(t.slice(i)) + " "; hl.scrollLeft = el.scrollLeft; hl.scrollTop = el.scrollTop;
@@ -2049,10 +2052,12 @@
     if (!S.deck) return;
     const el = fmlEl(), e = ED(), fx = fx$(), refs = el ? fmlRefs(el.value) : [];
     renderRefBoxes(refs);
-    mirror(e, $("#edHl"), S.edit ? fmlRefs(e.value) : [], { left: e.style.left, top: e.style.top, width: e.offsetWidth + "px", height: e.offsetHeight + "px", zIndex: 1 });
+    mirror(e, $("#edHl"), S.edit ? fmlRefs(e.value) : [], () => ({ left: e.style.left, top: e.style.top, width: e.offsetWidth + "px", height: e.offsetHeight + "px", zIndex: 1 }));
     // 수식 줄(여러 줄 textarea) - 거울은 같은 줄 높이 · 같은 줄바꿈. 세로 스크롤 막대가 생기면 그 폭만큼 오른쪽 여백을 더해 같은 자리에서 줄을 바꾼다
-    const fcs = getComputedStyle(fx), sbw = Math.max(0, fx.offsetWidth - fx.clientWidth - parseFloat(fcs.borderLeftWidth) - parseFloat(fcs.borderRightWidth));
-    mirror(fx, $("#fxHl"), el ? fmlRefs(fx.value) : [], { left: fx.offsetLeft + "px", top: fx.offsetTop + "px", width: fx.offsetWidth + "px", height: fx.offsetHeight + "px", paddingRight: parseFloat(fcs.paddingRight) + sbw + "px" });
+    mirror(fx, $("#fxHl"), el ? fmlRefs(fx.value) : [], () => {
+      const fcs = getComputedStyle(fx), sbw = Math.max(0, fx.offsetWidth - fx.clientWidth - parseFloat(fcs.borderLeftWidth) - parseFloat(fcs.borderRightWidth));
+      return { left: fx.offsetLeft + "px", top: fx.offsetTop + "px", width: fx.offsetWidth + "px", height: fx.offsetHeight + "px", paddingRight: parseFloat(fcs.paddingRight) + sbw + "px" };
+    });
     evalTip();
   }
   /** 고른 수식 조각의 값(엑셀 F9) - 고르지 않았으면 수식 전체. {text, whole, s, t, src} · 완전한 식이 아니면 {bad} */
@@ -3199,7 +3204,7 @@
 
   function newTabId() { const ids = new Set(S.deck.sheets.map((s) => s.id)); for (let i = 1; ; i++) { const id = "t" + String(i).padStart(2, "0"); if (!ids.has(id)) return id; } }
   function newTabName() { const ns = new Set(S.deck.sheets.map((s) => s.name.toLowerCase())); for (let i = S.deck.sheets.length + 1; ; i++) if (!ns.has("sheet" + i)) return "Sheet" + i; }
-  function switchTab(i) { if (S.edit) endEdit(true); if (i === S.ti) return; S.ti = i; S.drawSel = null; renderGrid(); renderTabs(); selectRange({ r1: 0, c1: 0, r2: 0, c2: 0 }); $("#gridWrap").scrollTo(0, 0); renderReqs(); if (CMT) CMT.refresh(); focusGrid(); }
+  function switchTab(i) { if (S.edit) endEdit(true); if (i === S.ti) return; S.ti = i; S.drawSel = null; $("#gridWrap").scrollTo(0, 0); renderGrid(); renderTabs(); selectRange({ r1: 0, c1: 0, r2: 0, c2: 0 }); renderReqs(); if (CMT) CMT.refresh(); focusGrid(); }  // 스크롤을 먼저 맨 위로 - 그다음 한 번만 그린다(전에는 앞 탭의 스크롤 자리로 그리고 · A1 로 가며 또 · scroll 이벤트로 또)
   /** 테마 페이지(표지·이력·…)를 새 탭으로 - {{자리}} 는 문서 정보(vars)로 채운다 */
   function addThemePage(pg) {
     mutate(() => {
