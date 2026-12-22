@@ -12,6 +12,7 @@
 <script src="i18n/en.pages.js"></script>
 <script src="i18n/en.keys.js"></script>
 <script src="i18n/en.prefs.js"></script><!-- 옵션 창(nexa-prefs.js) 사전 -->
+<script src="i18n/en.cmd.js"></script><!-- 기능 찾기 창 · 넣기 패널(nexa-cmd.js) 사전 -->
 <script src="i18n.js"></script>
 <script src="menu.js"></script>
 <script src="lightbox.js"></script>
@@ -33,6 +34,7 @@
 <script src="nexa-dialog.js"></script><!-- 확인·입력 대화 상자 공용(브라우저 기본 창 대신) -->
 <script src="nexa-keys.js"></script><!-- 단축키 도움말 공용(F1 · ? - 세 화면 같은 창) -->
 <script src="nexa-prefs.js"></script><!-- 옵션 창 공용(성능 항목 켬/끔 - 세 화면 같은 창 · ⋯ 더보기 · ☰ 메뉴) -->
+<script src="nexa-cmd.js"></script><!-- 기능 찾기(Alt+Q · 🔍) · 넣기 패널 공용(세 화면 같은 창 · 같은 등록표 - 편집기가 명령을 더한다) -->
 <script src="nexa-zoom.js"></script><!-- 확대·축소 조작 공용(Ctrl+휠 · Ctrl+= − 0 1 · 한 걸음) -->
 <script src="nexa-export.js"></script><!-- 내보내기 공용(진행 표시 · 저장 뒤 내보내기 · 받기 · 알림) -->
 <script src="nexa-image.js"></script><!-- 그림 넣기 공용(파일 · 끌어다 놓기 · 붙여넣기 · 올리기) -->
@@ -456,7 +458,7 @@
 </head>
 <body class="m-edit">
 <header>
-  <button id="menuBtn" type="button"></button>
+  <button id="menuBtn" type="button" title="메뉴" aria-label="메뉴"></button>
   <img class="logo" id="brandLogo" alt="" style="display:none">
   <h1 id="appTitle">nexa-slide</h1>
   <div id="deckBar"></div><!-- 덱 탭 막대(☰ · ‹ 덱 탭들 ＋ › - 공용 nexa-decktabs.js · #deckList/#deckPrev/#deckTabs/#deckNext 는 studio.js 가 준다) -->
@@ -467,9 +469,10 @@
   <button id="presentBtn" class="chip sm" title="발표 (F5 처음부터 · Shift+F5 또는 Shift+클릭 = 현재 슬라이드부터) - 발표 중 N = 노트·시간, P = 발표자 보기(새 창: 지금·다음 슬라이드·노트·경과 시간, 두 창의 쪽이 함께 움직임), Esc = 끝">▶ 발표</button>
   <a id="dl" class="chip sm" style="display:none" download>⬇ 받기</a>
   <button id="exportBtn" class="chip primary sm" title="내보내기 - PPTX · PowerPoint 렌더 미리보기">내보내기 ▾</button>
-  <button id="moreBtn" class="ib" title="더보기 - 글꼴 세트·템플릿·단축키">⋯</button>
-  <button id="railBtn" class="ib" title="슬라이드 미리보기 접기/펴기 (Ctrl+Shift+\)">◧</button>
-  <button id="rightBtn" class="ib" title="오른쪽 패널 접기/펴기 (Ctrl+\)">▤</button>
+  <button class="ib" id="cmdBtn" type="button" title="기능 찾기 (Alt+Q)" aria-label="기능 찾기 (Alt+Q)">🔍</button><!-- 기능 찾기 - 세 화면 같은 자리(⋯ 왼쪽 · 머리줄이라 좁아져도 접히지 않음) · nexa-cmd.js -->
+  <button id="moreBtn" class="ib" title="더보기 - 글꼴 세트·템플릿·단축키" aria-label="더보기 - 글꼴 세트·템플릿·단축키">⋯</button>
+  <button id="railBtn" class="ib" title="슬라이드 미리보기 접기/펴기 (Ctrl+Shift+\)" aria-label="슬라이드 미리보기 접기/펴기 (Ctrl+Shift+\)">◧</button>
+  <button id="rightBtn" class="ib" title="오른쪽 패널 접기/펴기 (Ctrl+\)" aria-label="오른쪽 패널 접기/펴기 (Ctrl+\)">▤</button>
 </header>
 <main>
   <nav id="left" class="nx-pane nx-pane-r"><div id="railScroll"></div><div id="railSplit" title="끌어서 폭 조절 · 두 번 눌러 처음 폭 · ← → 키로도(Shift 크게)"></div></nav>
@@ -488,8 +491,8 @@
             <button data-mode="draw" title="그리기 - 영역을 표시해 요청 메모를 단다 (D)">✐ 그리기</button>
           </span>
           <span class="vsep"></span>
-          <button class="ib" id="undoBtn" title="실행 취소 (Ctrl+Z)">↶</button>
-          <button class="ib" id="redoBtn" title="다시 실행 (Ctrl+Y)">↷</button>
+          <button class="ib" id="undoBtn" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소 (Ctrl+Z)">↶</button>
+          <button class="ib" id="redoBtn" title="다시 실행 (Ctrl+Y)" aria-label="다시 실행 (Ctrl+Y)">↷</button>
           <span id="drawTools">
             <span class="vsep"></span>
             <button class="ib on" data-tool="rect" title="박스 - 끌어서 영역">▭ 박스</button>
@@ -498,7 +501,7 @@
           </span>
           <span id="addTools">
             <span class="vsep"></span>
-            <button class="ib" id="addBtn" title="요소 추가">＋ 추가 ▾</button>
+            <button class="ib" id="addBtn" title="요소 넣기 - 글자 · 도형 · 표 · 차트 · 그림 · 아이콘 · 다이어그램" aria-haspopup="dialog">＋ 넣기 ▾</button>
           </span>
           <span class="vsep"></span>
           <button class="ib" id="chkBtn" title="레이아웃 검사 결과(아래 검사 탭)">⚠ 검사 <span class="cnt" id="chkCnt" style="display:none"></span></button>
