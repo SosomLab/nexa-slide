@@ -302,6 +302,7 @@
   }
   /** 모든 탭의 수식을 다시 계산해 v 에 넣는다 - 바뀐 칸 수(0 = 그대로). scope: 없음 = 계산 옵션대로(수동이면 고친 수식만) · "all" = 모두(F9 · Ctrl+Alt+F9) · "sheet" = 지금 탭만(Shift+F9) */
   function recalc(scope) {
+    prepDrop();  // 계산값이 바뀌면 조건부 서식 · 넘침이 달라진다 - 격자 사전 결과를 버린다
     // 계산은 sheetcalc.js(NexaCalc - Python sheet_calc 와 같은 규칙, 엑셀 함수 237개·배열 수식). 모르는 함수(매크로 사용자 함수)는 마지막 엑셀 값을 그대로 둔다
     // - 아래 옛 계산기(16개 함수)는 모르는 함수를 #NAME? 로 덮어 가져온 엑셀의 계산값을 잃었다. NexaCalc 가 없을 때만 쓴다
     if (window.NexaCalc) {
@@ -425,7 +426,7 @@
 
   // ---------------------------------------------------------------- 실행 취소·저장
   const deckJson = () => JSON.stringify(S.deck);
-  function snapshot() { HIST.push(); }  // 기록·되돌리기·봉인은 공용(nexa-doc.js 의 history · 세 편집기가 같은 기준)
+  function snapshot() { prepDrop(); HIST.push(); }  // 기록·되돌리기·봉인은 공용(nexa-doc.js 의 history · 세 편집기가 같은 기준)
   // AI 가 처리 중인 범위를 고치기 시작하면 한 번 알린다(잠그지 않음 - 저장은 병합되고 같은 셀은 사람 값이 남는다). 편집기와 같다 - docs/collab.md 2단계
   const aiWarned = new Set();
   function aiBusyWarn() {
@@ -455,6 +456,7 @@
   const undo = () => HIST.undo(), redo = () => HIST.redo();
   /** 바꾼 뒤: 다시 계산 · 그리기 · 자동 저장 예약 */
   function afterChange() {
+    prepDrop();  // 격자 사전 결과를 버린다(바뀐 문서 - 실행 취소 · 밖의 변경 포함)
     if (S.ti >= S.deck.sheets.length) S.ti = S.deck.sheets.length - 1;
     if (FOPT && !FOPT.busy) fillOptHide();  // 다음 편집(실행 취소 · 밖의 변경 포함) - 자동 채우기 옵션 단추는 사라진다(엑셀과 같다)
     recalc(); S.dirty = true; setStatus("dirty", "저장 대기"); updUndo();
@@ -508,6 +510,7 @@
     beforeMerged: (now) => { HIST.seal(now); },  // 남의 변경은 내 실행 취소에 섞지 않는다
     mergedDeck: (d) => { if (!Array.isArray(d.slides)) d.slides = []; (d.sheets || []).forEach(normSheet); return d; },
     onMerged: (r) => {
+      prepDrop();
       if (S.ti >= S.deck.sheets.length) S.ti = Math.max(0, S.deck.sheets.length - 1);
       recalc();  // 합쳐진 셀의 계산값을 다시
       renderAll();
@@ -596,6 +599,7 @@
   }
   function vbaReady() {
     if (!S.deck || (VB.client && VB.client.busy())) return;
+    prepDrop();
     if (recalc() && !reqBusy()) { S.dirty = true; setStatus("dirty", "저장 대기"); scheduleSave(); }
     renderAll();
   }
@@ -930,7 +934,7 @@
     z = Math.round(Math.max(0.1, Math.min(4, z)) * 100) / 100; if (z === Z) return;  // 10~400%(엑셀 · XLSX zoomScale 과 같은 범위)
     const W = $("#gridWrap"), cx = keepAt ? keepAt[0] : W.clientWidth / 2, cy = keepAt ? keepAt[1] : W.clientHeight / 2;
     const gx = (W.scrollLeft + cx) / Z, gy = (W.scrollTop + cy) / Z;  // 이 격자 점을 같은 자리에
-    Z = z; $("#gridIn").style.zoom = String(z);
+    Z = z; $("#gridIn").style.zoom = String(z); prepDrop();
     W.scrollLeft = gx * Z - cx; W.scrollTop = gy * Z - cy;
     renderZoom();
     const sh = sheet();
@@ -972,7 +976,7 @@
     const redraw = () => {
       if (!vRaf) return; cancelAnimationFrame(vRaf); clearTimeout(vTim); vRaf = 0;
       const W = $("#gridWrap"), a = rowAt(W.scrollTop / Z), b = rowAt((W.scrollTop + W.clientHeight) / Z), [r0, r1] = G.win || [0, 0];
-      if ((a < r0 + 10 && r0 > (G.winLo || 0)) || (b > r1 - 10 && r1 < G.rows - 1)) { renderGrid(); renderSel(); }  // 위쪽 끝 = 틀 고정 아래 첫 행(G.winLo) - 거기까지 그렸으면 더 올릴 것이 없다(전에는 고정 행이 있으면 맨 위에서 스크롤마다 다시 그렸다)
+      if ((a < r0 + 10 && r0 > (G.winLo || 0)) || (b > r1 - 10 && r1 < G.rows - 1)) { renderGrid(true); renderSel(); }  // 위쪽 끝 = 틀 고정 아래 첫 행(G.winLo) - 거기까지 그렸으면 더 올릴 것이 없다(전에는 고정 행이 있으면 맨 위에서 스크롤마다 다시 그렸다)
     };
     vRaf = requestAnimationFrame(redraw); vTim = setTimeout(redraw, 150);
   }
@@ -988,13 +992,15 @@
     if (S.fzOff !== k) { S.fzOff = k; toast("고정한 행·열이 화면의 대부분을 차지해 이 화면에서는 틀 고정을 잠시 풀었습니다 - 화면을 키우거나 축소하면 다시 고정됩니다(문서의 설정은 그대로)", 6000); }
     return { r: 0, c: 0, off: true };
   }
-  function renderGrid() {
-    const sh = sheet(); applyTabZoom(sh);  // 탭마다 배율 - 탭이 바뀌었거나 그 탭의 zoom 이 바뀌었으면 Z 를 먼저 맞춘다(effFz · rowWindow 가 Z 를 쓴다)
-    const { rows, cols } = viewDims(sh); G.rows = rows; G.cols = cols;  // 개체 끝까지(viewDims - 문서는 그대로)
-    G.colX = [HW]; for (let c = 0; c < cols; c++) G.colX.push(G.colX[c] + colW(sh, c));
-    G.rowY = [HH]; for (let r = 0; r < rows; r++) G.rowY.push(G.rowY[r] + rowH(sh, r));
-    const fz = effFz(sh);
-    const fg = sh.filter && sh.filter.cols && Object.keys(sh.filter.cols).length ? parseRange(sh.filter.ref) : null;
+  // ---- 격자 사전 결과(G.prep) - 탭 전체를 훑어 만드는 것(격자 크기 · 병합 덮개 · 테두리 맵 · 조건부 서식 · 표 스타일 · 행별 칸 목록).
+  // 스크롤로 다시 그릴 때(renderGrid(true) - onGridScroll · scrollIntoView 의 창 밖)만 직전 전체 그리기의 것을 다시 쓴다(스크롤은 문서를 바꾸지 않는다).
+  // 그 밖의 renderGrid() 는 늘 새로 만든다. 문서를 바꾸는 길(snapshot · afterChange · recalc · 실행 취소 · 합친 저장 · 탭 전환 · 확대)은 prepDrop 으로 버린다
+  // - 문서를 바꾸고도 renderGrid 를 부르지 않는 길이 있어도 낡은 것을 쓰지 않게. 창 크기에 기대는 것(틀 고정 풀기 effFz · 그릴 행 범위)은 담지 않는다(늘 새로)
+  function prepDrop() { G.prep = null; }
+  /** 사전 결과를 다시 써도 되나 - 같은 문서 객체 · 같은 탭 객체(id) · 같은 칸 묶음 · 같은 병합 목록 · 같은 테마 */
+  const prepOk = (P, sh) => !!P && P.deck === S.deck && P.sh === sh && P.id === sh.id && P.cells === sh.cells && P.mg === sh.merges && P.th === TH.theme;
+  /** 탭 전체를 훑어 만드는 것 - rows · cols = viewDims(G.rows · G.cols 를 먼저 맞춘 뒤 - 조건부 서식이 clampRange 를 쓴다) */
+  function gridPrep(sh, rows, cols) {
     const ms = merges(sh), cover = new Map();
     for (const m of ms) for (let r = m.r1; r <= m.r2; r++) for (let c = m.c1; c <= m.c2; c++) cover.set(r * 4096 + c, r === m.r1 && c === m.c1 ? m : "x");
     // 테두리(bd) - 칸 사이 선은 한 줄만: 아래·오른쪽 변은 그 칸의 border, 위·왼쪽 변은 위·왼쪽 칸의 아래·오른쪽 border 자리에. 1행·A열의 위·왼쪽만 안쪽 그림자.
@@ -1009,6 +1015,21 @@
       for (let c = g.c1; c <= g.c2; c++) { if (sd.b) putE(eB, g.r2 * 4096 + c, sd.b, 1); if (sd.t) { if (g.r1 > 0) putE(eB, (g.r1 - 1) * 4096 + c, sd.t, 0); else putE(eT, c, sd.t, 0); } }
       for (let r = g.r1; r <= g.r2; r++) { if (sd.r) putE(eR, r * 4096 + g.c2, sd.r, 1); if (sd.l) { if (g.c1 > 0) putE(eR, r * 4096 + g.c1 - 1, sd.l, 0); else putE(eL, r, sd.l, 0); } }
     }
+    const CF = window.NexaSheetX && NexaSheetX.condMap ? NexaSheetX.condMap(sh) : null;  // 조건부 서식(sheetx.js) - 칸 → 덧씌울 서식
+    const TB = window.NexaSheetX && NexaSheetX.tableMap ? NexaSheetX.tableMap(sh) : null;  // 표 스타일(sheetx.js) - 칸에 직접 준 서식이 없는 속성만
+    const rowCells = new Map();  // 행 → 그 행에 있는 칸의 열(넘침 overflowRow)
+    for (const k of Object.keys(sh.cells)) { const p = parseRef(k); if (p) (rowCells.get(p.r) || rowCells.set(p.r, []).get(p.r)).push(p.c); }
+    return { deck: S.deck, sh, id: sh.id, cells: sh.cells, mg: sh.merges, th: TH.theme, rows, cols, ms, cover, eB, eR, eT, eL, CF, TB, rowCells };
+  }
+  /** 격자 그리기 - fromScroll = 스크롤로 다시 그리기(사전 결과를 다시 쓸 수 있다 · 위 G.prep) */
+  function renderGrid(fromScroll) {
+    const sh = sheet(); applyTabZoom(sh); const P0 = fromScroll === true && prepOk(G.prep, sh) ? G.prep : null;  // 탭마다 배율 - 탭이 바뀌었거나 그 탭의 zoom 이 바뀌었으면 Z 를 먼저 맞춘다(effFz · rowWindow 가 Z 를 쓴다)
+    const { rows, cols } = P0 || viewDims(sh); G.rows = rows; G.cols = cols;  // 개체 끝까지(viewDims - 문서는 그대로)
+    G.colX = [HW]; for (let c = 0; c < cols; c++) G.colX.push(G.colX[c] + colW(sh, c));
+    G.rowY = [HH]; for (let r = 0; r < rows; r++) G.rowY.push(G.rowY[r] + rowH(sh, r));
+    const fz = effFz(sh);
+    const fg = sh.filter && sh.filter.cols && Object.keys(sh.filter.cols).length ? parseRange(sh.filter.ref) : null;
+    const { ms, cover, eB, eR, eT, eL, CF, TB, rowCells } = P0 || (G.prep = gridPrep(sh, rows, cols));
     const T = theme(), grid = $("#grid");
     grid.classList.toggle("nogrid", !gridOn(sh));
     grid.style.width = G.colX[cols] + "px";  // 표 너비가 auto 면 table-layout: fixed 가 무시돼 긴 글이 열을 넓힌다 - 선택 상자(G.colX)와 칸이 어긋남
@@ -1021,16 +1042,12 @@
     for (let c = 0; c < cols; c++) if (!colHidden(sh, c)) h.push(`<th data-col="${c}"${colHidden(sh, c + 1) || (c > 0 && colHidden(sh, c - 1)) ? ' class="hidN" title="옆에 숨긴 열이 있습니다 - 오른쪽 클릭 → 숨기기 취소"' : ""}${c < fz.c || colOl(c) ? ` style="${[c < fz.c ? `left:${G.colX[c]}px;z-index:7` : "", colOl(c) ? `box-shadow:inset 0 ${colOl(c) * 2}px 0 #9AA7B8` : ""].filter(Boolean).join(";")}"` : ""}${colOl(c) ? ` title="그룹 수준 ${colOl(c)}"` : ""}>${colName(c)}<span class="rz" data-rzc="${c}"></span></th>`);  // 고정 열의 열 머리 - 가로로 스크롤해도 제 칸 위에 남는다(전에는 머리만 밀려 A 열 위에 D 가 보였다)
     h.push("</tr></thead><tbody>");
     const visN = (a, b, hid) => { let n = 0; for (let i = a; i <= b; i++) if (!hid(sh, i)) n++; return n; };
-    const CF = window.NexaSheetX && NexaSheetX.condMap ? NexaSheetX.condMap(sh) : null;  // 조건부 서식(sheetx.js) - 칸 → 덧씌울 서식
-    const TB = window.NexaSheetX && NexaSheetX.tableMap ? NexaSheetX.tableMap(sh) : null;  // 표 스타일(sheetx.js) - 칸에 직접 준 서식이 없는 속성만
     const tbFill = (o, t) => { if (!t) return o; const y = { ...o }; for (const k of ["fill", "color", "b"]) if (y[k] == null || y[k] === "") y[k] = t[k]; return y; };
     const [r0, r1] = G.win = rowWindow(sh, rows, fz, ms), nVis = visN(0, cols - 1, colHidden) + 1; G.winLo = fz.r;  // 그린 범위가 올라갈 수 있는 끝(틀 고정 아래 첫 행 - onGridScroll)
     // 넘침(엑셀과 같다) - 줄바꿈 없는 글(숫자·오류 아님)이 칸보다 길면 빈 옆 칸으로 이어 보인다. 왼쪽 정렬은 오른쪽, 오른쪽 정렬은 왼쪽, 가운데는 양쪽.
     // 값·수식이 있는 칸·병합·숨긴 열에서 멈춘다. 이어진 칸 사이 눈금선은 감춘다(직접 준 테두리는 그대로)
     // 틀 고정 칸(sticky)은 글을 칸 밖으로 내보낼 수 없어(뒤 칸이 덮는다) '조각'으로 그린다 - 이어지는 칸마다 같은 글 상자를 제 자리만큼 밀어 넣고 칸이 잘라 보인다(sl).
     // 고정 열에서 시작한 글은 고정 경계를 넘어 이어지고(가로로 스크롤하면 스크롤 쪽 조각은 같이 밀려 나간다), 스크롤 쪽 글은 고정 열로 들어가지 않는다
-    const rowCells = new Map();
-    for (const k of Object.keys(sh.cells)) { const p = parseRef(k); if (p) (rowCells.get(p.r) || rowCells.set(p.r, []).get(p.r)).push(p.c); }
     const filled = (r, c) => { const v = sh.cells[key(r, c)]; if (v == null) return false; if (typeof v !== "object") return v !== ""; return !!v.f || (v.v != null && v.v !== ""); };
     function overflowRow(r) {
       const ov = new Map(), hideR = new Set(), sl = new Map();
@@ -1780,7 +1797,7 @@
     if (c >= fz.c) { if (x1 - L < leftFix) W.scrollLeft = (x1 - leftFix) * Z; else if (x2 - L > vw) W.scrollLeft = (x2 - vw + 2) * Z; }
     if (r >= fz.r) { if (y1 - T < topFix) W.scrollTop = (y1 - topFix) * Z; else if (y2 - T > vh) W.scrollTop = (y2 - vh + 2) * Z; }
     // 가상 스크롤 - 그 행이 그린 범위 밖이면 바로 다시 그린다. scroll 이벤트는 다음 화면 그리기 때 오는데, 창이 가려졌거나 바쁘면 오지 않아 간 자리가 빈 채로 남았다
-    if (G.rows > VIRT && G.win && (r < G.win[0] || r > G.win[1])) { renderGrid(); renderSel(); }
+    if (G.rows > VIRT && G.win && (r < G.win[0] || r > G.win[1])) { renderGrid(true); renderSel(); }  // 스크롤로 다시 그리기 - 사전 결과(G.prep)를 다시 쓴다
   }
 
   // ---------------------------------------------------------------- 선택·이동
@@ -3204,7 +3221,7 @@
 
   function newTabId() { const ids = new Set(S.deck.sheets.map((s) => s.id)); for (let i = 1; ; i++) { const id = "t" + String(i).padStart(2, "0"); if (!ids.has(id)) return id; } }
   function newTabName() { const ns = new Set(S.deck.sheets.map((s) => s.name.toLowerCase())); for (let i = S.deck.sheets.length + 1; ; i++) if (!ns.has("sheet" + i)) return "Sheet" + i; }
-  function switchTab(i) { if (S.edit) endEdit(true); if (i === S.ti) return; S.ti = i; S.drawSel = null; $("#gridWrap").scrollTo(0, 0); renderGrid(); renderTabs(); selectRange({ r1: 0, c1: 0, r2: 0, c2: 0 }); renderReqs(); if (CMT) CMT.refresh(); focusGrid(); }  // 스크롤을 먼저 맨 위로 - 그다음 한 번만 그린다(전에는 앞 탭의 스크롤 자리로 그리고 · A1 로 가며 또 · scroll 이벤트로 또)
+  function switchTab(i) { if (S.edit) endEdit(true); if (i === S.ti) return; S.ti = i; S.drawSel = null; prepDrop(); $("#gridWrap").scrollTo(0, 0); renderGrid(); renderTabs(); selectRange({ r1: 0, c1: 0, r2: 0, c2: 0 }); renderReqs(); if (CMT) CMT.refresh(); focusGrid(); }  // 스크롤을 먼저 맨 위로 - 그다음 한 번만 그린다(전에는 앞 탭의 스크롤 자리로 그리고 · A1 로 가며 또 · scroll 이벤트로 또)
   /** 테마 페이지(표지·이력·…)를 새 탭으로 - {{자리}} 는 문서 정보(vars)로 채운다 */
   function addThemePage(pg) {
     mutate(() => {
