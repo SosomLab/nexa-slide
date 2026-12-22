@@ -22,7 +22,8 @@
      info(keep) → HTML · filters: [[k, 글, 설명]…] · say: {here, other(tab), ai, doc, seen, recent, off(off), tg(on, mine), more(n), histHint, histEmpty}     글
      infoCls · hintStyle · recentWrap · fold,             설명 단추 class · 묶음 머리·항목 보조 글의 style · 최근 표를 감쌀 div class · 요소 목록 접기 기준(0 = 접지 않는다)
      groupExtra(g) → HTML · itemHead(it) → HTML · recentRow(r, k, {orgBadge, ago}) → <tr>      묶음 머리 뒤(병합 충돌 상세 등) · 항목 제목 · 최근 수정 대상 한 행
-   }) → { P, showTab(t), tab(), loadChanges(more), loadHist(), renderChanges(), redraw(), marked(), isOn(g), isMine(g), seen(), chgSummary(sum), restoreFrom(file, label), onVersion(v), reset() } */
+   }) → { P, showTab(t), tab(), loadChanges(more), loadHist(), renderChanges(), redraw(), marked(), isOn(g), isMine(g), seen(), chgSummary(sum), restoreFrom(file, label), onVersion(v), reset(),
+          setOff(off) 표시 끄기/켜기(변경 탭의 [표시 끄기] 와 같은 일 - 옵션 창 '변경 표시') · paused() 표시를 끄고 변경 탭도 안 보는 중(판이 바뀌어도 원장을 읽지 않는다) } */
 (function (root) {
   "use strict";
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -177,6 +178,14 @@
         + (open ? `<div class="chg-fold end"><button class="chip sm" data-chg-fold="${esc(key)}">접기</button></div>` : "");
     }
     function redraw() { renderChanges(); drawMarks(); }
+    /** 변경 표시 끄기/켜기 - 변경 탭의 [표시 끄기] 단추와 옵션 창 '변경 표시'가 같이 쓴다. 끈 동안 건너뛴 원장 읽기(paused)는 켤 때 한 번 */
+    function setOff(off) {
+      P.off = !!off; LS.set(KO, P.off ? "1" : ""); if (o.onOff) o.onOff(P.off);
+      if (!P.off && !P.loaded) loadChanges();
+      return redraw();
+    }
+    /** 표시를 끄고 변경 탭도 보지 않는 중 - 판(/api/version)이 바뀌어도 원장을 읽지 않는다(변경 탭을 열거나 표시를 켜면 그때 읽는다) */
+    const paused = () => !!P.off && P.tab !== "chg";
     async function onChgClick(e) {
       const t = e.target;
       if (o.click && o.click(e)) return;  // 화면 고유 단추 - 바로(동기로) 답한다: 기다리면 아래의 접기·표시 전환이 한 박자 늦게 그려진다
@@ -184,7 +193,7 @@
       const f = t.closest("[data-chgf]"); if (f) { P.filter = f.dataset.chgf; LS.set(KF, P.filter === "all" ? "" : P.filter); return renderChanges(); }
       if (t.closest("[data-chg-seen]")) { LS.set(seenKey(), P.latest); P.shown.clear(); P.hidden.clear(); if (o.onSeen) o.onSeen(); return redraw(); }  // 확인함 - 지금까지의 변경을 화면에서 그만 표시한다
       if (t.closest("[data-chg-recent]")) { P.changes.slice(0, 3).forEach((g) => { P.hidden.delete(g.seq); P.shown.add(g.seq); }); return redraw(); }
-      if (t.closest("[data-chg-off]")) { P.off = !P.off; LS.set(KO, P.off ? "1" : ""); if (o.onOff) o.onOff(P.off); return redraw(); }
+      if (t.closest("[data-chg-off]")) return setOff(!P.off);
       if (t.closest("[data-chg-more]")) return loadChanges(true);
       const fd = t.closest("[data-chg-fold]");
       if (fd) {  // 요소 목록 접기·펼치기 - 접으면 그 항목 머리가 보이게
@@ -213,13 +222,13 @@
     const cp = panel("chg"); if (cp) cp.addEventListener("click", onChgClick);
     let lastVer = null;
     return {
-      P, showTab, tab: () => P.tab, loadChanges, loadHist, renderChanges, redraw, drawMarks, marked, isOn, isMine, seen, chgSummary, restoreFrom, orgBadge,
+      P, showTab, tab: () => P.tab, loadChanges, loadHist, renderChanges, redraw, drawMarks, marked, isOn, isMine, seen, chgSummary, restoreFrom, orgBadge, setOff, paused,
       /** 문서가 바뀔 때(한 창에서 여러 덱) - 앞 문서의 목록·표시 상태를 비운다(필터·표시 끄기·설명 열림은 그대로). 다시 읽기는 부르는 쪽이 */
       reset() { Object.assign(P, { changes: [], recent: [], latest: 0, ver: null, more: false, loaded: false }); P.shown.clear(); P.hidden.clear(); P.open.clear(); lastVer = null; },
       /** 기억해 둔 탭으로 연다(문서를 읽은 뒤 한 번) + 원장 첫 읽기 */
       start() { const t = LS.get(K("SideTab"), ""); showTab(t || o.first || "reqs"); if (!P.loaded) loadChanges(); },
       /** 판(/api/version)이 올 때 - 원장이 바뀌었으면 다시 읽는다 */
-      onVersion(v) { if (!v || v.changes == null) return; if (lastVer == null) { lastVer = v.changes; return; } if (v.changes !== lastVer) { lastVer = v.changes; loadChanges(); if (P.tab === "hist") loadHist(); } },
+      onVersion(v) { if (!v || v.changes == null) return; if (lastVer == null) { lastVer = v.changes; return; } if (v.changes !== lastVer) { lastVer = v.changes; if (paused()) P.loaded = false; else loadChanges(); if (P.tab === "hist") loadHist(); } },  // 변경 표시를 끈 동안은 읽지 않는다(paused - 켜거나 변경 탭을 열 때 읽는다)
     };
   }
   /** 패널 크기 조절 띠 - 세 편집기(슬라이드 · 페이지 · 시트)의 왼쪽 미리보기 · 오른쪽 패널 · 아래 패널이 같이 쓰는 한 컴포넌트.

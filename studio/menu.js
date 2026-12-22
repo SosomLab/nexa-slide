@@ -159,6 +159,7 @@
         (NOTICE.admin && NOTICE.triage) ? `<small class="nx-badge" title="승인 대기 ${NOTICE.triage}건">${NOTICE.triage}</small>`
           : home.engineWork.pending && home.engineWork.sessionOff ? `<small class="nx-badge" title="처리 대기 ${home.engineWork.pending}건 · 엔진 세션 꺼짐${home.engineWork.startRequest ? " · 시작 요청됨" : ""}">${home.engineWork.pending}</small>` : "")] : []),
       ...(window.NexaKeys && NexaKeys.ready() ? [`<button type="button" class="nx-item" data-keys>${icon("book")}<span>단축키</span><small>F1</small></button>`] : []),  // 편집기(슬라이드 · 시트 · 페이지)에서만 - 공용 nexa-keys.js
+      ...(window.NexaPrefs && NexaPrefs.ready() ? [`<button type="button" class="nx-item" data-prefs>${icon("gear")}<span>옵션</span></button>`] : []),  // 편집기에서만 - 공용 nexa-prefs.js(성능 등 켬/끔)
       langItems(),
       ...(home && home.user ? [  // 허브 로그인 사용자 - 계정(비밀번호 · 관리자면 사용자 관리) · 로그아웃
         it("account", "user", home.user.role === "admin" ? "계정 · 사용자 관리" : "계정", "/account", `<small>${esc(home.user.id)}</small>`),
@@ -195,6 +196,7 @@
       if (r) { close(); go(r.dataset.path, !e.shiftKey); return; }  // 기본 = 새 탭 · Shift+누름 = 이 탭에서
       if (e.target.closest("[data-logout]")) { close(); logout(); return; }
       if (e.target.closest("[data-keys]")) { close(); window.NexaKeys.show(); return; }
+      if (e.target.closest("[data-prefs]")) { close(); window.NexaPrefs.open(null, NOTICE.btn); return; }  // 닫으면 초점은 ☰ 단추로(서랍 안 단추는 숨는다)
       if (e.target.closest("[data-langbtn]")) { langOpen = !langOpen; root.querySelector(".nx-body").innerHTML = items(); renderRecent(); return; }
       const lg = e.target.closest("[data-lang]");
       if (lg) { langOpen = false; window.I18N.set(lg.dataset.lang); root.querySelector(".nx-body").innerHTML = items(); renderRecent(); return; }
