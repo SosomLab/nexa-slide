@@ -996,7 +996,8 @@
   // 스크롤로 다시 그릴 때(renderGrid(true) - onGridScroll · scrollIntoView 의 창 밖)만 직전 전체 그리기의 것을 다시 쓴다(스크롤은 문서를 바꾸지 않는다).
   // 그 밖의 renderGrid() 는 늘 새로 만든다. 문서를 바꾸는 길(snapshot · afterChange · recalc · 실행 취소 · 합친 저장 · 탭 전환 · 확대)은 prepDrop 으로 버린다
   // - 문서를 바꾸고도 renderGrid 를 부르지 않는 길이 있어도 낡은 것을 쓰지 않게. 창 크기에 기대는 것(틀 고정 풀기 effFz · 그릴 행 범위)은 담지 않는다(늘 새로)
-  function prepDrop() { G.prep = null; }
+  // G.gen = 격자 판 - 칸을 새로 그렸거나(renderGrid) 문서가 바뀌었을 수 있으면(prepDrop) 1 늘린다. sheetx.js dvMarks 가 같은 판이면 건너뛴다
+  function prepDrop() { G.prep = null; G.gen = (G.gen || 0) + 1; }
   /** 사전 결과를 다시 써도 되나 - 같은 문서 객체 · 같은 탭 객체(id) · 같은 칸 묶음 · 같은 병합 목록 · 같은 테마 */
   const prepOk = (P, sh) => !!P && P.deck === S.deck && P.sh === sh && P.id === sh.id && P.cells === sh.cells && P.mg === sh.merges && P.th === TH.theme;
   /** 탭 전체를 훑어 만드는 것 - rows · cols = viewDims(G.rows · G.cols 를 먼저 맞춘 뒤 - 조건부 서식이 clampRange 를 쓴다) */
@@ -1134,7 +1135,7 @@
       h.push("</tr>");
     }
     h.push("</tbody>");
-    $("#grid").innerHTML = h.join("");
+    $("#grid").innerHTML = h.join(""); G.gen = (G.gen || 0) + 1;  // 새 칸 - 칸 안 표지(유효성 dvMarks)를 다시 붙인다
     measureGrid();
     renderMarks(); renderDrawings();
     if (window.NexaSheetX && NexaSheetX.onGrid) NexaSheetX.onGrid();  // 필터 ▼ · 유효성 ▼ · 목록 밖 값 표지는 칸(td) 안 - 칸을 새로 만들었으니 다시 붙인다(가상 스크롤로 돌아온 행 포함)

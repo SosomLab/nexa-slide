@@ -70,5 +70,48 @@ eq("탭 전환(P4) - 스크롤을 먼저 맨 위로 · 한 번만 그린다", /p
 eq("onGridScroll(P4) - 위쪽 끝 = 틀 고정 아래 첫 행(G.winLo)", [/r0 > \(G\.winLo \|\| 0\)/.test(fnOf("onGridScroll")), /G\.winLo = fz\.r;/.test(rg)], [true, true]);
 eq("fmlHl(P4) - 거울 크기 읽기는 참조가 있을 때만(box 함수)", [/\.\.\.box\(\)/.test(fnOf("mirror")), /mirror\(e, \$\("#edHl"\), S\.edit \? fmlRefs\(e\.value\) : \[\], \(\) => \(/.test(fnOf("fmlHl")), /^\s*const fcs = /m.test(fnOf("fmlHl").split("mirror(fx")[0])], [true, true, false]);
 
+// ---- 유효성 표지 dvMarks(P2) - 그린 칸만 · 같은 격자 판이면 건너뜀 · 계산기 하나
+{
+  const sx = read("sheetx.js");
+  const mkTd = (r, c) => { const cls = new Set(); return { dataset: { r: String(r), c: String(c) }, classList: { add: (k) => cls.add(k), remove: (k) => cls.delete(k), contains: (k) => cls.has(k) }, cls }; };
+  const tds = [];
+  for (const r of [0, 1, 2, ...Array.from({ length: 41 }, (_, i) => 100 + i)]) for (let c = 0; c < 3; c++) if (!(r === 101 && c === 1)) tds.push(mkTd(r, c));  // 틀 고정 0~2행 + 창 100~140행 · B102 는 병합에 덮임
+  const G = { rows: 1000, cols: 10, gen: 1 };
+  const cells = { A1: 5, A2: 20, A101: 50, B102: 99, A300: 99, C1: "다", C2: "가", B1: "" };
+  const sh = { id: "t01", cells, validations: [{ range: "A1:B400", type: "whole", op: "le", v1: "10" }, { range: "C1:C3", list: ["가", "나"] }] };
+  const D = new Function("tdsAll", "G", "sh", `
+    ${lineOf("  const colName = ")}
+    ${lineOf("  const parseRef = ")}
+    ${lineOf("  const key = ")}
+    ${lineOf("  const colIndex = ")}
+    ${fnOf("parseRange")}
+    ${fnOf("clampRange")}
+    let oks = 0, evs = 0;
+    const x = { G, sheet: () => sh, parseRange, clampRange, key };
+    const X = () => x, N = () => ({ S: { deck: { sheets: [sh] } }, display: (o) => (o.v == null ? "" : String(o.v)), effCell: (raw) => (raw && typeof raw === "object" ? raw : { v: raw }) });
+    const window = { NexaCalc: { evaluator: () => { evs++; return () => 0; } } }, NexaCalc = window.NexaCalc;
+    const document = { querySelectorAll: (sel) => (sel === "#grid td.dvx" ? tdsAll.filter((t) => t.classList.contains("dvx")) : sel === "#grid td[data-r]" ? tdsAll : []) };
+    const $ = () => { throw new Error("칸마다 querySelector 를 쓰지 않는다"); };
+    ${lineOf("  const dvType = ", sx)}
+    const dvItems = (dv) => dv.list;
+    let dvGen = null, DVC = null, sawDvc = 0;
+    const dvOk = (s, dv, r, c) => { oks++; if (DVC) sawDvc++; return +s.cells[key(r, c)] <= 10; };
+    ${fnOf("dvMarks", sx)}
+    return { dvMarks, st: () => ({ oks, evs, sawDvc, DVC }) };`)(tds, G, sh);
+  const marked = () => tds.filter((t) => t.cls.has("dvx")).map((t) => key2(t)).sort();
+  const key2 = (t) => String.fromCharCode(65 + +t.dataset.c) + (+t.dataset.r + 1);
+  D.dvMarks();
+  eq("dvMarks - 그린 칸에만 표지(창 밖 A300 · 덮인 B102 는 보지도 않음)", marked(), ["A101", "A2", "C1"]);
+  eq("dvMarks - 규칙 판정은 그린 칸 가운데 값 있는 칸만 · 계산기 하나를 같이 씀 · 끝나면 놓음", [D.st().oks, D.st().evs, D.st().sawDvc, D.st().DVC], [3, 1, 3, null]);
+  D.dvMarks();
+  eq("dvMarks - 같은 격자 판(G.gen)이면 건너뜀(onGrid 뒤 onChange)", [D.st().oks, D.st().evs, marked().length], [3, 1, 3]);
+  cells.A2 = 1; G.gen++; D.dvMarks();
+  eq("dvMarks - 판이 바뀌면 다시(지운 뒤 붙임)", [marked(), D.st().evs], [["A101", "C1"], 2]);
+  const dvm = fnOf("dvMarks", sx), api = sx.slice(sx.indexOf("  window.NexaSheetX = {"));
+  eq("배선 - 칸마다 querySelector 없음 · onSel 은 dvMarks 를 부르지 않음 · onGrid · onChange 는 부름", [/\$\(`#grid td\[data-r=/.test(dvm), /onSel: \(\) => \{ [^}]*dvMarks\(\)/.test(api), /onGrid: \(\) => \{ [^}]*dvMarks\(\)/.test(api), /onChange: \(\) => \{ [^}]*dvMarks\(\)/.test(api)], [false, false, true, true]);
+  eq("배선 - dvEval 은 dvMarks 안이면 계산기(DVC) · 아니면 evalText", /const v = DVC \? DVC\(x\.sheet\(\)\.id, x\.key\(r, c\), f\) : NexaCalc\.evalText\(/.test(fnOf("dvEval", sx)), true);
+  eq("배선 - 격자 판: 칸을 새로 그리면 · 문서가 바뀌었을 수 있으면 늘린다", [/\$\("#grid"\)\.innerHTML = h\.join\(""\); G\.gen = \(G\.gen \|\| 0\) \+ 1;/.test(fnOf("renderGrid")), /G\.gen = \(G\.gen \|\| 0\) \+ 1/.test(lineOf("  function prepDrop() "))], [true, true]);
+}
+
 console.log(`\n${n - bad}/${n} 통과`);
 process.exit(bad ? 1 : 0);
