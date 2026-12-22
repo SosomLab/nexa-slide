@@ -12,6 +12,19 @@
   if (window.NexaClip && NexaClip.onNotice) NexaClip.onNotice((m, ms) => toast(m, ms));  // 클립보드가 낮춰 붙일 때의 까닭 알림(F10 · F11 - nexa-clip.js notice)
   const T = NexaText, P = NexaPage;
   const S = { id: new URLSearchParams(location.search).get("deck") || "", deck: null, version: null, savedJson: null, dirty: false, saving: false, conflict: false, undo: [], redo: [], lastWhy: "", lastAt: 0 };
+  /** 옵션 창(공용 nexa-prefs.js)의 켬/끔 - 기본 켬 · 모듈이 없으면 늘 켬. 동기(localStorage 를 바로 읽는다) */
+  const PREF = (id) => !window.NexaPrefs || NexaPrefs.get(id);
+  // 옵션 창 '성능' 항목 - 끄면 그 기능을 쓰지 않을 뿐 문서 내용 · 저장 · 내보내기는 같다. 문서를 읽기 전에 등록한다(store 항목의 값을 처음부터 그 키로 읽게)
+  if (window.NexaPrefs) {
+    NexaPrefs.app("page");
+    NexaPrefs.common({ chgKey: "nexa-pageChgOff", side: () => SIDE, live: () => LIVE });  // 변경 표시 끄개 = 변경 탭 [표시 끄기]와 같은 키(nexa-side 앞말 page + ChgOff)
+    NexaPrefs.add({ id: "rail", group: "페이지", label: "쪽 미리보기 보이기", help: "끄면 왼쪽 쪽 미리보기를 숨기고 그리지 않아 가벼워집니다(⋯ 더보기 · Ctrl+Shift+\\ 와 값을 같이 씁니다)",
+      store: { get: () => { try { return localStorage.getItem("nexaPageRail") !== "0"; } catch (e) { return true; } }, set: (on) => { try { localStorage.setItem("nexaPageRail", on ? "1" : "0"); } catch (e) { /* 기억 못 해도 그대로 */ } } },
+      apply: (on) => toggleRail(on) });
+    NexaPrefs.add({ id: "liveRail", group: "페이지", label: "입력 중 쪽 미리보기 바로 갱신", help: "끄면 글을 치는 동안 쪽 미리보기를 다시 그리지 않고 입력이 멈춘 뒤(3초) 한 번에 그립니다" });
+    NexaPrefs.add({ id: "liveCount", group: "페이지", label: "글자 수 바로 세기", help: "끄면 쪽 나눔마다 문서 전체 글자 수를 세지 않고 입력이 멈춘 뒤(1.5초) 셉니다. 쪽 수 표시는 그대로입니다",
+      apply: (on) => { if (on && S.deck) pageInfo(); } });
+  }
   let ed = null;   // 본문 편집기
   let edLast = null;  // 본문의 마지막 캐럿 자리 { a, f }(개체만 고른 채 밖의 글을 붙일 때 돌아갈 자리 - F20)
   let flow = null; // 실시간 쪽 나눔(page-flow.js)
@@ -605,8 +618,12 @@
   }
   /** 쪽 나눔을 다시 잡는다(글·서식·확대가 바뀔 때마다 - 실제 계산은 한 박자 뒤에 한 번) */
   function pageLines() { if (flow) flow.schedule(); pageInfo(); }
+  // 글자 수 - 옵션 liveCount 를 끄면 쪽 나눔마다 세지 않고 지난 값을 보이다가 입력이 멈춘 뒤(1.5초) 다시 센다(쪽 수는 늘 바로)
+  let charsN = null, charsT = 0;
   function pageInfo() {
-    const chars = blocks().reduce((a, b) => a + (T.isText(b) ? T.length(b.runs) : 0), 0);
+    if (charsN === null || PREF("liveCount")) { clearTimeout(charsT); charsT = 0; charsN = blocks().reduce((a, b) => a + (T.isText(b) ? T.length(b.runs) : 0), 0); }
+    else { clearTimeout(charsT); charsT = setTimeout(() => { charsN = null; pageInfo(); }, 1500); }
+    const chars = charsN;
     $("#pageInfo").textContent = `${S.pages || 1}쪽 · ${typeof S.deck.page.size === "string" ? S.deck.page.size : "사용자 크기"} · ${chars.toLocaleString()}자`;
     $("#pageInfo").title = "쪽 수는 이 화면의 쪽 나눔 기준(Word 로 내보내면 글꼴·줄 나눔 차이로 달라질 수 있다) · 글자 수는 본문 문단 기준(표 칸 제외) · 누르면 글자 수 창(낱말 · 문단 · 표 칸 · 각주 포함)";
     if (!$("#pageInfo").onclick) $("#pageInfo").onclick = countDialog;
@@ -2085,7 +2102,7 @@
   let badgeT = 0;
   function railBadgesSoon() { if (!railOn()) return; clearTimeout(badgeT); badgeT = setTimeout(railBadges, 300); }
   /** 쪽 나눔이 끝날 때마다 불린다 - 치는 동안은 미루고 잠깐 멈추면 다시 그린다 */
-  function railSoon(ms) { if (!railOn()) return; clearTimeout(railT); railT = setTimeout(drawRail, ms === undefined ? 500 : ms); }
+  function railSoon(ms) { if (!railOn()) return; clearTimeout(railT); railT = setTimeout(drawRail, ms === undefined ? (PREF("liveRail") ? 500 : 3000) : ms); }  // 옵션 liveRail 을 끄면 입력이 멈춘 뒤 3초(창 크기 · 켜기처럼 ms 를 준 것은 그대로)
   function toggleRail(show) {
     const on = show === undefined ? !railOn() : !!show;
     document.body.classList.toggle("norail", !on);
@@ -4056,6 +4073,7 @@
       { label: "쪽 설정…", act: () => pageSetup() },
       { label: "찾기·바꾸기", key: "Ctrl+H", act: () => openFind(true) }, ...(CMT ? [CMT.menuItem()] : []), "-",
       { label: "쪽 미리보기", on: !document.body.classList.contains("norail"), key: "Ctrl+Shift+\\", act: () => toggleRail() },
+      ...(window.NexaPrefs ? [{ label: "옵션…", act: () => NexaPrefs.open() }] : []),  // 옵션 창(공용 nexa-prefs.js - 세 화면 같은 자리: 화면 배치 초기화 바로 위)
       { label: "편집기 화면 배치 초기화", act: () => { try { ["nexaPageSide", "nexaPageSideW", "nexaPageRail", "nexaPageRailW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },
     ], { right: true });
     $("#bnMine").onclick = () => save(true);
