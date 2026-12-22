@@ -96,6 +96,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("pagerotwrap", ["node", "page_rotwrap_check.js"], "돌린 그림의 글 비켜 가기(PG-129 · 0.26.9 Word 규칙) - wrapBox = max(Word 레이아웃 상자, 돌린 외접) · floatOf(옆으로 흐름) · reserveOf(위아래) · floatX 단 끝 맞춤 · 0° · 180° 는 전과 같은 값", False),
     ("pageflow", ["node", "page_flow_check.js"], "페이지 쪽 나눔 계산 page-flow.js plan - 밀기·문단 줄 나눔·표 행 나눔·외톨이 줄 - 페이지 편집기 PG-102", False),
     ("nexadoc", ["node", "nexa_doc_check.js"], "문서 뼈대 nexa-doc.js - 자동 저장 상태기계(병합 저장·저장 중 더 고침·409·force·예약) - PG-109", False),
+    ("nexasavecycle", ["node", "nexa_save_cycle_check.js"], "자동 저장 한 주기의 중복 직렬화 줄이기(nexa-doc.js saver · stamped · nexa-merge.js planSave · take - 세 편집기 공용 · 화면 미연결) - 저장본 바이트 · 보낸 본문 · 작업 · planSave 결과 = 전 규칙 · 큰 JSON 호출 시트 4·4 → 2·2 · 덱 5·3 → 3·2", False),
     ("nexaclip", ["node", "nexa_clip_check.js"], "개체 클립보드 nexa-clip.js + 공용 배선의 복사·붙여넣기 흐름 62사례(화면 미연결) - 실제 글 + HTML 표식 · 보관 · 화면 사이(슬라이드 → 페이지) · Ctrl+Shift+V 글로 · 옛 표식 · 입력칸 · PowerPoint 표 ↔ 표 객체(3e919ce)", False),
     ("previewshot", ["node", "preview_shot_check.js"], "미리보기를 이미지로 복사(nexa-clip.js shotSize · shotItems · shotCopy - 화면 미연결) - 선명한 100% · 썸네일 보이는 크기 · 메뉴 두 항목 · image/png Promise 쓰기 · 만들기 실패 · 권한 거절 알림", False),
     ("shotmark", [sys.executable, "shotmark_check.py"], "찍기 실패 표식 shotmark.py(서버 · 브라우저 없이 - 작은 PNG) - /api/clip-png 가 흰 판 대신 422 + 까닭: 다섯 필터 · RGB/RGBA · 배율 · 전체 수 · 흔들림 · 정상 그림 = None · 깨진 PNG · 까닭 글(PG-189)", False),
