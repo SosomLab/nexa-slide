@@ -8,7 +8,7 @@ const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "..
 const C = require(path.join(dir, "sheetcalc.js"));
 const J = JSON.stringify, clone = (x) => JSON.parse(J(x));
 const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : d; };
-const EDITS = +arg("--edits", 200), SEED = +arg("--seed", 20261222), PART = arg("--part", "0/1").split("/").map(Number), ONLY = arg("--only", ""), QUIET = argv.includes("--quiet");
+const EDITS = +arg("--edits", 200), SEED = +arg("--seed", 20261222), PART = arg("--part", "0/1").split("/").map(Number), ONLY = arg("--only", ""), QUIET = argv.includes("--quiet"), DUMP = arg("--dump", "");
 let n = 0, bad = 0;
 const eq = (name, got, want) => { n++; const ok = J(got) === J(want); if (!ok) bad++; console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : " :: " + J(got) + " ≠ " + J(want)}`); };
 
@@ -190,7 +190,7 @@ DOCS.forEach((D, di) => {
     let what = "처음", mode = null;
     if (st.step) { const [w, nA, md] = edit(R, st, P); what = w; mode = md || null; if (nA) st.A = nA; }
     NOWMS += 3600e3 * 5; RANDV = R();
-    const B = clone(st.A), opt = mode === "keep" ? { keep: KEEP } : { retain: true };
+    const B = clone(st.A), opt = mode === "keep" ? { keep: KEEP } : { retain: true }, B0 = DUMP ? clone(st.A) : null;
     let nA, err = null;
     try { nA = C.recalc(st.A, opt); } catch (e) { err = e; }
     const s = C.incStat || {};
@@ -200,11 +200,13 @@ DOCS.forEach((D, di) => {
     const dd = err ? ["예외 " + (err.stack || err).toString().slice(0, 300)] : diffDocs(st.A, B);
     if (!err && nA !== nB) dd.push(`반환값 부분=${nA} 전체=${nB}`);
     if (dd.length) {
+      if (DUMP && !fails.length) fs.writeFileSync(DUMP, J({ name: D.name, step: st.step, what, prev: st.prev, doc: B0 }));
       fails.push(`${D.name} 씨앗=${SEED} 문서=${di} 편집=${st.step} [${what}] 길=${s.path || "?"}/${s.why || ""} D=${s.d}: ${dd.slice(0, 4).join(" | ")}`);
       st.A = clone(B);  // 다음 편집은 맞는 상태에서
       C.forget();
       if (fails.length > 20) break;
     }
+    if (DUMP) st.prev = clone(st.A);
     if (R() < 0.15) { st.hist.push(clone(st.A)); if (st.hist.length > 6) st.hist.shift(); }
   }
 });
