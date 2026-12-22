@@ -376,6 +376,40 @@
     const n = ends.map((p) => ({ ...p, r: p.r == null || p.ra ? p.r : p.r + dr, c: p.c == null || p.ca ? p.c : p.c + dc }));  // 열 전체·행 전체는 없는 쪽을 두고
     return n.some((p) => (p.r != null && p.r < 0) || (p.c != null && p.c < 0)) ? null : n;
   });
+  /** 탭 이름 바꾸기 - 문서 deck 안의 '옛 이름!' 참조를 새 이름으로 · 순수(deck 만 고친다).
+   *  자리 = 칸 수식(f) · 칸 링크(link #탭!A1) · 조건부 서식 수식(type formula 의 value) · 유효성(source · v1 · v2) · 이름 정의(문서 names · 탭 names) · 차트 데이터 범위(range).
+   *  새 이름이 글자·숫자·_·. 만이면 그대로, 아니면 '…'(안의 ' 는 '') - 읽지 못하는 수식은 그대로(rewriteFormula 와 같다) */
+  function renameRefs(deck, old, nw) {
+    const lo = String(old).toLowerCase(), q = /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(nw) ? nw : `'${nw.replace(/'/g, "''")}'`;
+    const rf = (f) => {
+      const src = f.replace(/^=/, ""); let out = "", last = 0, i = 0;
+      while (i < src.length) {
+        REF_TOK.lastIndex = i; const m = REF_TOK.exec(src);
+        if (!m || REF_TOK.lastIndex === i) return f;
+        i = REF_TOK.lastIndex;
+        if (!m[4]) continue;
+        if (src[i] === "#" && !m[4].includes(":")) i++;
+        if (!m[3] || m[3].slice(0, -1).replace(/^'|'$/g, "").replace(/''/g, "'").toLowerCase() !== lo) continue;
+        out += src.slice(last, m.index) + q + "!"; last = m.index + m[3].length;
+      }
+      return "=" + out + src.slice(last);
+    };
+    const rv = (v) => { if (typeof v !== "string" || !v) return v; const out = rf(v[0] === "=" ? v : "=" + v); return v[0] === "=" ? out : out.slice(1); };
+    const rl = (u) => { const m = /^#(?:'((?:[^']|'')+)'!|([^'!]+)!)(.+)$/.exec(u); if (!m || (m[1] != null ? m[1].replace(/''/g, "'") : m[2]).toLowerCase() !== lo) return u; return "#" + q + "!" + m[3]; };
+    const rnames = (o) => { if (o && typeof o === "object") for (const k of Object.keys(o)) o[k] = rv(o[k]); };
+    rnames(deck.names);
+    for (const s2 of deck.sheets || []) {
+      for (const raw of Object.values(s2.cells || {})) {
+        if (!raw || typeof raw !== "object") continue;
+        if (typeof raw.f === "string" && raw.f) raw.f = rf(raw.f);
+        if (typeof raw.link === "string" && raw.link) raw.link = rl(raw.link);
+      }
+      for (const cd of Array.isArray(s2.conds) ? s2.conds : []) if (cd && typeof cd === "object" && cd.type === "formula") cd.value = rv(cd.value);
+      for (const dv of Array.isArray(s2.validations) ? s2.validations : []) if (dv && typeof dv === "object") for (const k of ["source", "v1", "v2"]) if (typeof dv[k] === "string") dv[k] = rv(dv[k]);
+      rnames(s2.names);
+      for (const d of s2.drawings || []) if (d && d.type === "chart" && typeof d.range === "string" && d.range) d.range = rv(d.range);
+    }
+  }
 
   // ---------------------------------------------------------------- 표시 형식 - 엑셀 형식 문자열의 흔한 것(#,##0 · 0.0% · 날짜 yyyy-mm-dd · 앞뒤 글)
   function generalNum(v) {
@@ -3310,17 +3344,7 @@
         if (/[\\/?*[\]:]/.test(v) || v.length > 31) { toast("탭 이름에는 \\ / ? * [ ] : 를 쓸 수 없고 31자까지입니다(엑셀 규칙)", 4000); renderTabs(); return; }
         if (S.deck.sheets.some((s, j) => j !== i && s.name.toLowerCase() === v.toLowerCase())) { toast("같은 이름의 탭이 있습니다"); renderTabs(); return; }
         const old = sh.name;
-        mutate(() => {  // 다른 탭 수식의 '옛이름!' 참조도 새 이름으로
-          sh.name = v;
-          const q = /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(v) ? v : `'${v.replace(/'/g, "''")}'`;
-          for (const s2 of S.deck.sheets) for (const raw of Object.values(s2.cells)) {
-            if (!raw || typeof raw !== "object" || !raw.f) continue;
-            let toks; try { toks = tokenize(raw.f.slice(1)); } catch (e) { continue; }
-            let out = "", last = 0; const src = raw.f.slice(1);
-            for (const t of toks) if (t.t === "ref" && t.sheet && t.sheet.toLowerCase() === old.toLowerCase()) { out += src.slice(last, t.s) + q + "!"; last = t.ss; }
-            raw.f = "=" + out + src.slice(last);
-          }
-        });
+        mutate(() => { sh.name = v; renameRefs(S.deck, old, v); });  // 수식 · 조건부 서식 · 유효성 · 이름 정의 · 차트 범위 · 칸 링크의 '옛이름!' 참조도 새 이름으로(스냅숏 - Ctrl+Z 로 함께 되돌아간다)
       } else renderTabs();
     };
     inp.addEventListener("keydown", (e) => { if (e.isComposing) return; if (e.key === "Enter") fin(true); if (e.key === "Escape") fin(false); });

@@ -980,7 +980,7 @@ class Calc:
                 d = self.deref(node, sh)
                 if d is not node and d[0] in ("ref", "range"):
                     node = d
-            if node is None or node[0] not in ("ref", "range"):
+            if node is None or node[0] not in ("ref", "range") or _past_lim(node):
                 raise FErr("#REF!")
             return node
         if n[0] == "fn" and n[1] == "INDEX":  # INDEX(범위, 행, 열) - 참조 꼴(A1:INDEX(…) · SUM(INDEX(…, 0, 2)))
@@ -1016,7 +1016,7 @@ class Calc:
             h = int(to_num(self.one(A, 3, sh, h))) if len(A) > 3 and A[3] != ("lit", None) else h
             w = int(to_num(self.one(A, 4, sh, w))) if len(A) > 4 and A[4] != ("lit", None) else w
             r1, c1 = r1 + dr, c1 + dc
-            if r1 < 0 or c1 < 0 or h < 1 or w < 1:
+            if r1 < 0 or c1 < 0 or h < 1 or w < 1 or r1 + h > 1048576 or c1 + w > 16384:
                 raise FErr("#REF!")
             return ("ref", base[1], r1, c1) if h == w == 1 else ("range", base[1], r1, c1, r1 + h - 1, c1 + w - 1)
         raise FErr("#REF!")
@@ -1334,6 +1334,12 @@ def _product(c, A, sh):
 
 # ---------------------------------------------------------------- 조회 - MATCH·VLOOKUP·HLOOKUP·LOOKUP·XMATCH·XLOOKUP 이 같이 쓴다(sheetcalc.js 와 같은 규칙)
 REFFN = {"INDEX", "OFFSET", "INDIRECT", "CHOOSE"}  # 참조를 돌려줄 수 있는 함수
+
+
+def _past_lim(n):
+    """참조 노드가 시트 한계(1,048,576행 · 16,384열)를 넘는가 - INDIRECT("A20000000") · INDIRECT("R1C40000",FALSE) = #REF!(엑셀 · sheetcalc.js pastLim 과 같다).
+    열 전체 · 행 전체의 없는 쪽(< 0)은 넘지 않음."""
+    return n[2] >= 1048576 or n[3] >= 16384 or (n[0] == "range" and (n[4] >= 1048576 or n[5] >= 16384))
 
 
 def _same(v, look):
