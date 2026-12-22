@@ -344,15 +344,15 @@
   class Lam { constructor(params, body, scope) { this.params = params; this.body = body; this.scope = scope; } }
   class Calc {
     constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); this.rolls = 0; this.hols = new Map(); this.odd = 0; this.drec = null; this.dtop = null; this.dfr = []; this.spn = 0; }
-    // ---- 부분 재계산용 의존 기록(drec = DepIx - recalc retain 일 때만 켠다). dtop = 지금 계산 중인 수식 칸의 기록 {a 읽은 것(칸 키 · -1 사각형 탭 번호·r1·c1·r2·c2 · -2 넘침 의존 모서리 탭 번호·r·c), d 탭 크기를 본 탭 id, w 늘 다시 계산, m 칸별 기록 끔(범위 안), h 의존 사슬 높이}
+    // ---- 부분 재계산용 의존 기록(drec = DepIx - recalc retain 일 때만 켠다). dtop = 지금 계산 중인 수식 칸의 기록 {a 읽은 것(칸 키 · -1 사각형 탭 번호·r1·c1·r2·c2 · -2 넘침 의존 모서리 탭 번호·r·c), d 탭 크기를 본 탭 id, w 늘 다시 계산, rv 휘발 함수 · VBA(wild - 검증 전용 표지), m 칸별 기록 끔(범위 안), h 의존 사슬 높이}
     /** 칸 하나를 읽었다(수식 · 상수 · 빈 칸 모두 - 빈 칸도 나중에 채워질 수 있다) */
     note(s, r, c) { const f = this.dtop; if (f && !f.m) { const k = this.drec.key(s.id, r, c); if (k < 0) f.w = true; else f.a.push(k); } }
     /** 사각형을 읽었다(끝 INF = 열·행 전체) */
     noteBox(s, r1, c1, r2, c2) { const f = this.dtop; if (f && !f.m) f.a.push(-1, this.drec.sx(s.id), r1, c1, r2, c2); }
     /** fn 안의 칸별 기록을 끈다(사각형 하나로 이미 적은 범위를 돌 때) - 그 안에서 새로 계산하는 수식 칸은 제 기록이 따로 있다 */
     quiet(fn) { const f = this.dtop; if (f) f.m++; try { return fn(); } finally { if (f) f.m--; } }
-    /** 늘 다시 계산(시각 · 난수 · VBA 사용자 함수) */
-    wild() { if (this.dtop) this.dtop.w = true; }
+    /** 늘 다시 계산(시각 · 난수 · VBA 사용자 함수) - rv = 값이 부를 때마다 달라질 수 있다(검증기 incVolReach 의 출발 칸 · 범위 밖 읽기 w 와 가른다) */
+    wild() { if (this.dtop) { this.dtop.w = true; this.dtop.rv = true; } }
     /** f(…) 의 f - LET 이름이나 이름 정의에 담긴 LAMBDA(없으면 null) */
     lamOf(nm, sh) {
       for (let i = this.scope.length - 1; i >= 0; i--) if (this.scope[i].has(nm)) { const v = this.scope[i].get(nm); return v instanceof Lam ? v : null; }
@@ -531,7 +531,7 @@
         this.memo.set(id, v); this.trail.push(id); return v;
       }
       this.busy.add(id); this.at.push(parseRef(k)); this.ids.push(id);
-      let fr = null; if (this.drec) { fr = { a: [], d: null, w: false, m: 0, h: 1 }; this.dfr.push(fr); this.dtop = fr; }
+      let fr = null; if (this.drec) { fr = { a: [], d: null, w: false, m: 0, h: 1, rv: false }; this.dfr.push(fr); this.dtop = fr; }
       const f = sh.cells[k].f; let v;
       try {
         let a; try { a = parseC(f.replace(/^=/, "")); } catch (e) { if (e instanceof RangeError) this.odd++; a = ["err", e instanceof FErr ? e.code : "#NAME?"]; }  // 구문 트리 - 수식 글 기억(parseC · 계산 사이에 남는다)
@@ -1965,17 +1965,42 @@
     API.incStat = { path: "inc", why: null, d: D.size, changed: ch.length, ms: t4 - t0, t: { sig: t1 - t0, dirty: t2 - t1, calc: t3 - t2, write: t4 - t3 } };
     return changed + n;
   }
-  /** 검증 모드(API.incVerify - 시험 · 시나리오 전용) - 계산 전 사본을 새 계산기로 전체 계산해 모든 칸(v · sp)과 반환값을 견준다. 다르면 예외(칸 · 두 값 · 그 칸의 의존 기록) */
+  /** 검증기 전용 - 휘발 칸(의존 기록 rv - wild() 를 부른 칸: RAND · RANDBETWEEN · NOW · TODAY · VBA 사용자 함수)과 그 칸에서 닿는 칸(읽는 수식의 추이적 폐포 · 넘칠 수 있는 기준 칸의 빈 칸 의존 포함)의 id 집합.
+   *  범위 밖 읽기(note 의 칸 키 < 0 - OFFSET · INDIRECT 가 탭 끝 너머)로 w 만 붙은 칸은 결정적이라 출발 칸이 아니다(그대로 견준다).
+   *  rv 는 그 함수를 부른 칸에만 붙고 읽는 칸에는 전이되지 않는다(부분 길은 D 의 폐포로 다시 계산) - 부분/전체가 서로 다른 난수 · 시각을 쓰니 이 칸들은 값으로 견줄 수 없다.
+   *  색인을 읽기만 한다(sx 대신 S.get - 새 탭 번호를 만들지 않는다) */
+  function incVolReach(doc, ix) {
+    const V = new Set(), Q = []; if (!ix) return V;
+    const byId = new Map((doc.sheets || []).map((s) => [s.id, s])), add = (id) => { if (!V.has(id)) { V.add(id); Q.push(id); } };
+    for (const id of ix.W) { const f = ix.F.get(id); if (f && f.rv) add(id); }
+    while (Q.length) {
+      const id = Q.pop(), i = id.lastIndexOf("!"), sid = id.slice(0, i), k = id.slice(i + 1), p = parseRef(k), x = ix.S.get(sid);
+      if (!p || x === undefined) continue;
+      ix.look(x, p[0], p[1], add);
+      const sh = byId.get(sid), raw = sh && (sh.cells || {})[k];
+      if (raw && typeof raw === "object" && raw.f && rawAnchor(raw)) ix.anch(x, p[0], p[1], add);
+    }
+    return V;
+  }
+  /** 검증 모드(API.incVerify - 시험 · 시나리오 전용) - 계산 전 사본을 새 계산기로 전체 계산해 모든 칸(v · sp)과 반환값을 견준다. 다르면 예외(칸 · 두 값 · 그 칸의 의존 기록).
+   *  휘발 칸과 그 칸에서 닿는 칸(incVolReach)은 값 비교에서 빼고, 반환값(바뀐 칸 수)에서도 그 칸들의 몫(계산 전 사본과 달라진 칸 수)을 뺀 뒤 견준다 - 나머지 칸은 그대로 엄격 */
   function incCheck(doc, ref, r) {
-    const c = new Calc(ref), n = writeBack(ref, c) + syncSpill(ref, c, { shape: 0 }), bad = [];
+    const o0 = JSON.parse(JSON.stringify(ref)), c = new Calc(ref), n = writeBack(ref, c) + syncSpill(ref, c, { shape: 0 }), bad = [];
+    const ix = INCST && INCST.ix, V = incVolReach(doc, ix), J = JSON.stringify;
+    const vol = (sid, x, k) => V.has(sid + "!" + k) || (!!x && typeof x === "object" && !!x.sp && V.has(sid + "!" + x.sp));
+    let dv = 0;
     (doc.sheets || []).forEach((sh, i) => {
-      const a = sh.cells || {}, b = (ref.sheets[i] || {}).cells || {};
-      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) bad.push([sh.id + "!" + k, a[k], b[k]]);
+      const a = sh.cells || {}, b = (ref.sheets[i] || {}).cells || {}, o = (o0.sheets[i] || {}).cells || {};
+      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+        const x = a[k], y = b[k];
+        if (vol(sh.id, x, k) || vol(sh.id, y, k)) { dv += (J(x) !== J(o[k]) ? 1 : 0) - (J(y) !== J(o[k]) ? 1 : 0); continue; }
+        if (J(x) !== J(y)) bad.push([sh.id + "!" + k, x, y]);
+      }
     });
-    if (!bad.length && n === r) return;
-    const ix = INCST && INCST.ix, dec = (k) => { const c0 = k % 32768, q = (k - c0) / 32768, r0 = q % 16777216, s = (q - r0) / 16777216; return [...ix.S].find((e) => e[1] === s)[0] + "!" + colName(c0) + (r0 + 1); };
+    if (!bad.length && n + dv === r) return;
+    const dec =(k) => { const c0 = k % 32768, q = (k - c0) / 32768, r0 = q % 16777216, s = (q - r0) / 16777216; return [...ix.S].find((e) => e[1] === s)[0] + "!" + colName(c0) + (r0 + 1); };
     const deps = (id) => { const f = ix && ix.F.get(id); return f ? { p: ptsOf(f.a).slice(0, 40).map(dec), r: f.e.map((e) => [e.s, e.r1, e.c1, e.r2, e.c2]), d: f.d, w: f.w } : null; };
-    throw new Error("부분 재계산 검증 실패 - " + JSON.stringify({ n: [r, n], cells: bad.slice(0, 5).map(([id, x, y]) => ({ id, 부분: x, 전체: y, 의존: deps(id) })) }));
+    throw new Error("부분 재계산 검증 실패 - " + JSON.stringify({ n: [r, n], 휘발몫: dv, 휘발칸: V.size, cells: bad.slice(0, 5).map(([id, x, y]) => ({ id, 부분: x, 전체: y, 의존: deps(id) })) }));
   }
   // ---- 끝난 계산기 남기기(recalc opt.retain) - 조건부 서식 판정(condEval) · 수식 조각 계산(evaluator)이 같은 문서면 새 계산기 대신 이것으로(칸 값 기억 memo 에 모든 수식 칸 값이 있다 - 다시 계산하지 않는다).
   // 새 계산기와 값이 같을 때만 남긴다: 저장값을 쓰는 칸(keep) · VBA 결과 대기(pend) · 순환(cyc) · 미리 계산 되돌림(rolls) · 계산 순서에 기대는 것(odd) · 넘친 칸의 모양이 바뀜(shape -
