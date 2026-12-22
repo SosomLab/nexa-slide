@@ -19,6 +19,24 @@
 //     병합 저장(PUT ?base=<내가 읽은 판>&merge=1) · 저장하는 사이 더 고친 것은 저장본에 넣지 않고 다시 예약한다
 (function (root) {
   "use strict";
+  /** json(= JSON.stringify(obj) 그대로인 글)의 맨 위 updated 값만 val 로 바꾼 글 - obj.updated = val 뒤의 JSON.stringify(obj) 와 같은 글(키 자리 그대로 · 없던 키는 끝에).
+   *  큰 문서를 다시 직렬화하지 않는다(updated 앞의 키만 - 그 앞이 64KB 를 넘거나 글이 obj 와 맞지 않으면 null → 부르는 쪽이 전처럼 직렬화) */
+  function stamped(json, obj, val) {
+    if (typeof json !== "string" || !obj || typeof obj !== "object" || Array.isArray(obj)) return null;
+    const v = JSON.stringify(val); if (v === undefined) return null;
+    const keys = Object.keys(obj), at = keys.indexOf("updated");
+    if (at < 0) return json === "{}" ? `{"updated":${v}}` : json[0] === "{" && json.endsWith("}") ? `${json.slice(0, -1)},"updated":${v}}` : null;
+    let head = "{", first = true;
+    for (let k = 0; k < at; k++) {
+      const x = JSON.stringify(obj[keys[k]]); if (x === undefined) continue;
+      head += (first ? "" : ",") + JSON.stringify(keys[k]) + ":" + x; first = false;
+      if (head.length > 65536) return null;
+    }
+    const old = JSON.stringify(obj.updated); if (old === undefined) return null;
+    head += (first ? "" : ",") + "\"updated\":";
+    if (!json.startsWith(head) || !json.startsWith(old, head.length) || !",}".includes(json[head.length + old.length] || "x")) return null;
+    return head + v + json.slice(head.length + old.length);
+  }
   function saver(o) {
     const S = o.state, delay = o.delay || 700;
     let timer = 0;
@@ -34,6 +52,7 @@
       S.saving = true; o.setStatus("dirty", "저장 중…");
       const r = o.send ? await o.send(body, force, extra)
         : await o.api("PUT", `/api/deck/${encodeURIComponent(o.id())}?base=${encodeURIComponent(S.version || "")}${force ? "&force=1" : "&merge=1"}`, JSON.parse(body));
+      const pre = root.NexaMerge && root.NexaMerge.take ? root.NexaMerge.take(body) : null;  // 저장 방식을 고르며(planSave) 막 읽은 보낸 글의 객체 - 아래 저장본 만들기에서 다시 읽지 않게(없으면 null · 늘 꺼내 비운다)
       S.saving = false; S.savedAt = Date.now();  // 저장이 끝난 때 - 그 직전에 받은 판 정보는 낡았다(stillChanged)
       if (o.stale ? o.stale(sid) : o.id() !== sid) return;  // 저장하는 사이 다른 문서로 넘어갔다 - 이 응답(앞 문서의 판·저장본)을 지금 문서에 넣지 않는다
       if (r.ok) {
@@ -44,9 +63,15 @@
           const d = root.NexaMerge.afterSave(body, now, r.data.deck); S.deck = o.mergedDeck ? o.mergedDeck(d) : d;
           if (o.onMerged) o.onMerged(r, body, now, keep);
         } else {
-          const same = !o.savedBody && o.json() === body;  // 저장하는 사이 더 고치지 않았다 - 지금 문서가 곧 저장본(키 순서까지 같게)
-          if (r.data.updated) S.deck.updated = r.data.updated;
-          if (same) S.savedJson = o.json(); else { const d = JSON.parse(body); if (r.data.updated) d.updated = r.data.updated; S.savedJson = JSON.stringify(d); }
+          // 저장본 = (저장하는 사이 더 고치지 않았으면 지금 문서 · 아니면 보낸 글) + 서버의 저장 시각(updated). 큰 문서를 다시 직렬화 · 읽지 않게
+          // 맨 위 updated 값만 바꾼 글을 만든다(stamped - 결과는 전의 JSON.stringify 와 같은 글 · 맞지 않으면 null → 전처럼)
+          const up = r.data.updated, now0 = o.savedBody ? null : o.json(), same = now0 === body;  // 저장하는 사이 더 고치지 않았다 - 지금 문서가 곧 저장본(키 순서까지 같게)
+          let saved = null;
+          if (same) saved = up ? stamped(now0, S.deck, up) : now0;  // 지금 문서(S.deck)와 그 글 - updated 를 넣기 전
+          else if (up) { const d = pre || JSON.parse(body); saved = stamped(body, d, up); if (saved === null) { d.updated = up; saved = JSON.stringify(d); } }
+          else saved = JSON.stringify(JSON.parse(body));
+          if (up) S.deck.updated = up;
+          S.savedJson = saved === null ? o.json() : saved;
           if (o.onSaved) o.onSaved(r);
         }
         S.dirty = o.json() !== S.savedJson;
@@ -216,6 +241,6 @@
     };
   }
 
-  root.NexaDoc = { saver, stillChanged, readMark, read, accept, follower, history };
+  root.NexaDoc = { saver, stillChanged, readMark, read, accept, follower, history, stamped };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaDoc;
 })(typeof window !== "undefined" ? window : globalThis);
