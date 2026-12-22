@@ -186,9 +186,11 @@ DOCS.forEach((D, di) => {
   const R = rng(SEED + di * 7919), st = { A: clone(D.doc), hist: [], step: 0 }, P = formulaPool(D.doc);
   const ks = stat.get(D.kind) || { docs: 0, edits: 0, inc: 0, why: new Map() }; stat.set(D.kind, ks); ks.docs++;
   C.forget();
+  let stuck = 0;  // 전체로만 떨어진 편집이 이어진 수 - 순환 등이 문서에 남아 부분 길을 못 타면 처음 문서로 되돌린다(실행 취소 흉내)
   for (st.step = 0; st.step <= EDITS; st.step++) {
     let what = "처음", mode = null;
-    if (st.step) { const [w, nA, md] = edit(R, st, P); what = w; mode = md || null; if (nA) st.A = nA; }
+    if (st.step && stuck >= 6) { what = "처음 문서로(실행 취소)"; st.A = clone(D.doc); stuck = 0; }
+    else if (st.step) { const [w, nA, md] = edit(R, st, P); what = w; mode = md || null; if (nA) st.A = nA; }
     NOWMS += 3600e3 * 5; RANDV = R();
     const B = clone(st.A), opt = mode === "keep" ? { keep: KEEP } : { retain: true }, B0 = DUMP ? clone(st.A) : null;
     let nA, err = null;
@@ -196,7 +198,7 @@ DOCS.forEach((D, di) => {
     const s = C.incStat || {};
     C.incOff = true; const nB = C.recalc(B, opt); C.incOff = false;
     edits++; ks.edits++;
-    if (s.path === "inc") ks.inc++; else if (s.why) ks.why.set(s.why, (ks.why.get(s.why) || 0) + 1);
+    if (s.path === "inc") { ks.inc++; stuck = 0; } else { stuck++; if (s.why) ks.why.set(s.why, (ks.why.get(s.why) || 0) + 1); }
     const dd = err ? ["예외 " + (err.stack || err).toString().slice(0, 300)] : diffDocs(st.A, B);
     if (!err && nA !== nB) dd.push(`반환값 부분=${nA} 전체=${nB}`);
     if (dd.length) {
@@ -220,5 +222,108 @@ for (const [k, s] of stat) {
 console.log(`  편집 ${edits}번 · 부분 길 ${incAll}번 · ${sec}s`);
 for (const f of fails.slice(0, 10)) console.log("  ✗ " + f);
 eq(`차등 - 부분 길 결과 = 전체 재계산(편집 ${edits}번 · 불일치 0)`, fails.length, 0);
+// ---------------------------------------------------------------- 정해진 사례 - 의존 종류마다 "기대는 칸이 다시 계산됨" · 전체로 떨어지는 조건마다 하나 · 띠 경계 · 실행 취소 왕복 · forget · 검증 모드
+freeze();
+const S1 = (cells, more) => ({ sheets: [{ id: "s1", name: "S", cells, ...(more || {}) }] });
+/** 깨끗한 상태(retain 두 번) → mut → 부분 길 결과와 전체 결과 비교. 돌려줌 {path, why, d, same, A} */
+function step(doc0, mut, pre) {
+  const A = clone(doc0); C.forget(); C.recalc({ sheets: [] });  // 남은 상태 버림
+  C.recalc(A, { retain: true }); C.recalc(A, { retain: true }); if (pre) pre(A);
+  const r = mut(A) || A, B = clone(r), nA = C.recalc(r, { retain: true }), s = C.incStat;
+  C.incOff = true; const nB = C.recalc(B, { retain: true }); C.incOff = false;
+  return { path: s.path, why: s.why, d: s.d, same: !diffDocs(r, B).length && nA === nB, A: r };
+}
+const v = (A, k, t = 0) => A.sheets[t].cells[k].v;
+const kinds = [
+  ["칸 하나", S1({ A1: 1, B1: { f: "=A1*2" } }), (A) => { A.sheets[0].cells.A1 = 2; }, "B1", 4],
+  ["범위", S1({ A1: 1, A2: 2, A3: 3, B1: { f: "=SUM(A1:A5)" } }), (A) => { A.sheets[0].cells.A3 = 10; }, "B1", 13],
+  ["열 전체(탭 크기 밖 새 칸)", S1({ A1: 1, B1: { f: "=SUM(A:A)" } }), (A) => { A.sheets[0].cells.A100 = 5; }, "B1", 6],
+  ["탭 크기(다른 열에 새 칸)", S1({ A1: 1, B1: { f: "=COUNTBLANK(C:C)" } }), (A) => { A.sheets[0].cells.Z9 = 1; }, "B1", 9],
+  ["INDIRECT", S1({ A1: 1, A2: 7, C1: 2, B1: { f: "=INDIRECT(\"A\"&C1)" } }), (A) => { A.sheets[0].cells.A2 = 8; }, "B1", 8],
+  ["OFFSET", S1({ A1: 1, A3: 7, B1: { f: "=OFFSET(A1,2,0)" } }), (A) => { A.sheets[0].cells.A3 = 9; }, "B1", 9],
+  ["SUBTOTAL(숨긴 행 밖)", S1({ A1: 1, A2: 2, A3: 3, B1: { f: "=SUBTOTAL(109,A1:A3)" } }, { hiddenRows: [3] }), (A) => { A.sheets[0].cells.A2 = 5; }, "B1", 6],
+  ["휴일 기억(두 칸이 같은 범위)", S1({ H1: 45001, H2: 45002, B1: { f: "=WORKDAY(45000,1,H1:H2)" }, B2: { f: "=WORKDAY(45000,2,H1:H2)" } }), (A) => { A.sheets[0].cells.H1 = 45010; }, "B2", 45005],
+  ["ISFORMULA", S1({ A1: 1, B1: { f: "=ISFORMULA(A1)" } }), (A) => { A.sheets[0].cells.A1 = { f: "=1" }; }, "B1", true],
+  ["CELL type", S1({ A1: 1, B1: { f: "=CELL(\"type\",A1)" } }), (A) => { A.sheets[0].cells.A1 = "글"; }, "B1", "l"],
+  ["이름 정의", { sheets: [{ id: "s1", name: "S", cells: { A1: 1, A2: 2, B1: { f: "=SUM(합)" } } }], names: { 합: "=S!$A$1:$A$3" } }, (A) => { A.sheets[0].cells.A2 = 5; }, "B1", 6],
+  ["표 구조적 참조", S1({ A1: "이름", B1: "금액", A2: "가", B2: 5, A3: "나", B3: 6, D1: { f: "=SUM(표1[금액])" } }, { tables: [{ name: "표1", ref: "A1:B3", cols: ["이름", "금액"], header: true }] }), (A) => { A.sheets[0].cells.B3 = 10; }, "D1", 15],
+  ["다른 탭", { sheets: [{ id: "s1", name: "S", cells: { A1: 1 } }, { id: "s2", name: "T", cells: { A1: { f: "=S!A1+1" } } }] }, (A) => { A.sheets[0].cells.A1 = 5; }, "A1", 6, 1],
+  ["수식 사슬", S1({ A1: 1, A2: { f: "=A1+1" }, A3: { f: "=A2+1" }, A4: { f: "=A3*10" } }), (A) => { A.sheets[0].cells.A1 = 5; }, "A4", 70],
+  ["넘친 범위 참조 H2#(기준 칸이 1칸 결과)", S1({ A1: 1, C1: { f: "=SEQUENCE(A1)" }, D1: { f: "=SUM(C1#)" } }), (A) => { A.sheets[0].cells.C1.f = "=SEQUENCE(A1)*1"; }, "D1", 1],
+  ["빈 칸 → 왼쪽 위 기준 칸 의존(기준 칸만 읽힌 칸이 바뀌어도 그 아래 빈 칸을 읽은 칸까지)", S1({ A1: 1, D4: { f: "=MAX(A1:A2)", da: true }, F9: { f: "=ISBLANK(E5)" } }), (A) => { A.sheets[0].cells.A1 = 2; }, "F9", true, 0, 2],
+];
+for (const [name, doc, mut, k, want, t, wd] of kinds) {
+  const r = step(doc, mut);
+  eq(`의존 - ${name}: 부분 길 · 같은 결과 · 기대는 칸 값${wd ? " · D " + wd : ""}`, [r.path, r.same, v(r.A, k, t || 0), wd ? r.d : 0], ["inc", true, want, wd || 0]);
+}
+// 늘 다시 계산 - 시각이 바뀌면 다른 칸을 고쳐도 NOW · RAND 칸이 새 값
+{
+  const r = step(S1({ A1: { f: "=NOW()" }, A2: { f: "=RAND()" }, B1: 1, C1: { f: "=B1" } }), (A) => { NOWMS += 864e5; RANDV = 0.75; A.sheets[0].cells.B1 = 2; });
+  eq("늘 다시 계산 - NOW · RAND 칸이 새 값(부분 길)", [r.path, r.same, v(r.A, "A2")], ["inc", true, 0.75]);
+  const q = step({ sheets: [{ id: "s1", name: "S", cells: { A1: { f: "=오늘+1" } } }], names: { 오늘: "=TODAY()" } }, (A) => { NOWMS += 864e5 * 3; });
+  eq("늘 다시 계산 - 이름 정의 안의 TODAY", [q.path, q.same], ["inc", true]);
+}
+// 전체로 떨어지는 조건
+{
+  const sp = S1({ A1: 3, C1: { f: "=SEQUENCE(A1)" }, D1: { f: "=SUM(C:C)" } });
+  const conds = [
+    ["구조(탭 이름)", S1({ A1: 1 }), (A) => { A.sheets[0].name = "T"; }, "구조"],
+    ["구조(숨긴 행)", S1({ A1: 1 }), (A) => { A.sheets[0].hiddenRows = [1]; }, "구조"],
+    ["구조(이름 정의)", { sheets: [{ id: "s1", name: "S", cells: { A1: 1 } }], names: { x: "1" } }, (A) => { A.names.x = "2"; }, "구조"],
+    ["넘친 칸에 값", sp, (A) => { A.sheets[0].cells.C2 = 9; }, "넘친 칸"],
+    ["넘침 기준 칸이 다시 계산", sp, (A) => { A.sheets[0].cells.A1 = 4; }, "넘침 기준 칸"],
+    ["넘침이 새로 생김", S1({ A1: 1, B1: { f: "=A1" } }), (A) => { A.sheets[0].cells.B1 = { f: "=SEQUENCE(2)" }; }, "넘침 생김"],
+    ["순환", S1({ A1: 1, B1: { f: "=A1" } }), (A) => { A.sheets[0].cells.A1 = { f: "=B1" }; }, "순환"],
+    ["D 큼(30% 넘음)", S1(Object.assign({ A1: 1 }, ...Array.from({ length: 1000 }, (_, i) => ({ ["B" + (i + 1)]: { f: "=A1+" + i } })))), (A) => { A.sheets[0].cells.A1 = 2; }, "D 큼"],
+    ["미리 계산 되돌림", S1({ B1: 1 }), (A) => { Object.assign(A.sheets[0].cells, { C1: { f: "=B5" }, A1: { f: "=INDEX(C1:C2,1)" } }); }, null],
+  ];
+  for (const [name, doc, mut, why] of conds) {
+    const r = step(doc, mut);
+    eq(`전체로 - ${name}`, [r.path === "full", why == null || r.why === why, r.same], [true, true, true]);
+  }
+  const chain = {}; chain.A1 = 1; for (let i = 2; i <= 150; i++) chain["A" + i] = { f: `=A${i - 1}+1` };
+  { const A = S1(chain); C.recalc(A, { retain: true }); C.recalc(A, { retain: true }); eq("전체로 - 사슬 깊음(높이 150 > 100 - 상태를 남기지 않음)", [C.incStat.path, /사슬 깊음/.test(C.incStat.why), C.incInfo()], ["full", true, null]); }
+  { const A = S1({ A1: 1, B1: { f: "=A1" } }); C.recalc(A, { retain: true }); C.recalc(A, { keep: () => false }); eq("keep 계산 뒤에는 상태가 없다", [C.incInfo(), (C.recalc(A, { retain: true }), C.incStat.why)], [null, "앞 계산: keep"]); }
+  { const A = S1({ A1: 1, B1: { f: "=A1" } }); C.recalc(A, { retain: true }); C.recalc(A); eq("retain 없는 계산 뒤에는 상태가 없다", C.incInfo(), null); }
+  { const A = S1({ A1: 1, B1: { f: "=A1" } }); C.recalc(A, { retain: true }); C.incOff = true; A.sheets[0].cells.A1 = 3; C.recalc(A, { retain: true }); const w = C.incStat.why; C.incOff = false; const I = C.incInfo(); A.sheets[0].cells.A1 = 4; C.recalc(A, { retain: true }); eq("incOff - 전체 계산 · 남은 상태는 건드리지 않음 · 다시 켜면 부분 길(값 맞음)", [w, !!I, C.incStat.path, v(A, "B1")], ["incOff", true, "inc", 4]); }
+}
+// 띠 경계(31/32/33행) · 띠 색인 · 열 띠 · 큰 목록
+{
+  const cells = {}; for (let r = 1; r <= 3000; r++) cells["A" + r] = r % 7;
+  Object.assign(cells, { M1: { f: "=SUM(A31:A33)" }, M2: { f: "=A32" }, M3: { f: "=SUM(A1:A64)" }, M4: { f: "=SUM(A1:A3000)" }, M5: { f: "=SUM(A1:K3000)" }, M6: { f: "=SUM(A33:A40)" }, M7: { f: "=SUM(A1:A31)" } });
+  const doc = S1(cells);
+  for (const [row, want] of [[30, ["M3", "M4", "M5", "M7"]], [31, ["M1", "M3", "M4", "M5", "M7"]], [32, ["M1", "M2", "M3", "M4", "M5"]], [33, ["M1", "M3", "M4", "M5", "M6"]], [34, ["M3", "M4", "M5", "M6"]], [2999, ["M4", "M5"]]]) {
+    const r = step(doc, (A) => { A.sheets[0].cells["A" + row] = 100; });
+    const I = C.incInfo(), got = []; I.ix.look(I.ix.sx("s1"), row - 1, 0, (id) => got.push(id.split("!")[1]));
+    eq(`띠 경계 - A${row} 를 고치면 기대는 칸만(${want.join(" ")})`, [r.path, r.same, r.d, [...new Set(got)].sort()], ["inc", true, want.length, want]);
+  }
+  const I = C.incInfo();
+  eq("띠 색인 - 64띠 안은 행 띠 · 넘으면 좁은 열은 열 띠 · 넓으면 큰 목록", [I.ix.B.get(0).size > 0, I.ix.CB.has(0), (I.ix.BIG.get(0) || []).length], [true, true, 1]);
+}
+// 실행 취소 왕복(새 객체 · 옛 상태) · forget 뒤에도 부분 길
+{
+  const doc = S1({ A1: 1, A2: { f: "=A1*3" }, A3: { f: "=A2+1" }, Z1: 5 });
+  const A = clone(doc); C.recalc(A, { retain: true }); C.recalc(A, { retain: true });
+  const before = clone(A); A.sheets[0].cells.A1 = 2; C.recalc(A, { retain: true }); const p1 = C.incStat.path, v1 = A.sheets[0].cells.A3.v;
+  const U = clone(before); C.recalc(U, { retain: true }); const p2 = C.incStat.path, d2 = C.incStat.d, v2 = U.sheets[0].cells.A3.v;
+  const R2 = clone(A); R2.sheets[0].cells.A3.v = 999; C.recalc(R2, { retain: true }); const v3 = R2.sheets[0].cells.A3.v;
+  eq("실행 취소 왕복 - 고침 · 옛 상태 새 객체 · 다시 하기 모두 부분 길이고 값이 맞다(저장값이 틀려도 바로잡음)", [p1, v1, p2, d2, v2, C.incStat.path, v3], ["inc", 7, "inc", 2, 4, "inc", 7]);
+  C.forget(); R2.sheets[0].cells.A1 = 3; C.recalc(R2, { retain: true });
+  eq("forget 은 조건부 서식 · 조각 계산용 계산기만 버린다 - 다음 recalc 는 부분 길", [C.incStat.path, R2.sheets[0].cells.A3.v], ["inc", 10]);
+  eq("부분 길 뒤에도 남긴 계산기(조건부 서식 · 조각 계산용)가 있다", [!!C.retained(), C.evaluator(R2)("s1", "C1", "=A3*2")], [true, 20]);
+}
+// 검증 모드 - 무작위 편집을 incVerify 로(어긋나면 예외)
+{
+  C.incVerify = true; let thrown = null, cnt = 0;
+  try {
+    for (const D of DOCS.filter((d) => d.kind === "gen" && !/큰 범위/.test(d.name))) {
+      const R = rng(SEED + 77), st = { A: clone(D.doc), hist: [], step: 0 }, P = formulaPool(D.doc);
+      for (st.step = 0; st.step < 60; st.step++) { const [, nA, md] = edit(R, st, P); if (nA) st.A = nA; C.recalc(st.A, md === "keep" ? { keep: KEEP } : { retain: true }); if (C.incStat.path === "inc") cnt++; }
+    }
+  } catch (e) { thrown = String(e.message).slice(0, 300); }
+  C.incVerify = false;
+  eq("검증 모드(incVerify) - 생성 문서 무작위 편집에서 예외 없음 · 부분 길을 탐", [thrown, cnt > 50], [null, true]);
+}
+globalThis.Date = RealDate;
 console.log(`${n - bad}/${n} 통과`);
 process.exit(bad ? 1 : 0);
