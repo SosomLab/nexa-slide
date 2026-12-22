@@ -3638,6 +3638,10 @@ def dynamic(raw):
     if raw.get("da"):
         return True
     f = raw["f"]
+    if "#" not in f:  # 넘친 범위 참조(H2#)가 없고 동적 배열 함수 이름도 글에 없으면 토큰으로 나눌 것도 없다(함수 토큰 = 글을 대문자로 · 내보내기가 칸마다 나누던 시간)
+        up = f.upper()
+        if not any(n in up for n in DYN):
+            return False
     try:
         return any((t[0] == "fn" and t[1] in DYN) or (t[0] == "ref" and len(t) > 3) for t in tokenize(f[1:] if f.startswith("=") else f))
     except FErr:
