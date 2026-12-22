@@ -236,11 +236,41 @@
     return z ? Math.sign(x) * z / f : 0;
   }
 
+  // ---------------------------------------------------------------- 수식 글 기억(계산 사이에 남는다 - 화면은 고칠 때마다 recalc 를 새 Calc 로 부른다)
+  // 수식 글(= 뺀 것) → {T 토큰(아직 트리를 만들지 않았으면), a 구문 트리 | bad 문법 오류(x = 던진 것), dyn 동적 배열 함수 · 넘친 범위 참조, soft INDEX · XLOOKUP 넘침 후보}.
+  // 수식 글만으로 정해지는 것만 담는다 - 이름 정의(["name"]) · 표 구조적 참조(["sref"]) · 다른 탭 이름은 트리에 글 그대로 남고 계산(ev)할 때 문서에서 푼다.
+  // 계산은 트리를 고치지 않는다(인수를 바꿀 때는 slice 한 사본 - subtotal) · 배열 상수 Rng 도 읽기만. 한도를 넘으면 통째로 비운다.
+  // 조건부 서식의 칸마다 옮긴 수식(condEval - 칸 수만큼 다른 글)은 따로(PCF) - 마지막으로 판정한 탭 하나 것만(다른 탭이면 비운다 · 한도 15만) · 칸 수식 기억(PC)을 밀어내지 않게.
+  // 실측 일정표: 칸 수식 22,549개 ≈ 87MB(전에도 recalc 마다 이만큼 만들었다 - 최대 메모리는 그대로) · 조건부 서식 큰 탭 하나 83,404개 ≈ 60MB(새로 남는 몫)
+  const PC = new Map(), PC_MAX = 200000, PCF = new Map(), PCF_MAX = 150000; let pcfTab = null;
+  function pcEntry(src, M = PC) {
+    let e = M.get(src);
+    if (!e) { if (M.size >= (M === PC ? PC_MAX : PCF_MAX)) M.clear(); e = { T: null, a: null, bad: false, x: null, dyn: null, soft: null }; M.set(src, e); }
+    return e;
+  }
+  /** 동적 배열인가 · 넘침 후보인가 - 한 번 토큰으로 나눠 같이 정한다(트리를 아직 만들지 않았으면 토큰을 남겨 parse 에 넘긴다 · 문법 오류면 둘 다 아니다) */
+  function pcFlags(src) {
+    const e = pcEntry(src);
+    if (e.dyn === null) {
+      let T = []; try { T = tokenize(src); if (!e.a && !e.bad) e.T = T; } catch (err) { /* 문법 오류 */ }
+      e.dyn = T.some((t) => (t[0] === "fn" && DYN.has(t[1])) || (t[0] === "ref" && t.length > 3));
+      e.soft = !e.dyn && T.some((t) => t[0] === "fn" && SOFT.has(t[1]));
+    }
+    return e;
+  }
+  /** 수식 글 → 구문 트리(기억) - 문법 오류면 parse 가 던진 것과 같은 것을 던진다(FErr 는 새 것) */
+  function parseC(src, M) {
+    const e = pcEntry(src, M);
+    if (!e.a && !e.bad) { const T = e.T; e.T = null; try { e.a = parse(src, T || undefined); } catch (err) { e.bad = true; e.x = err; } }
+    if (e.bad) throw e.x instanceof FErr ? new FErr(e.x.code) : e.x;
+    return e.a;
+  }
+
   // ---------------------------------------------------------------- 계산기
   /** LAMBDA 값 - 매개변수 이름·본문·만든 곳의 LET 이름 묶음 */
   class Lam { constructor(params, body, scope) { this.params = params; this.body = body; this.scope = scope; } }
   class Calc {
-    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.ast = new Map(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.dyn = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.softs = new Map(); this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); this.rolls = 0; this.hols = new Map(); this.toks = new Map(); }
+    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); this.rolls = 0; this.hols = new Map(); }
     /** f(…) 의 f - LET 이름이나 이름 정의에 담긴 LAMBDA(없으면 null) */
     lamOf(nm, sh) {
       for (let i = this.scope.length - 1; i >= 0; i--) if (this.scope[i].has(nm)) { const v = this.scope[i].get(nm); return v instanceof Lam ? v : null; }
@@ -264,7 +294,7 @@
         const key = (owner ? owner.id : "") + "!" + nm;
         if (!this.names.has(key)) {
           const src = String(book[k]); let node;
-          try { node = parse(src.replace(/^=/, "")); } catch (e) { node = ["err", e instanceof FErr ? e.code : "#NAME?"]; }
+          try { node = parseC(src.replace(/^=/, "")); } catch (e) { node = ["err", e instanceof FErr ? e.code : "#NAME?"]; }
           if (owner && (node[0] === "ref" || node[0] === "range") && node[1] == null) node = [node[0], owner.name, ...node.slice(2)];
           this.names.set(key, node);
         }
@@ -279,17 +309,12 @@
     }
     isDyn(raw) {
       if (raw.da) return true;
-      if (!this.dyn.has(raw.f)) {  // 한 번 토큰으로 나눠 동적 배열인가 · INDEX·XLOOKUP 넘침 후보인가를 같이 정한다(구문 트리를 아직 만들지 않은 수식이면 토큰을 parse 에 넘긴다)
-        let T = []; try { T = tokenize(raw.f.replace(/^=/, "")); if (!this.ast.has(raw.f)) this.toks.set(raw.f, T); } catch (e) { /* 문법 오류 */ }
-        const d = T.some((t) => (t[0] === "fn" && DYN.has(t[1])) || (t[0] === "ref" && t.length > 3));
-        this.dyn.set(raw.f, d); this.softs.set(raw.f, !d && T.some((t) => t[0] === "fn" && SOFT.has(t[1])));
-      }
-      return this.dyn.get(raw.f);
+      return pcFlags(raw.f.replace(/^=/, "")).dyn;  // 수식 글 기억(pcFlags - 계산 사이에 남는다)
     }
     /** 결과가 배열일 때만 넘치는 수식인가(INDEX · XLOOKUP 을 쓰고 동적 배열 함수는 없는) - sheet_calc.py is_soft 와 같다 */
     isSoft(raw) {
       if (this.isDyn(raw)) return false;
-      return this.softs.get(raw.f);
+      return pcFlags(raw.f.replace(/^=/, "")).soft;
     }
     /** 빈 칸을 읽다가 왼쪽 위의 INDEX · XLOOKUP 칸을 미리 계산해 본다 - 그 안에서 계산 중인 칸을 만나면(순환 #REF!) 그동안 계산한 값을 모두 버린다
      *  (넘치지 않는 보통 수식이 미리 계산 때문에 순환 오류로 굳지 않게 - 그 칸은 나중에 제 차례에 다시 계산된다) */
@@ -416,7 +441,7 @@
       this.busy.add(id); this.at.push(parseRef(k)); this.ids.push(id);
       const f = sh.cells[k].f; let v;
       try {
-        let a = this.ast.get(f); if (!a) { const T = this.toks.get(f); this.toks.delete(f); try { a = parse(f.replace(/^=/, ""), T); } catch (e) { a = ["err", e instanceof FErr ? e.code : "#NAME?"]; } this.ast.set(f, a); }
+        let a; try { a = parseC(f.replace(/^=/, "")); } catch (e) { a = ["err", e instanceof FErr ? e.code : "#NAME?"]; }  // 구문 트리 - 수식 글 기억(parseC · 계산 사이에 남는다)
         v = this.ev(a, sh);
         if (this.isDyn(sh.cells[k])) {
           if (isMulti(v)) v = this.spillOut(sh, k, v);
@@ -544,7 +569,7 @@
         const A = n[2], txt = toStr(this.one(A, 0, sh)).trim(), a1 = A.length > 1 ? toBool(this.one(A, 1, sh)) : true;
         let node;
         if (!a1) node = r1c1(txt, this.at.length ? this.at[this.at.length - 1] : [0, 0]);
-        else { try { node = parse(txt); } catch (e) { throw new FErr("#REF!"); } }
+        else { try { node = parseC(txt); } catch (e) { throw new FErr("#REF!"); } }
         if (node && node[0] === "name") { const d = this.deref(node, sh); if (d !== node && (d[0] === "ref" || d[0] === "range")) node = d; }  // 이름 정의 INDIRECT("매출")
         if (!node || (node[0] !== "ref" && node[0] !== "range")) throw new FErr("#REF!");
         return node;
@@ -1737,8 +1762,18 @@
   /** 수식 조각 계산(편집 중 F9·선택 미리 보기) - 칸 k 자리에서 src(= 없어도 된다)를 계산한 값(FErr·Rng·Lam 그대로). 문서는 바꾸지 않는다 */
   function evalText(doc, tab, k, src) {
     const sh = (doc.sheets || []).find((s) => s.id === tab || s.name === tab) || (doc.sheets || [])[0]; if (!sh) return new FErr("#REF!");
-    const c = new Calc(doc); c.at.push(parseRef(k) || [0, 0]); c.ids.push(sh.id + "!" + k);
-    try { return c.ev(parse(String(src).replace(/^=/, "")), sh); } catch (e) { return e instanceof FErr ? e : new FErr("#VALUE!"); }
+    return evaluator(doc)(tab, k, src);
+  }
+  /** 같은 문서에서 수식 조각을 여러 칸 자리에서 계산하는 함수(tab, k, src) → 값 - 계산기 하나를 같이 쓴다(칸 값 기억을 나눠 쓴다 · 화면의 유효성 표지처럼 칸마다 부를 때).
+   *  evalText 와 같은 값 - 그 사이 문서를 고치지 않을 때만 쓴다(고쳤으면 새로 만든다) */
+  function evaluator(doc) {
+    let c = null;
+    return (tab, k, src) => {
+      const sh = (doc.sheets || []).find((s) => s.id === tab || s.name === tab) || (doc.sheets || [])[0]; if (!sh) return new FErr("#REF!");
+      if (!c) c = new Calc(doc);
+      c.at.push(parseRef(k) || [0, 0]); c.ids.push(sh.id + "!" + k);
+      try { return c.ev(parseC(String(src).replace(/^=/, "")), sh); } catch (e) { return e instanceof FErr ? e : new FErr("#VALUE!"); } finally { c.at.pop(); c.ids.pop(); }
+    };
   }
 
   // ---------------------------------------------------------------- 조건부 서식 판정(sheet_calc.py cond_eval 과 같은 규칙 - tests/sheetcond_cases.json)
@@ -1802,10 +1837,11 @@
       return g.r1 <= g.r2 && g.c1 <= g.c2 ? g : null;
     };
     let calc = null;
+    if (pcfTab !== sh.id) { PCF.clear(); pcfTab = sh.id; }  // 옮긴 수식 기억은 지금 탭 것만
     const evalF = (src, r, c) => {
       if (!calc) calc = new Calc(opt.doc || { sheets: [sh] });
       calc.at.push([r, c]); calc.ids.push(sh.id + "!" + colName(c) + (r + 1));
-      try { const v = calc.ev(parse(src), sh); return v instanceof Rng ? v.vals[0] : v; } catch (e) { return null; } finally { calc.at.pop(); calc.ids.pop(); }
+      try { const v = calc.ev(parseC(src, PCF), sh); return v instanceof Rng ? v.vals[0] : v; } catch (e) { return null; } finally { calc.at.pop(); calc.ids.pop(); }
     };
     const fin = (v) => typeof v === "number" && isFinite(v), stopped = new Set();
     for (const cd of conds) {
@@ -1872,6 +1908,6 @@
   }
   const blank =() => { const sh = { id: "", name: "", cells: {} }; return { c: new Calc({ sheets: [sh] }), sh }; };
   const VOLATILE = ["NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT"];  // 휘발성 함수(엑셀 - 계산할 때마다 다시) 가운데 여기 있는 것. CELL · INFO 는 아직 없다
-  const API = { recalc, cell, link, evalText, condEval, shiftRefs, CF_ICON_N, setVba, sheetFn, vba: null, parse, tokenize, formatValue, parseNumberText, FUNCS: Object.keys(FUNCS), VOLATILE, FErr };
+  const API = { recalc, cell, link, evalText, evaluator, condEval, shiftRefs, CF_ICON_N, setVba, sheetFn, vba: null, parse, tokenize, formatValue, parseNumberText, FUNCS: Object.keys(FUNCS), VOLATILE, FErr };
   if (typeof module === "object" && module.exports) module.exports = API; else root.NexaCalc = API;
 })(typeof window !== "undefined" ? window : globalThis);

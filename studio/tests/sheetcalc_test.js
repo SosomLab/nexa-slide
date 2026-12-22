@@ -73,6 +73,34 @@ if (JSON.stringify(hlGot) !== JSON.stringify(["#목록!D3", "◀", "https://x.y"
   chk("휘발성 - 수동에서는 그대로 · 지금 계산하면 바뀜", [r1 === r2, r1 !== r3, typeof r3 === "number" && r3 >= 0 && r3 < 1], [true, true, true]);
   chk("휘발성 함수 목록", C.VOLATILE.filter((f) => C.FUNCS.includes(f)), ["NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT"]);
 }
+// 수식 글 기억(구문 트리가 recalc 사이에 남는다 - sheetcalc.js parseC) - 같은 문서를 연속으로 · 고친 뒤 · 이름 정의 / 표 / INDIRECT 글이 바뀐 뒤에도 값이 따라오는가
+{
+  const chk = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) { fails.push(name); console.log(`FAIL ${name} → ${JSON.stringify(got)} (기대 ${JSON.stringify(want)})`); } };
+  const mk = () => ({ names: { 세율: "0.1", 범위: "S!$A$1:$A$3" }, sheets: [
+    { id: "t01", name: "S", cells: { A1: 1, A2: 2, A3: 3, B1: "A1:A2",
+      C1: { f: "=SUM(A1:A3)*세율" }, C2: { f: "=SUM(범위)" }, C3: { f: "=SUM(INDIRECT(B1))" }, C4: { f: "=SUM(표1[금액])" }, C5: { f: "=SUM({1,2,3})+SUM({1,2,3})" },
+      C6: { f: "=SORT({3;1;2})" }, D6: { f: "=SUM(C6#)" }, C9: { f: "=LET(x,A1,x+1)" }, C10: { f: "=SUM(" }, C11: { f: "=SUM(" }, C12: { f: "=SUM({1,2,3})+SUM({1,2,3})" } },
+      tables: [{ name: "표1", ref: "E1:E3", cols: ["금액"] }] }] });
+  const dump = (d) => JSON.stringify(Object.entries(d.sheets[0].cells).map(([k, x]) => [k, x && typeof x === "object" ? x.v : x]));
+  const d = mk(); d.sheets[0].cells.E2 = 10; d.sheets[0].cells.E3 = 20;
+  C.recalc(d); const a = dump(d); C.recalc(d); const b = dump(d); C.recalc(d);
+  chk("기억 - 연속 recalc 같은 값", [a === b, b === dump(d)], [true, true]);
+  const v = (k) => d.sheets[0].cells[k].v;
+  chk("기억 - 값", [v("C1"), v("C2"), v("C3"), v("C4"), v("C5"), v("C6"), d.sheets[0].cells.C7.v, v("D6"), v("C9"), v("C10"), v("C11"), v("C12")], [0.6, 6, 3, 30, 12, 1, 2, 6, 2, "#NAME?", "#NAME?", 12]);
+  d.sheets[0].cells.C1 = { f: "=SUM(A1:A3)*세율*2" }; C.recalc(d);
+  chk("기억 - 고친 수식", v("C1"), 1.2);
+  d.names.세율 = "0.5"; d.names.범위 = "S!$A$1:$A$2"; C.recalc(d);
+  chk("기억 - 이름 정의가 바뀌면 따라온다", [v("C1"), v("C2")], [6, 3]);
+  d.sheets[0].cells.B1 = "A2:A3"; C.recalc(d);
+  chk("기억 - INDIRECT 글이 바뀌면 따라온다", v("C3"), 5);
+  d.sheets[0].tables = [{ name: "표1", ref: "E1:F3", cols: ["단가", "금액"] }]; d.sheets[0].cells.F2 = 7; d.sheets[0].cells.F3 = 8; C.recalc(d);
+  chk("기억 - 표 구조가 바뀌면 따라온다", v("C4"), 15);
+  const d2 = mk(); d2.names.세율 = "1"; C.recalc(d2);
+  chk("기억 - 다른 문서(같은 수식 글)는 제 문서 값", [d2.sheets[0].cells.C1.v, d2.sheets[0].cells.C4.v], [6, 0]);
+  const ev = C.evaluator(d), cells = ["A1", "B2", "C3", "H9"], srcs = ["=ROW()+COLUMN()", "SUM(A1:A3)*세율", "=INDIRECT(B1)", "=SUM(", "=C6#"];
+  const same2 = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  chk("evaluator = evalText(칸 자리 · 오류 · 넘친 범위)", cells.every((k) => srcs.every((s) => same2(ev("t01", k, s), C.evalText(d, "t01", k, s)))), true);
+}
 console.log(`사례 ${spec.cases.length + (spec.spills || []).length + pv.arrays.length + ex.cases.length}개 중 ${ok}개 같음`);
 console.log("\n실패:", fails.length ? fails.join(", ") : "없음");
 process.exit(fails.length ? 1 : 0);

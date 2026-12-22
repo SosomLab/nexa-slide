@@ -43,7 +43,7 @@ eq("그 탭의 zoom 이 밖에서 바뀌면(다른 창 · 다시 읽기) 그 값
 const sz = fnOf("setZoom");
 eq("setZoom - 10~400% · 지금 탭에 zoomPut · 미리 보기 아니면 자동 저장(debounce) · 실행 취소 기록 없음(snapshot · mutate 없음)", [/Math\.max\(0\.1, Math\.min\(4, z\)\)/.test(sz), /if \(!PREVIEW\) \{ if \(zoomPut\(sh, z\)\) \{ S\.dirty = true; setStatus\("dirty", "저장 대기"\); scheduleSave\(\); \}/.test(sz), /snapshot\(|mutate\(/.test(sz)], [true, true, false]);
 eq("옛 편집기 기억(localStorage sheetZoom-<id>)은 더 쓰지 않는다", /LS\.(?:get|set)\(`sheetZoom-/.test(src), false);
-eq("renderGrid - 첫머리에서 applyTabZoom(Z 를 먼저 맞추고 격자 크기 · 틀 고정 · 가상 스크롤)", /const sh = sheet\(\); applyTabZoom\(sh\);[^\n]*\n\s*const \{ rows, cols \} = viewDims\(sh\)/.test(fnOf("renderGrid")), true);
+eq("renderGrid - 첫머리에서 applyTabZoom(Z 를 먼저 맞추고 격자 크기 · 틀 고정 · 가상 스크롤)", /const sh = sheet\(\); applyTabZoom\(sh\);[^\n]*\n\s*const \{ rows, cols \} = P0 \|\| viewDims\(sh\)/.test(fnOf("renderGrid")), true);
 eq("실행 취소 · 다시 실행 - HIST apply 가 keepZoom(배율은 기록 밖 - 계산 옵션과 같은 급)", /apply: \(deck\) => \{[^\n]*keepZoom\(deck, S\.deck\); S\.deck = deck;/.test(src), true);
 eq("문서를 열 때 - ZT 를 비워 탭 값으로(옛 기억 · 첫 탭 기준 없음) · 미리 보기도", [/if \(!keepView\) ZT = null;/.test(src), /S\.ti = 0; ZT = null;/.test(src)], [true, true]);
 eq("배율 표시 메뉴 - 400~25% · 선택 영역에 맞춤 · 사용자 지정(10~400)", [/\$\("#zoomPct"\)\.onclick = \(e\) => zoomMenu\(e\.currentTarget\)/.test(src), /\[400, 200, 150, 125, 100, 90, 75, 50, 25\]/.test(fnOf("zoomMenu")), /선택 영역에 맞춤", act: \(\) => zoomToSel\(\)/.test(fnOf("zoomMenu")), /p >= 10 && p <= 400/.test(fnOf("zoomMenu"))], [true, true, true, true]);

@@ -64,7 +64,7 @@ eq("편집 칸 - #edPane 의 사분면(data-q)만 바꾼다(칸은 옮기지 않
 eq("마크업 - #edLay(.pqh) > #edPane.pq[00] 안에 #edHl · #editor(같은 층 - 거울 좌표 그대로)", /<div id="edLay" class="pqh"><div id="edPane" class="pq" data-q="00">[^\n]*\n\s*<div id="edHl" aria-hidden="true"><\/div>\s*<textarea id="editor"[^>]*><\/textarea>\s*<\/div><\/div>/.test(html), true);
 // (d) 그림 층 · 손잡이 층 - 자세한 것은 sheet_draw_pane_check.js
 eq("그림 층 = .drw-q.pq(sticky 사분면 층) · 옛 absolute 층 규칙 · 스크롤마다 transform 없음", [/class="drw-q pq" data-q=/.test(fnOf(sj, "renderDrawings")), /#draws > \.drw-q, #drawUi \{/.test(html), /transform: p\.dx \|\| p\.dy/.test(sj)], [true, false, false]);
-eq("onGridScroll 에 겹층 좌표 일이 남지 않았다(가상 스크롤 다시 그리기만)", [/placeSel|placePins|placeDraws|onPlace|placeParts|placeEditor/.test(fnOf(sj, "onGridScroll")), /renderGrid\(\); renderSel\(\);/.test(fnOf(sj, "onGridScroll"))], [false, true]);
+eq("onGridScroll 에 겹층 좌표 일이 남지 않았다(가상 스크롤 다시 그리기만)", [/placeSel|placePins|placeDraws|onPlace|placeParts|placeEditor/.test(fnOf(sj, "onGridScroll")), /renderGrid\(true\); renderSel\(\);/.test(fnOf(sj, "onGridScroll"))], [false, true]);
 // CSS - 층 · 쌓임
 eq("CSS - .pqh = #gridIn 크기 · 누름은 지나감 / .pq 00 = absolute z 1 · 10 = sticky 위 z 3 · 01 = sticky 왼쪽 z 3 · 11 = sticky 둘 다 z 5", [
   /\.pqh \{ position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; \}/.test(html),
