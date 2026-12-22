@@ -4018,6 +4018,8 @@ def main():
         sys.exit("시트 문서가 아니다")
     if a.cell:
         tab, _, ref = a.cell.rpartition("!")
+        if len(tab) > 1 and tab[0] == tab[-1] == "'":  # '내 탭'!A1 · 'O''Neil'!A1 - 따옴표를 벗기고 '' → '
+            tab = tab[1:-1].replace("''", "'")
         sh = next((s for s in doc["sheets"] if s.get("name") == tab or s.get("id") == tab), doc["sheets"][0]) if tab else doc["sheets"][0]
         c = Calc(doc)
         raw = sh.get("cells", {}).get(ref.upper())

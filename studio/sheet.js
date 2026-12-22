@@ -376,6 +376,13 @@
     const n = ends.map((p) => ({ ...p, r: p.r == null || p.ra ? p.r : p.r + dr, c: p.c == null || p.ca ? p.c : p.c + dc }));  // 열 전체·행 전체는 없는 쪽을 두고
     return n.some((p) => (p.r != null && p.r < 0) || (p.c != null && p.c < 0)) ? null : n;
   });
+  /** "탭!범위" 글 → { sheet: 탭 이름 | null(접두 없음), ref: 나머지 } | null(못 읽음) - 공용(유효성 목록 원본 · 이름 상자 등).
+   *  '…' 로 싼 이름은 양끝 따옴표를 벗기고 '' → ' (안에 ! 가 있어도 됨 'A!B'!A1) · 싸지 않은 이름에는 ' · ! 가 없다 */
+  function splitTab(s) {
+    const t = String(s == null ? "" : s).trim();
+    if (t[0] === "'") { const m = /^'((?:[^']|'')+)'!(.+)$/.exec(t); return m ? { sheet: m[1].replace(/''/g, "'"), ref: m[2] } : null; }
+    const m = /^([^'!]+)!(.+)$/.exec(t); return m ? { sheet: m[1], ref: m[2] } : t.includes("!") || t.includes("'") || !t ? null : { sheet: null, ref: t };
+  }
   /** 탭 이름 바꾸기 - 문서 deck 안의 '옛 이름!' 참조를 새 이름으로 · 순수(deck 만 고친다).
    *  자리 = 칸 수식(f) · 칸 링크(link #탭!A1) · 조건부 서식 수식(type formula 의 value) · 유효성(source · v1 · v2) · 이름 정의(문서 names · 탭 names) · 차트 데이터 범위(range).
    *  새 이름이 글자·숫자·_·. 만이면 그대로, 아니면 '…'(안의 ' 는 '') - 읽지 못하는 수식은 그대로(rewriteFormula 와 같다) */
@@ -395,7 +402,7 @@
       return "=" + out + src.slice(last);
     };
     const rv = (v) => { if (typeof v !== "string" || !v) return v; const out = rf(v[0] === "=" ? v : "=" + v); return v[0] === "=" ? out : out.slice(1); };
-    const rl = (u) => { const m = /^#(?:'((?:[^']|'')+)'!|([^'!]+)!)(.+)$/.exec(u); if (!m || (m[1] != null ? m[1].replace(/''/g, "'") : m[2]).toLowerCase() !== lo) return u; return "#" + q + "!" + m[3]; };
+    const rl = (u) => { const p = u[0] === "#" ? splitTab(u.slice(1)) : null; if (!p || p.sheet == null || p.sheet.toLowerCase() !== lo) return u; return "#" + q + "!" + p.ref; };
     const rnames = (o) => { if (o && typeof o === "object") for (const k of Object.keys(o)) o[k] = rv(o[k]); };
     rnames(deck.names);
     for (const s2 of deck.sheets || []) {
@@ -3744,18 +3751,18 @@
     if (u) followHref(u); else toast("링크 주소를 계산하지 못했습니다");
     return true;
   }
-  const tabIndex = (name) => S.deck.sheets.findIndex((s) => s.id === name || String(s.name).toLowerCase() === name.replace(/''/g, "'").toLowerCase());
+  const tabIndex = (name) => S.deck.sheets.findIndex((s) => s.id === name || String(s.name).toLowerCase() === name.toLowerCase());  // name = splitTab 이 '' 를 이미 푼 이름
   function followHref(u) {
     u = String(u).trim();
     if (u.startsWith("#")) {
-      const m = /^#(?:'((?:[^']|'')+)'!|([^'!]+)!)?(.+)$/.exec(u); if (!m) { toast(`찾을 수 없는 링크 대상: ${u}`); return; }
-      let name = m[1] || m[2] || null, g = parseRange(m[3].replace(/\$/g, ""));
-      if (!g && !name) {  // 이름 정의 - 탭 것이 먼저(계산기 named 와 같다)
-        const nm = m[3].toUpperCase(), def = [sheet().names, S.deck.names].map((b) => b || {}).map((b) => b[Object.keys(b).find((x) => x.toUpperCase() === nm)]).find((x) => x != null);
-        const d = def != null && /^=?(?:'((?:[^']|'')+)'!|([^'!]+)!)?(\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?)$/.exec(String(def).trim());
-        if (d) { name = d[1] || d[2] || null; g = parseRange(d[3].replace(/\$/g, "")); }
+      const m = splitTab(u.slice(1)); if (!m) { toast(`찾을 수 없는 링크 대상: ${u}`); return; }
+      let name = m.sheet, g = parseRange(m.ref.replace(/\$/g, ""));
+      if (!g && name == null) {  // 이름 정의 - 탭 것이 먼저(계산기 named 와 같다)
+        const nm = m.ref.toUpperCase(), def = [sheet().names, S.deck.names].map((b) => b || {}).map((b) => b[Object.keys(b).find((x) => x.toUpperCase() === nm)]).find((x) => x != null);
+        const d = def != null ? splitTab(String(def).trim().replace(/^=/, "")) : null;
+        if (d && /^\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?$/.test(d.ref)) { name = d.sheet; g = parseRange(d.ref.replace(/\$/g, "")); }
       }
-      const ti = name ? tabIndex(name) : S.ti;
+      const ti = name != null ? tabIndex(name) : S.ti;
       if (ti < 0 || !g) { toast(`찾을 수 없는 링크 대상: ${u}`); return; }
       switchTab(ti); selectRange(g); focusGrid(); return;
     }
@@ -4276,7 +4283,7 @@
     $("#nameBox").addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return; e.preventDefault();
       let v = $("#nameBox").value.trim(), ti = S.ti;
-      const m = /^(.+)!(.+)$/.exec(v); if (m) { const i = S.deck.sheets.findIndex((s) => s.name.toLowerCase() === m[1].replace(/^'|'$/g, "").toLowerCase()); if (i >= 0) ti = i; v = m[2]; }
+      const p = splitTab(v); if (p && p.sheet != null) { const i = S.deck.sheets.findIndex((s) => s.name.toLowerCase() === p.sheet.toLowerCase()); if (i >= 0) ti = i; v = p.ref; }
       const g = parseRange(v.toUpperCase()); if (!g) { toast("셀 주소를 읽지 못했습니다 - 예: B3 · B2:D5 · Sheet2!A1"); return; }
       if (ti !== S.ti) switchTab(ti);
       const d = dims(sheet()); if (g.r2 >= d.rows || g.c2 >= d.cols) mutate(() => growSize(sheet(), g.r2, g.c2));
@@ -4411,7 +4418,7 @@
   // 시험용(브라우저 콘솔·스모크) - 수식 계산·표시 형식을 따로 불러 볼 수 있게
   window.NexaSheet = { S, TH, VB, ready: () => document.body.dataset.ready === "1", copyHtml, parseHtmlTable, pasteHtml, setZoom, zoom: () => Z, numFmt, bumpFmt, insertLink, formatDialog, drawDelete, autoFitCols, lastCell, noteEdit, insertImages, vbaOpen, vbaApply, macroAsk, exportXlsx, colorGroups, effCell, bdSides, fillVars, comments: () => CMT, reload: reloadExternal, applyVersion, recalc, calcNow, setCalcMode, calcMode: () => (calcManual() ? "manual" : "auto"), calcNeed: () => CALCM.need, parseFormula, display, fmtShow, fmtNumber, parseNumberText, shiftFormula, setInput, parseTsv, fillSeries, fillTarget,
     // 엑셀 기능 모듈(sheetx.js)이 쓰는 안쪽 함수 - 격자·선택·고치기(실행 취소·저장 포함)
-    x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
+    x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, splitTab, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
       endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, growDraws, viewDims, drawNeed, clone, ED, esc,
       // 패널 속성·기록·변경 탭(sheetside.js)
       api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, placeParts, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };
