@@ -33,7 +33,7 @@
       apply: (on) => { if (on) thumbFlush(); } });
     NexaPrefs.add({ id: "overflowHint", group: "슬라이드", label: "넘침 예상 표시", help: "끄면 글을 고치는 동안 상자 높이를 재지 않아 입력이 가벼워집니다. '넘침 예상' 안내가 나오지 않습니다(다음 편집부터)" });
     NexaPrefs.add({ id: "langTag", group: "슬라이드", label: "코드 언어 이름표", help: "끄면 캔버스의 코드 블록 오른쪽 위 언어 이름표를 그리지 않습니다(⋯ 더보기의 같은 항목과 값을 같이 씁니다)",
-      store: { get: () => LS.get("langTag", "1") === "1", set: (on) => LS.set("langTag", on ? "1" : "0") }, apply: () => { renderMarks(); renderProps(); } });
+      store: { key: "nexa-langTag", get: () => LS.get("langTag", "1") === "1", set: (on) => LS.set("langTag", on ? "1" : "0") }, apply: () => { renderMarks(); renderProps(); } });
   }
   // 아직 남기지 않은 요청 입력 - 덱·슬라이드(·요소)별로 보관해 슬라이드를 옮겨 다녀도·새로 고쳐도 남는다
   // 중계로 열면 여러 작업 공간이 한 주소(origin)의 저장소를 같이 쓰므로 작업 공간 이름을 앞에 붙여 섞이지 않게 한다
@@ -4201,7 +4201,7 @@
       ...(CMT ? [CMT.menuItem()] : []),
       { label: "단축키 보기", key: "?", act: showHelp },
       ...(window.NexaPrefs ? [{ label: "옵션…", act: () => NexaPrefs.open() }] : []),  // 옵션 창(공용 nexa-prefs.js - 성능 항목 켬/끔 · 세 화면 같은 자리: 화면 배치 초기화 바로 위)
-      { label: "편집기 화면 배치 초기화", act: () => { ["mode", "btab", "bfold", "noright", "norail", "railW", "rightW", "bottomH", "maxi", "langTag"].forEach((k) => LS.set(k, "")); location.reload(); } },
+      { label: "편집기 화면 배치 초기화", act: () => { ["mode", "btab", "bfold", "noright", "norail", "railW", "rightW", "bottomH", "maxi", "langTag"].forEach((k) => { try { localStorage.removeItem("nexa-" + k); } catch (err) { /* 저장소 없음 */ } }); location.reload(); } },
     ], { right: true });
   }
   async function loadConfig() {

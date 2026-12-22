@@ -105,7 +105,7 @@ eq("진입점 글 '옵션…' · 서랍 '옵션' · 지난 검사 안내도 영�
 const studio = read("studio.js"), page = read("page.js"), sheet = read("sheet.js"), sx = read("sheetx.js"), menu = read("menu.js"), live = read("nexa-live.js"), side = read("nexa-side.js"), sside = read("sheetside.js");
 const optItem = /\.\.\.\(window\.NexaPrefs \? \[\{ label: "옵션…", act: \(\) => NexaPrefs\.open\(\) \}\] : \[\]\),[^\n]*\n\s*\{ label: "편집기 화면 배치 초기화"/;
 eq("⋯ 더보기 - 세 편집기 같은 자리('편집기 화면 배치 초기화' 바로 위)에 '옵션…'", [optItem.test(fnOf(studio, "moreMenu")), optItem.test(page), optItem.test(sheet)], [true, true, true]);
-eq("☰ 서랍 - NexaPrefs.ready() 일 때만 '옵션' · 누르면 닫고 NexaPrefs.open()", [/window\.NexaPrefs && NexaPrefs\.ready\(\) \? \[`<button type="button" class="nx-item" data-prefs>\$\{icon\("gear"\)\}<span>옵션<\/span><\/button>`\] : \[\]/.test(menu), /if \(e\.target\.closest\("\[data-prefs\]"\)\) \{ close\(\); window\.NexaPrefs\.open\(\); return; \}/.test(menu)], [true, true]);
+eq("☰ 서랍 - NexaPrefs.ready() 일 때만 '옵션' · 누르면 닫고 NexaPrefs.open()", [/window\.NexaPrefs && NexaPrefs\.ready\(\) \? \[`<button type="button" class="nx-item" data-prefs>\$\{icon\("gear"\)\}<span>옵션<\/span><\/button>`\] : \[\]/.test(menu), /if \(e\.target\.closest\("\[data-prefs\]"\)\) \{ close\(\); window\.NexaPrefs\.open\(null, NOTICE\.btn\); return; \}/.test(menu)], [true, true]);
 const reset = [studio.match(/label: "편집기 화면 배치 초기화"[^\n]*/)[0], page.match(/label: "편집기 화면 배치 초기화"[^\n]*/)[0], sheet.match(/label: "편집기 화면 배치 초기화"[^\n]*/)[0]];
 eq("화면 배치 초기화는 성능 키를 지우지 않는다(배치가 아님)", reset.map((l) => /perf/.test(l)), [false, false, false]);
 for (const [h, ed] of [["index.html", "studio.js"], ["page.html", "page.js"], ["sheet.html", "sheet.js"]]) {
@@ -122,7 +122,7 @@ eq("slide autoCheck - 저장 뒤(onSaved) · 합친 저장 뒤(onMerged) 는 che
   [/onSaved: \(\) => \{ thumbFlush\(\); checkSoon\(\); \}/.test(studio), /renderAll\(\); checkSoon\(\);/.test(studio), /if \(PREF\("autoCheck"\)\) \{ scheduleCheck\(\); return; \}\n\s*if \(S\.check && !S\.check\.stale\) \{ S\.check\.stale = true; renderCheck\(\); \}/.test(fnOf(studio, "checkSoon")), /c\.stale \?/.test(fnOf(studio, "renderCheck"))], [true, true, true, true]);
 eq("slide liveThumbs - afterChange 는 thumbSoon · thumbSoon 이 PREF(liveThumbs) · renderThumbs 가 모아 둔 것을 비움", [/renderCanvas\(\); thumbSoon\(S\.cur\);/.test(fnOf(studio, "afterChange")), /PREF\("liveThumbs"\)/.test(fnOf(studio, "thumbSoon")), /thumbWait\.clear\(\);/.test(fnOf(studio, "renderThumbs"))], [true, true, true]);
 eq("slide overflowHint - startEdit 의 넘침 예상이 PREF(overflowHint) 를 본다", /el\.wrap\) && PREF\("overflowHint"\)\) \{/.test(fnOf(studio, "startEdit")), true);
-eq("slide langTag - store 가 기존 LS langTag(\"1\" = 켬)를 그대로 · ⋯ 더보기 항목도 그대로", [/store: \{ get: \(\) => LS\.get\("langTag", "1"\) === "1", set: \(on\) => LS\.set\("langTag", on \? "1" : "0"\) \}/.test(studio), /label: "코드 언어 이름표 표시", on: LS\.get\("langTag", "1"\) === "1"/.test(studio)], [true, true]);
+eq("slide langTag - store 가 기존 LS langTag(\"1\" = 켬)를 그대로 · ⋯ 더보기 항목도 그대로", [/store: \{ key: "nexa-langTag", get: \(\) => LS\.get\("langTag", "1"\) === "1", set: \(on\) => LS\.set\("langTag", on \? "1" : "0"\) \}/.test(studio), /label: "코드 언어 이름표 표시", on: LS\.get\("langTag", "1"\) === "1"/.test(studio)], [true, true]);
 eq("slide changes - 판이 바뀌어도 표시를 끈 동안은 원장을 읽지 않음(SIDE.paused)", /if \(SIDE\.paused\(\)\) SIDE\.P\.loaded = false; else await SIDE\.loadChanges\(\);/.test(studio), true);
 eq("page liveRail - railSoon 의 기본 지연이 PREF(liveRail) 끔이면 3초", /ms === undefined \? \(PREF\("liveRail"\) \? 500 : 3000\) : ms/.test(fnOf(page, "railSoon")), true);
 eq("page liveCount - pageInfo 가 PREF(liveCount) 끔이면 멈춘 뒤 센다(쪽 수는 그대로)", [/PREF\("liveCount"\)/.test(fnOf(page, "pageInfo")), /\$\{S\.pages \|\| 1\}쪽/.test(fnOf(page, "pageInfo"))], [true, true]);
@@ -136,6 +136,58 @@ eq("common changes - nexa-side setOff(탭 단추와 같은 길) · paused 면 �
 eq("common changes - 세 편집기의 끄개 키 = nexa-side 의 표시 끄기 키(chgOff · pageChgOff · sheetChgOff)", [/chgKey: "nexa-chgOff"/.test(studio) && /keys: \{ filter: "chgFilter", off: "chgOff" \}/.test(studio), /chgKey: "nexa-pageChgOff"/.test(page) && /prefix: "page"/.test(page), /chgKey: "nexa-sheetChgOff"/.test(sheet) && /prefix: "sheet"/.test(sside)], [true, true, true]);
 eq("common clipPng - 모듈의 store 키 = nexa-clip.js pngOn 의 키", [/const pngOn = \(\) => \{ try \{ return root\.localStorage\.getItem\("nexa-clipPng"\) !== "0";/.test(read("nexa-clip.js")), /LSR\("nexa-clipPng"\) !== "0"/.test(SRC)], [true, true]);
 eq("설정 읽기는 동기 - NexaPrefs.get 에 await · Promise 없음(init_order_check)", /async|await|Promise/.test(fnOf(SRC, "get")), false);
+
+// ---------------------------------------------------------------- 6. 닫은 뒤 초점 · 배치 초기화 · 다른 창의 기존 키 · 엔진 화면 목록
+{
+  const { P, w } = fresh();
+  const el = (rects, inDoc = true) => ({ rects, inDoc, focus() {}, getClientRects() { return { length: this.rects }; } });
+  const body = el(1), more = el(0), menuB = el(1), drawerBtn = el(0), gone = el(1, false), btn = el(1);
+  const q = { "#moreBtn": more, "#menuBtn": menuB };
+  w.document = { body, contains: (x) => !!x && x.inDoc, querySelector: (s) => q[s] || null };
+  eq("초점 - 보이는 요소는 그대로 돌려준다", P.backTarget(btn) === btn, true);
+  eq("초점 - 숨은 서랍 안 단추(상자 없음)면 ⋯ 숨음 → ☰ 단추", P.backTarget(drawerBtn) === menuB, true);
+  more.rects = 1;
+  eq("초점 - 닫힌 메뉴 항목(문서에 없음)이면 보이는 ⋯ 더보기 단추", P.backTarget(gone) === more, true);
+  eq("초점 - body · 없음이면 대체 단추(body 로 떨어지지 않음)", [P.backTarget(body) === more, P.backTarget(null) === more], [true, true]);
+  more.rects = 0; menuB.rects = 0;
+  eq("초점 - 대체도 모두 숨었으면 null(그대로 둠)", P.backTarget(drawerBtn), null);
+  eq("초점 - close() 가 backTarget 으로 돌려준다 · open(tab, ret) · 서랍은 ☰ 단추(NOTICE.btn)를 넘긴다", [/const to = backTarget\(prevFocus\);/.test(fnOf(SRC, "close")), /prevFocus = ret \|\| doc\.activeElement;/.test(SRC)], [true, true]);
+}
+{
+  const studioRe = studio.match(/label: "편집기 화면 배치 초기화", act: \(\) => \{ ([^\n]*) location\.reload\(\); \} \}/);
+  const { P, store } = fresh({ "nexa-langTag": "0", "nexa-mode": "draw", "nexa-norail": "1" });
+  const ls = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  new Function("localStorage", "LS", studioRe ? studioRe[1] : "throw 0")(ls, { set: (k, v) => store.set("nexa-" + k, v) });
+  const LS = { get: (k, d) => (store.has("nexa-" + k) ? store.get("nexa-" + k) : d), set: (k, v) => store.set("nexa-" + k, v) };
+  new Function("NexaPrefs", "LS", "SIDE", "LIVE", "S", "renderMarks", "renderProps", regBlock(studio))(P, LS, null, null, {}, () => {}, () => {});
+  eq("slide 배치 초기화 - 키를 지운다(빈 값 아님) · 뒤에 langTag 가 켬(옵션 기본과 같음)", [store.has("nexa-langTag"), store.has("nexa-mode"), store.has("nexa-norail"), P.get("langTag")], [false, false, false, true]);
+  eq("배치 초기화 - 세 편집기 모두 빈 값을 써 넣지 않는다(LS.set(…, \"\") · setItem(…, \"\") 없음)", reset.map((l) => /LS\.set\([^)]*""\)|setItem\([^)]*""\)/.test(l)), [false, false, false]);
+}
+{
+  const { P, store, heard } = fresh();
+  const fire = (key) => { for (const [t, f] of heard) if (t === "storage") f({ key }); };
+  const LS = { get: (k, d) => (store.has("nexa-" + k) ? store.get("nexa-" + k) : d), set: (k, v) => store.set("nexa-" + k, v) };
+  const marks = [], sp = { offs: [] }; sp.setOff = (o) => sp.offs.push(o);
+  new Function("NexaPrefs", "LS", "SIDE", "LIVE", "S", "renderMarks", "renderProps", regBlock(studio))(P, LS, sp, null, {}, () => marks.push(LS.get("langTag", "1")), () => {});
+  store.set("nexa-langTag", "0"); fire("nexa-langTag");
+  eq("다른 창 - 기존 키 nexa-langTag 가 바뀌면 apply(renderMarks) 한 번 · 읽으면 끔", [marks, P.get("langTag")], [["0"], false]);
+  store.set("nexa-chgOff", "1"); fire("nexa-chgOff");
+  eq("다른 창 - 변경 표시 끄개 키(nexa-chgOff)도 setOff(true)", sp.offs, [true]);
+  fire("nexa-unknown"); fire("nexa-perf-page-autoCheck");
+  eq("다른 창 - 모르는 키 · 다른 편집기 키는 무시", [marks.length, sp.offs.length], [1, 1]);
+  const { P: Q, store: st2, heard: h2 } = fresh();
+  const rail = [];
+  new Function("NexaPrefs", "LS", "SIDE", "LIVE", "S", "toggleRail", "pageInfo", "localStorage", regBlock(page))(Q, null, null, null, {}, (on) => rail.push(on), () => {}, { getItem: (k) => (st2.has(k) ? st2.get(k) : null), setItem: (k, v) => st2.set(k, String(v)) });
+  st2.set("nexaPageRail", "0"); for (const [t, f] of h2) if (t === "storage") f({ key: "nexaPageRail" });
+  eq("다른 창 - page rail(nexaPageRail) → toggleRail(false)", rail, [false]);
+  eq("store 항목은 모두 key 를 단다(다른 창 반영)", [...P.items(), ...Q.items()].filter((o) => o.store && !o.store.key).map((o) => o.id), []);
+  eq("기존 키를 쓰던 코드는 storage 이벤트를 따로 받지 않는다(두 번 적용 없음)", [studio, page, sheet, read("nexa-clip.js"), side].map((s) => /addEventListener\("storage"/.test(s)), [false, false, false, false, false]);
+}
+{
+  const srv = read("server.py"), m = srv.match(/^ENGINE_UI = \(([^)]*)\)/m), list = m ? m[1].split(",").map((s) => s.trim().replace(/^"|"$/g, "")) : [];
+  eq("server.py ENGINE_UI 에 nexa-prefs.js · i18n/en.prefs.js · i18n/en.keys.js(엔진 갱신 판정)", ["nexa-prefs.js", "i18n/en.prefs.js", "i18n/en.keys.js"].map((f) => list.includes(f)), [true, true, true]);
+  eq("ENGINE_UI 의 파일이 모두 있다", list.filter((f) => !fs.existsSync(path.join(dir, f))), []);
+}
 
 console.log(`\n${n - bad}/${n} 통과`);
 process.exit(bad ? 1 : 0);

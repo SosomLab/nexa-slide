@@ -19,7 +19,7 @@
     NexaPrefs.app("page");
     NexaPrefs.common({ chgKey: "nexa-pageChgOff", side: () => SIDE, live: () => LIVE });  // 변경 표시 끄개 = 변경 탭 [표시 끄기]와 같은 키(nexa-side 앞말 page + ChgOff)
     NexaPrefs.add({ id: "rail", group: "페이지", label: "쪽 미리보기 보이기", help: "끄면 왼쪽 쪽 미리보기를 숨기고 그리지 않아 가벼워집니다(⋯ 더보기 · Ctrl+Shift+\\ 와 값을 같이 씁니다)",
-      store: { get: () => { try { return localStorage.getItem("nexaPageRail") !== "0"; } catch (e) { return true; } }, set: (on) => { try { localStorage.setItem("nexaPageRail", on ? "1" : "0"); } catch (e) { /* 기억 못 해도 그대로 */ } } },
+      store: { key: "nexaPageRail", get: () => { try { return localStorage.getItem("nexaPageRail") !== "0"; } catch (e) { return true; } }, set: (on) => { try { localStorage.setItem("nexaPageRail", on ? "1" : "0"); } catch (e) { /* 기억 못 해도 그대로 */ } } },
       apply: (on) => toggleRail(on) });
     NexaPrefs.add({ id: "liveRail", group: "페이지", label: "입력 중 쪽 미리보기 바로 갱신", help: "끄면 글을 치는 동안 쪽 미리보기를 다시 그리지 않고 입력이 멈춘 뒤(3초) 한 번에 그립니다" });
     NexaPrefs.add({ id: "liveCount", group: "페이지", label: "글자 수 바로 세기", help: "끄면 쪽 나눔마다 문서 전체 글자 수를 세지 않고 입력이 멈춘 뒤(1.5초) 셉니다. 쪽 수 표시는 그대로입니다",
