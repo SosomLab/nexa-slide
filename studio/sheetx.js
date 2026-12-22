@@ -898,20 +898,36 @@
   }
   /** 목록에 없는 값 - 칸 왼쪽 위 붉은 삼각형(td.dvx 의 .cv::before). 칸의 표지라 칸과 한 몸으로 움직인다(전에는 #gridIn 위 겹층 #dvLay 에 절대 좌표 · 스크롤 이벤트로 되돌림).
    *  자리 - 오른쪽 위는 메모(td.nt ::after) · 댓글(td.cm ::before), 오른쪽 아래는 필터 · 유효성 ▼ 라 왼쪽 위에 둔다 */
+  // 그린 칸만 본다(가상 스크롤 창 + 틀 고정 행 - 빠진 행 · 병합에 덮인 칸은 td 가 없다 · 다시 그릴 때 붙는다). 같은 격자 판(G.gen)이면 건너뛴다
+  // - 그리기 한 번에 onGrid · onChange 가 같이 부른다. 표지는 고른 칸과 무관해 onSel 은 부르지 않는다. 수식 조건은 계산기 하나(DVC)를 그 호출 안에서 같이 쓴다
+  let dvGen = null, DVC = null;
   function dvMarks() {
     const x = X(); if (!x) return;
+    const gen = x.G && x.G.gen; if (gen != null && gen === dvGen) return;
+    dvGen = gen;
     for (const t of document.querySelectorAll("#grid td.dvx")) t.classList.remove("dvx");
-    const sh = x.sheet();
-    for (const dv of sh.validations || []) {
-      const list = dvType(dv) === "list", items = list ? new Set(dvItems(dv)) : null;
-      for (const part of String(dv.range || "").split(/\s+/)) {
-        const g = x.parseRange(part); if (!g) continue;
-        x.eachCell(x.clampRange(g), (r, c, k) => {
-          const t = N().display(N().effCell(sh.cells[k])); if (t === "" || (list ? items.has(t) : dvOk(sh, dv, r, c))) return;  // 목록 밖 값 · 규칙(정수 · 날짜 · 길이 · 수식 …)에 맞지 않는 값
-          const td = $(`#grid td[data-r="${r}"][data-c="${c}"]`); if (td) td.classList.add("dvx");  // 가상 스크롤로 빠진 행 · 병합에 덮인 칸은 없다 - 다시 그릴 때 붙는다
-        });
+    const sh = x.sheet(), vs = sh.validations || []; if (!vs.length) return;
+    const tds = new Map(), rowsOn = new Set();  // 그린 칸 행*4096+열 → td(칸마다 querySelector 대신 한 번 훑는다)
+    for (const td of document.querySelectorAll("#grid td[data-r]")) { const r = +td.dataset.r; tds.set(r * 4096 + +td.dataset.c, td); rowsOn.add(r); }
+    const rows = [...rowsOn].sort((a, b) => a - b);
+    DVC = window.NexaCalc && NexaCalc.evaluator ? NexaCalc.evaluator(N().S.deck) : null;
+    try {
+      for (const dv of vs) {
+        const list = dvType(dv) === "list", items = list ? new Set(dvItems(dv)) : null;
+        for (const part of String(dv.range || "").split(/\s+/)) {
+          const g0 = x.parseRange(part); if (!g0) continue;
+          const g = x.clampRange(g0);
+          for (const r of rows) {
+            if (r < g.r1 || r > g.r2) continue;
+            for (let c = g.c1; c <= g.c2; c++) {
+              const td = tds.get(r * 4096 + c); if (!td) continue;
+              const t = N().display(N().effCell(sh.cells[x.key(r, c)])); if (t === "" || (list ? items.has(t) : dvOk(sh, dv, r, c))) continue;  // 목록 밖 값 · 규칙(정수 · 날짜 · 길이 · 수식 …)에 맞지 않는 값
+              td.classList.add("dvx");
+            }
+          }
+        }
       }
-    }
+    } finally { DVC = null; }
   }
   // ---------------------------------------------------------------- 데이터 유효성 전 종류(엑셀 데이터 → 데이터 유효성 검사) - 항목 {range, type, op, v1, v2, list | source, blank, noDrop, prompt{title, text}, noPrompt, error{title, text, style}, noError}
   // type 이 없으면 목록(전의 드롭다운). v1 · v2 = 수 또는 수식 글(= 없이 - 참조 $A$1 · 날짜/시간은 엑셀 일련번호) · 사용자 지정의 v1 = 참 · 거짓을 내는 수식(범위 왼쪽 위 칸 기준 상대 참조)
@@ -924,7 +940,7 @@
   function dvEval(src, dv, r, c) {
     if (!window.NexaCalc || !NexaCalc.evalText) return null;
     const x = X(), o = dvOrigin(dv, r, c), f = N().shiftFormula("=" + String(src).replace(/^=/, ""), r - o.r1, c - o.c1);
-    const v = NexaCalc.evalText(N().S.deck, x.sheet().id, x.key(r, c), f);
+    const v = DVC ? DVC(x.sheet().id, x.key(r, c), f) : NexaCalc.evalText(N().S.deck, x.sheet().id, x.key(r, c), f);  // dvMarks 안이면 계산기 하나를 같이 쓴다(DVC)
     return v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date) && !("v" in v) ? null : Array.isArray(v) ? v.flat(Infinity)[0] : v;
   }
   const dvNum = (v, dv, r, c) => (typeof v === "number" ? v : v == null || v === "" ? null : !isNaN(+v) ? +v : (() => { const e = dvEval(v, dv, r, c); return typeof e === "number" ? e : null; })());
@@ -1503,5 +1519,5 @@
   const acFollow = () => { const b = $("#acBox"); if (b && !b.hidden && !acRaf) acRaf = requestAnimationFrame(() => { acRaf = 0; acUpdate(); }); };  // 스크롤 · 창 크기 - 편집 칸을 따라간다(한 프레임에 한 번)
   document.addEventListener("scroll", acFollow, true); window.addEventListener("resize", acFollow);
   setInterval(() => { if (X() && !N().S.edit && document.activeElement !== $("#fxIn")) acHide(); }, 400);
-  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condManage, condClear, cfIcon, sortRange, sortBy, sortDialog, tableMap, tableLook, tableAt, tableCreate, tableTotals, tableStyle, tableToRange, tableGrow, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); gsMarks(); }, gotoSpecial, gsFind, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns, acSync: acUpdate };
+  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condManage, condClear, cfIcon, sortRange, sortBy, sortDialog, tableMap, tableLook, tableAt, tableCreate, tableTotals, tableStyle, tableToRange, tableGrow, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); gsMarks(); }, gotoSpecial, gsFind, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns, acSync: acUpdate };
 })();

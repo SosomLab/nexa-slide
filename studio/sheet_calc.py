@@ -2493,6 +2493,9 @@ def excel_rejects(f):
     """Excel 이 입력부터 받지 않는 수식이면 까닭(글) | None - 지금은 REF_ARGS 의 참조 인수에 참조가 아닌 것(_ref_only 와 같은 판정). 읽지 못하는 수식은 None."""
     if not isinstance(f, str) or not f.startswith("="):
         return None
+    up = f.upper()
+    if not any(k in up for k in REF_ARGS):
+        return None  # 거부 대상 함수 이름이 글에 없으면 구문을 나눌 것도 없다(함수 노드 이름은 글을 대문자로 바꾼 것 - 내보내기에서 칸마다 parse 하던 시간)
     try:
         tree = parse(f[1:])
     except Exception:  # noqa: BLE001
@@ -3635,6 +3638,10 @@ def dynamic(raw):
     if raw.get("da"):
         return True
     f = raw["f"]
+    if "#" not in f:  # 넘친 범위 참조(H2#)가 없고 동적 배열 함수 이름도 글에 없으면 토큰으로 나눌 것도 없다(함수 토큰 = 글을 대문자로 · 내보내기가 칸마다 나누던 시간)
+        up = f.upper()
+        if not any(n in up for n in DYN):
+            return False
     try:
         return any((t[0] == "fn" and t[1] in DYN) or (t[0] == "ref" and len(t) > 3) for t in tokenize(f[1:] if f.startswith("=") else f))
     except FErr:
