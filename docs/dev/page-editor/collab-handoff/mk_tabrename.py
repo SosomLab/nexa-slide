@@ -200,7 +200,7 @@ r.tabs=[...wb.matchAll(/<sheet name="([^"]*)"/g)].map(m=>m[1]); r.dn=[...wb.matc
 r.cf=[...ch.matchAll(/<c:f>(.*?)<\/c:f>/g)].map(m=>m[1]);
 const need=["<f>'판 매'!B2</f>","SUM('판 매'!B2:B4)","SUM('판 매'!B:B)","'O''Neil'!A1*2","COUNTA('판 매'!A:A)+'판 매'!B4","'판 매'!$A$1:$A$3","'O''Neil'!$B$1:$B$2","'판 매'!$B$3>4","'O''Neil'!$A$1=100","E7<'판 매'!B2","'판 매'!A1\"","'O''Neil'!B1\""];
 r.miss=need.filter(t=>!s1.includes(t)); r.dnMiss=["'판 매'!$B$2:$B$4","'판 매'!$B$3"].filter(t=>!r.dn.includes(t));
-const all=[wb,s1,ch].join('\n'); r.old=[...all.matchAll(/(^|[^\w'"])T!\$?[A-Z]/g)].map(m=>m[0]).slice(0,6); r.oldP=all.includes('판매 1월');
+const all=[wb,s1,ch].join('\n').replace(/<(v|t)( [^>]*)?>[^<]*<\/(v|t)>/g,''); r.old=[...all.matchAll(/(^|[^\w'"])T!\$?[A-Z]/g)].map(m=>m[0]).slice(0,6); r.oldP=all.includes('판매 1월');
 r.parts=z.names.filter(n=>/^xl\/(worksheets|charts)\/./.test(n));
 return (J(r.tabs)===J(["S","판 매","O'Neil"])&&!r.miss.length&&!r.dnMiss.length&&r.cf.length>=2&&r.cf.every(f=>f.startsWith("'판 매'!"))&&!r.old.length&&!r.oldP)||J(r);""".replace("__DID__", DID)
 
