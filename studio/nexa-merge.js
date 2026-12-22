@@ -326,8 +326,10 @@
     return l.map((x) => (has(x) ? known[k++] : x));
   }
   function put(o, t) { if (o.del) delete t[o.key]; else t[o.key] = clone(o.value); }
-  function applyOps(doc, list, base) {
-    const out = clone(isObj(doc) ? doc : {}), key = kindOf(out), dropped = []; let applied = 0;
+  function applyOps(doc, list, base) { return applyIn(clone(isObj(doc) ? doc : {}), list, base); }
+  /** applyOps 의 몸 - out 을 그 자리에서 고친다(사본을 만들지 않는다 · 부르는 쪽이 막 읽어 다른 데 쓰지 않는 객체일 때만 - planSave) */
+  function applyIn(out, list, base) {
+    const key = kindOf(out), dropped = []; let applied = 0;
     (list || []).forEach((o, i) => { const why = apply1(out, key, o, base); if (why) dropped.push({ i, op: o.op, why }); else applied++; });
     return { doc: out, applied, dropped };
   }
@@ -375,6 +377,7 @@
   //     작업을 저장본에 얹은 결과가 지금 문서와 다르면(같은 id 가 둘 등) PUT - 작업으로 잃는 것이 없게.
   //   saveOps(api, deckId, base, ops)  POST /api/ops → 응답 data, 서버가 모르거나(404·405) 거절하면(400) null - 그러면 화면은 PUT ?merge=1 로
   function planSave(saved, now, opt = {}) {
+    PARSED = null;  // 앞 주기 것을 쥐고 있지 않게(아래 take)
     const bytes = new TextEncoder().encode(now || "").length;  // 보내는 크기(UTF-8) - 글자 수(.length)로 재면 한글 덱은 문턱이 두세 배로 늦게 걸린다
     if (!saved) return { mode: "put", bytes, why: "저장본 없음" };
     if (saved === now) return { mode: "none", bytes, why: "같음" };
@@ -383,12 +386,16 @@
     if (bytes < (opt.minBytes ?? 200000)) return { mode: "put", bytes, why: "작은 문서" };
     let a, b;
     try { a = JSON.parse(saved); b = JSON.parse(now); } catch (e) { return { mode: "put", bytes, why: "읽기 실패" }; }
-    const list = ops(a, b);
+    const list = ops(a, b);  // 작업 값은 사본(clone) - a · b 를 가리키지 않는다
+    PARSED = { s: now, o: b };  // 아래는 b 를 읽기만 한다 - 저장기가 저장 뒤 저장본을 만들 때 now 를 다시 읽지 않게(take)
     if (!list.length) return { mode: "none", bytes, why: "같음" };
     if (list.length > (opt.maxOps ?? 200)) return { mode: "put", bytes, why: `작업 ${list.length}개` };
-    if (!eq(applyOps(a, list).doc, b)) return { mode: "put", bytes, why: "작업으로 같아지지 않음" };
+    if (!eq((isObj(a) ? applyIn(a, list) : applyOps(a, list)).doc, b)) return { mode: "put", bytes, why: "작업으로 같아지지 않음" };  // a 는 방금 읽어 여기서만 쓰는 객체 - 사본 없이 그 자리에서 얹는다
     return { mode: "ops", ops: list, bytes, why: `작업 ${list.length}개` };
   }
+  // planSave 가 마지막으로 읽은 지금 문서 {s: 글, o: 객체} - take(s) 가 한 번 꺼내 준다(같은 글일 때만 · 꺼내면 비운다). 객체는 그 뒤 꺼낸 쪽 것
+  let PARSED = null;
+  function take(s) { const p = PARSED; PARSED = null; return p && typeof s === "string" && p.s === s ? p.o : null; }
   async function saveOps(api, deckId, base, list) {
     const r = await api("POST", `/api/ops/${encodeURIComponent(deckId)}`, { base: base || "", ops: list });
     if (r.ok && r.data && r.data.ok) return r.data;
@@ -415,5 +422,5 @@
     return n ? `그 사이 지워진 곳이라 반영되지 않은 변경 ${n}건` : "";
   }
 
-  root.NexaMerge = { merge3, describe, eq, seal, undoTarget, afterSave, notice, ops, applyOps, planSave, saveOps, trySaveOps, droppedNotice };
+  root.NexaMerge = { merge3, describe, eq, seal, undoTarget, afterSave, notice, ops, applyOps, planSave, take, saveOps, trySaveOps, droppedNotice };
 })(typeof window !== "undefined" ? window : globalThis);
