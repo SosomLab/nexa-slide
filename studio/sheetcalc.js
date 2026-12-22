@@ -681,7 +681,7 @@
         if (!a1) node = r1c1(txt, this.at.length ? this.at[this.at.length - 1] : [0, 0]);
         else { try { node = parseC(txt); } catch (e) { if (e instanceof RangeError) this.odd++; throw new FErr("#REF!"); } }
         if (node && node[0] === "name") { const d = this.deref(node, sh); if (d !== node && (d[0] === "ref" || d[0] === "range")) node = d; }  // 이름 정의 INDIRECT("매출")
-        if (!node || (node[0] !== "ref" && node[0] !== "range")) throw new FErr("#REF!");
+        if (!node || (node[0] !== "ref" && node[0] !== "range") || pastLim(node)) throw new FErr("#REF!");
         return node;
       }
       if (n[0] === "fn" && n[1] === "INDEX") {  // INDEX(범위, 행, 열) - 참조 꼴(A1:INDEX(…) · SUM(INDEX(…, 0, 2)))
@@ -704,7 +704,7 @@
         if (A.length > 3 && !(A[3][0] === "lit" && A[3][1] == null)) h = Math.trunc(toNum(this.one(A, 3, sh)));
         if (A.length > 4 && !(A[4][0] === "lit" && A[4][1] == null)) w = Math.trunc(toNum(this.one(A, 4, sh)));
         r1 += dr; c1 += dc;
-        if (r1 < 0 || c1 < 0 || h < 1 || w < 1) throw new FErr("#REF!");
+        if (r1 < 0 || c1 < 0 || h < 1 || w < 1 || r1 + h > 1048576 || c1 + w > 16384) throw new FErr("#REF!");
         return h === 1 && w === 1 ? ["ref", base[1], r1, c1] : ["range", base[1], r1, c1, r1 + h - 1, c1 + w - 1];
       }
       throw new FErr("#REF!");
@@ -712,6 +712,8 @@
   }
 
   // ---------------------------------------------------------------- 조회 - MATCH · VLOOKUP · HLOOKUP · LOOKUP · XMATCH · XLOOKUP 이 같이 쓴다(sheet_calc.py 와 같은 규칙)
+  /** 참조 노드가 시트 한계(1,048,576행 · 16,384열)를 넘는가 - INDIRECT("A20000000") · INDIRECT("R1C40000",FALSE) = #REF!(엑셀 · sheet_calc.py _past_lim 과 같다). 열 전체 · 행 전체의 없는 쪽(< 0)은 넘지 않음 */
+  const pastLim = (n) => n[2] >= 1048576 || n[3] >= 16384 || (n[0] === "range" && (n[4] >= 1048576 || n[5] >= 16384));
   const REFFN = new Set(["INDEX", "OFFSET", "INDIRECT", "CHOOSE"]);  // 참조를 돌려줄 수 있는 함수
   /** 찾는 값과 비교할 수 있는 칸 - 빈 칸 · 오류 · 형(숫자 / 글 / 논리)이 다른 칸은 건너뛴다 */
   const same = (v, look) => v != null && !(v instanceof FErr) && rank(v) === rank(look);
@@ -1976,7 +1978,7 @@
     return changed + n;
   }
   /** 검증기 전용 - 휘발 칸(의존 기록 rv - wild() 를 부른 칸: RAND · RANDBETWEEN · NOW · TODAY · VBA 사용자 함수)과 그 칸에서 닿는 칸(읽는 수식의 추이적 폐포 · 넘칠 수 있는 기준 칸의 빈 칸 의존 포함)의 id 집합.
-   *  범위 밖 읽기(note 의 칸 키 < 0 - OFFSET · INDIRECT 가 탭 끝 너머)로 w 만 붙은 칸은 결정적이라 출발 칸이 아니다(그대로 견준다).
+   *  범위 밖 읽기(note 의 칸 키 < 0 - 직접 적은 참조가 색인 한계 너머 =A20000000 · OFFSET · INDIRECT 는 시트 한계를 넘으면 #REF! 라 여기 오지 않는다)로 w 만 붙은 칸은 결정적이라 출발 칸이 아니다(그대로 견준다).
    *  rv 는 그 함수를 부른 칸에만 붙고 읽는 칸에는 전이되지 않는다(부분 길은 D 의 폐포로 다시 계산) - 부분/전체가 서로 다른 난수 · 시각을 쓰니 이 칸들은 값으로 견줄 수 없다.
    *  색인을 읽기만 한다(sx 대신 S.get - 새 탭 번호를 만들지 않는다) */
   function incVolReach(doc, ix) {

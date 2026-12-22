@@ -386,21 +386,24 @@ for (const [name, doc, mut, k, want, t, wd] of kinds) {
   C.incVerify = false; C.forget(); C.recalc({ sheets: [] });
   freeze();
 }
-// 검증 모드 - 범위 밖 읽기(OFFSET · INDIRECT 가 탭 끝 너머 - 칸 키 < 0)로 w 만 붙은 칸은 결정적이다 - 그 칸과 읽는 칸은 그대로 견준다(휘발 출발 칸 = wild() 를 부른 칸 rv 만)
+// 검증 모드 - 범위 밖 읽기(칸 키 < 0)로 w 만 붙은 칸은 결정적이다 - 그 칸과 읽는 칸은 그대로 견준다(휘발 출발 칸 = wild() 를 부른 칸 rv 만).
+// OFFSET · INDIRECT 가 시트 한계(1,048,576행 · 16,384열)를 넘으면 이제 #REF!(엑셀과 같다 - 읽지 않으니 w 도 없음 · E1 · E6 · E8 은 그 길을 부분 재계산으로 견준다).
+// 칸 키 < 0 은 직접 적은 참조가 색인 한계(16,777,216행)를 넘을 때만 남는다(=A20000000 - 엑셀은 받지 않는 꼴이지만 이 계산기는 읽는다 · E3)
 {
   let calls = 0; const RV = rng(SEED + 11);
   class TickDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(NOWMS + (++calls) * 864e5 * 0.37); } static now() { return NOWMS + (++calls) * 864e5 * 0.37; } }
   globalThis.Date = TickDate; Math.random = RV;
   const ODOC = () => ({ sheets: [
     { id: "s1", name: "S", cells: { A1: 1, A2: 2, A3: 3, B1: 40000, B2: 20000000, C1: { f: "=RAND()" },
-      E1: { f: "=IFERROR(OFFSET(A1,0,B1),7)+A2" }, E2: { f: "=E1*2" }, E3: { f: "=OFFSET(A1,0,40000)+A3" }, E4: { f: "=SUM(E1:E3)" }, E5: { f: "=E3+C1" },
+      E1: { f: "=IFERROR(OFFSET(A1,0,B1),7)+A2" }, E2: { f: "=E1*2" }, E3: { f: "=A20000000+A3" }, E4: { f: "=SUM(E1:E3)" }, E5: { f: "=E3+C1" },
       E6: { f: "=ISBLANK(INDIRECT(\"A\"&B2))" }, E7: { f: "=IF(E6,A1,A2)" }, E8: { f: "=SUM(OFFSET(A1,B2,0))+A1" } } },
     { id: "s2", name: "T", cells: { A1: { f: "=S!E2+S!E8" }, A2: { f: "=SUM(S!E1:E4)" } } }] });
   {
     C.forget(); C.recalc({ sheets: [] });
     const A = ODOC(); C.recalc(A, { retain: true }); C.recalc(A, { retain: true });
     const I = C.incInfo(), f = (id) => I.ix.F.get(id) || {};
-    eq("범위 밖 읽기 - E1 · E3 · E6 · E8 은 w(늘 다시 계산)이지만 rv 아님 · RAND 칸 C1 은 w · rv · 읽는 칸 E2 는 둘 다 아님", ["s1!E1", "s1!E3", "s1!E6", "s1!E8", "s1!C1", "s1!E2"].map((id) => [!!f(id).w, !!f(id).rv]), [[true, false], [true, false], [true, false], [true, false], [true, true], [false, false]]);
+    eq("범위 밖 읽기 - E3(직접 참조가 색인 한계 너머)은 w(늘 다시 계산)이지만 rv 아님 · 한계 너머 OFFSET · INDIRECT 칸 E1 · E6 · E8 은 #REF! 라 둘 다 아님 · RAND 칸 C1 은 w · rv · 읽는 칸 E2 는 둘 다 아님", ["s1!E1", "s1!E3", "s1!E6", "s1!E8", "s1!C1", "s1!E2"].map((id) => [!!f(id).w, !!f(id).rv]), [[false, false], [true, false], [false, false], [false, false], [true, true], [false, false]]);
+    eq("범위 밖 OFFSET · INDIRECT = #REF!(IFERROR 로 7) · E6 = ISBLANK(#REF!) = FALSE", [A.sheets[0].cells.E1.v, A.sheets[0].cells.E8.v, A.sheets[0].cells.E6.v], [9, "#REF!", false]);
   }
   C.incVerify = true; let thrown = null, cnt = 0;
   try {
@@ -423,7 +426,7 @@ for (const [name, doc, mut, k, want, t, wd] of kinds) {
     const A = ODOC(); C.recalc(A, { retain: true }); C.recalc(A, { retain: true });
     C.incInfo().ix.drop("s1!E3"); A.sheets[0].cells.A3 = 50; C.recalc(A, { retain: true });
   } catch (e) { caught = String(e.message); }
-  eq("검증 모드 - 범위 밖 읽기 칸(E3 · 의존 기록을 지워 다시 계산 안 됨)이 틀리면 잡는다 · 범위 밖 읽기 칸 E1 을 읽는 E4 도 견준다 · 휘발 출발은 C1 · 닿는 칸 E5 둘뿐(E5 는 목록에 없음)", [/부분 재계산 검증 실패/.test(caught), caught.includes("s1!E3"), caught.includes("s1!E4"), caught.includes("\"휘발칸\":2,"), caught.includes("s1!E5")], [true, true, true, true, false]);
+  eq("검증 모드 - 범위 밖 읽기 칸(E3 · 의존 기록을 지워 다시 계산 안 됨)이 틀리면 잡는다 · 범위 밖 읽기 칸 E3 을 읽는 E4 도 견준다 · 휘발 출발은 C1 · 닿는 칸 E5 둘뿐(E5 는 목록에 없음)", [/부분 재계산 검증 실패/.test(caught), caught.includes("s1!E3"), caught.includes("s1!E4"), caught.includes("\"휘발칸\":2,"), caught.includes("s1!E5")], [true, true, true, true, false]);
   C.incVerify = false; C.forget(); C.recalc({ sheets: [] });
   freeze();
 }
