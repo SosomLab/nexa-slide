@@ -13,6 +13,7 @@
 import argparse
 import re
 import sys
+import types
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -695,6 +696,62 @@ def source_project(vp, mods, tmp_dir):
     return tmp
 
 
+_PREP_KEEP = {"def _prepare_formula(self, formula, expand_future_functions=False):", 'if formula.startswith("{"):', "formula = formula[1:]",
+              'if formula.startswith("="):', 'if formula.endswith("}"):', "formula = formula[:-1]", 'if "_xlfn." in formula:', "return formula",
+              "if not self.use_future_functions and not expand_future_functions:"}  # 줄여 쓸 수 있는 XlsxWriter _prepare_formula 의 re.sub 밖 줄(이것 말고 다른 줄이 있으면 줄이지 않는다)
+
+
+def _fast_prepare():
+    r"""XlsxWriter Worksheet._prepare_formula 를 같은 결과로 빨리 - 원래는 수식마다 re.sub 를 160번 남짓 부른다(새 함수 _xlfn. 붙이기 ·
+    실제 WBS 38,236칸에서 16~18s). 그 패턴(`\bNAME\(`)을 원래 함수 소스에서 그대로 읽어, 수식의 `(` 바로 앞 낱말 끝이 패턴의 글자
+    꼬리(NAME 의 마지막 정규식 기호 뒤)와 같은 것만 후보로 search 하고, 어느 것도 맞지 않으면(= 원래 함수도 아무것도 바꾸지 않는다)
+    앞뒤 =·{} 만 떼고 돌려준다. 하나라도 맞으면 원래 함수를 부른다. 판이 바뀌어 소스 꼴이 다르면 None(원래대로)."""
+    import inspect
+    from xlsxwriter.worksheet import Worksheet
+    orig = Worksheet._prepare_formula
+    try:
+        src = inspect.getsource(orig)
+    except (OSError, TypeError):
+        return None
+    sub = re.compile(r're\.sub\(\s*r"((?:[^"\\]|\\.)*)",\s*"(?:[^"\\]|\\.)*",\s*formula\s*\)')
+    pats = sub.findall(src)
+    rest = [ln.strip() for ln in sub.sub("", src).splitlines()]
+    if not pats or len(pats) != src.count("re.sub(") or any(ln and not ln.startswith("#") and ln != "formula =" and ln not in _PREP_KEEP for ln in rest):
+        return None
+    word = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_")
+    tails, always = {}, []  # 글자 꼬리 → 패턴들 · 꼬리를 못 뽑은 패턴(늘 search)
+    for p in pats:
+        rx, body = re.compile(p), p[:-2] if p.endswith(r"\(") else None
+        i = len(body) if body else 0
+        while i > 0 and body[i - 1] in word:
+            i -= 1
+        tail = body[i:] if body else ""
+        if tail and i > 0 and body[i - 1] == "\\":
+            tail = tail[1:]  # \S 같은 기호의 글자는 꼬리가 아니다
+        if tail:
+            tails.setdefault(tail, []).append(rx)
+        else:
+            always.append(rx)
+    before = re.compile(r"([A-Za-z0-9_]*)\(")
+
+    def prep(self, formula, expand_future_functions=False):
+        s = formula[1:] if formula.startswith("{") else formula
+        s = s[1:] if s.startswith("=") else s
+        s = s[:-1] if s.endswith("}") else s
+        if "_xlfn." in s or any(rx.search(s) for rx in always):
+            return orig(self, formula, expand_future_functions)
+        for w in set(before.findall(s)):
+            for k in range(len(w)):
+                for rx in tails.get(w[k:], ()):
+                    if rx.search(s):
+                        return orig(self, formula, expand_future_functions)
+        return s
+    return prep
+
+
+_PREP = _fast_prepare()
+
+
 def export(deck, out, macros=True):
     if deck.get("kind") != "sheet":
         raise ValueError("시트 문서가 아니다(kind sheet) - 슬라이드 덱은 export_pptx.py")
@@ -1073,6 +1130,8 @@ def _export(deck, out, macros, tmp):
     placed = []  # (엑셀 시트, 탭) - 차트는 모든 시트를 만든 뒤 넣는다(다른 탭 범위를 시트 이름으로 가리킨다)
     for t in deck.get("sheets") or [{}]:
         ws = wb.add_worksheet(sheet_name(t.get("name"), used))
+        if _PREP:
+            ws._prepare_formula = types.MethodType(_PREP, ws)  # 같은 결과로 빨리(_fast_prepare)
         placed.append((ws, t))
         if vba:
             ws.set_vba_name(t.get("codeName") or f"Sheet{len(used)}")  # 매크로가 시트를 부르는 이름(가져올 때 옮긴 codeName)
