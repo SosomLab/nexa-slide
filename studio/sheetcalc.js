@@ -344,15 +344,15 @@
   class Lam { constructor(params, body, scope) { this.params = params; this.body = body; this.scope = scope; } }
   class Calc {
     constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); this.rolls = 0; this.hols = new Map(); this.odd = 0; this.drec = null; this.dtop = null; this.dfr = []; this.spn = 0; }
-    // ---- 부분 재계산용 의존 기록(drec = DepIx - recalc retain 일 때만 켠다). dtop = 지금 계산 중인 수식 칸의 기록 {a 읽은 것(칸 키 · -1 사각형 탭 번호·r1·c1·r2·c2 · -2 넘침 의존 모서리 탭 번호·r·c), d 탭 크기를 본 탭 id, w 늘 다시 계산, m 칸별 기록 끔(범위 안), h 의존 사슬 높이}
+    // ---- 부분 재계산용 의존 기록(drec = DepIx - recalc retain 일 때만 켠다). dtop = 지금 계산 중인 수식 칸의 기록 {a 읽은 것(칸 키 · -1 사각형 탭 번호·r1·c1·r2·c2 · -2 넘침 의존 모서리 탭 번호·r·c), d 탭 크기를 본 탭 id, w 늘 다시 계산, rv 휘발 함수 · VBA(wild - 검증 전용 표지), m 칸별 기록 끔(범위 안), h 의존 사슬 높이}
     /** 칸 하나를 읽었다(수식 · 상수 · 빈 칸 모두 - 빈 칸도 나중에 채워질 수 있다) */
     note(s, r, c) { const f = this.dtop; if (f && !f.m) { const k = this.drec.key(s.id, r, c); if (k < 0) f.w = true; else f.a.push(k); } }
     /** 사각형을 읽었다(끝 INF = 열·행 전체) */
     noteBox(s, r1, c1, r2, c2) { const f = this.dtop; if (f && !f.m) f.a.push(-1, this.drec.sx(s.id), r1, c1, r2, c2); }
     /** fn 안의 칸별 기록을 끈다(사각형 하나로 이미 적은 범위를 돌 때) - 그 안에서 새로 계산하는 수식 칸은 제 기록이 따로 있다 */
     quiet(fn) { const f = this.dtop; if (f) f.m++; try { return fn(); } finally { if (f) f.m--; } }
-    /** 늘 다시 계산(시각 · 난수 · VBA 사용자 함수) */
-    wild() { if (this.dtop) this.dtop.w = true; }
+    /** 늘 다시 계산(시각 · 난수 · VBA 사용자 함수) - rv = 값이 부를 때마다 달라질 수 있다(검증기 incVolReach 의 출발 칸 · 범위 밖 읽기 w 와 가른다) */
+    wild() { if (this.dtop) { this.dtop.w = true; this.dtop.rv = true; } }
     /** f(…) 의 f - LET 이름이나 이름 정의에 담긴 LAMBDA(없으면 null) */
     lamOf(nm, sh) {
       for (let i = this.scope.length - 1; i >= 0; i--) if (this.scope[i].has(nm)) { const v = this.scope[i].get(nm); return v instanceof Lam ? v : null; }
@@ -531,7 +531,7 @@
         this.memo.set(id, v); this.trail.push(id); return v;
       }
       this.busy.add(id); this.at.push(parseRef(k)); this.ids.push(id);
-      let fr = null; if (this.drec) { fr = { a: [], d: null, w: false, m: 0, h: 1 }; this.dfr.push(fr); this.dtop = fr; }
+      let fr = null; if (this.drec) { fr = { a: [], d: null, w: false, m: 0, h: 1, rv: false }; this.dfr.push(fr); this.dtop = fr; }
       const f = sh.cells[k].f; let v;
       try {
         let a; try { a = parseC(f.replace(/^=/, "")); } catch (e) { if (e instanceof RangeError) this.odd++; a = ["err", e instanceof FErr ? e.code : "#NAME?"]; }  // 구문 트리 - 수식 글 기억(parseC · 계산 사이에 남는다)
@@ -1965,13 +1965,14 @@
     API.incStat = { path: "inc", why: null, d: D.size, changed: ch.length, ms: t4 - t0, t: { sig: t1 - t0, dirty: t2 - t1, calc: t3 - t2, write: t4 - t3 } };
     return changed + n;
   }
-  /** 검증기 전용 - 휘발 칸(의존 기록 w · 난수 · 시각 · VBA 사용자 함수)과 그 칸에서 닿는 칸(읽는 수식의 추이적 폐포 · 넘칠 수 있는 기준 칸의 빈 칸 의존 포함)의 id 집합.
-   *  w 는 그 함수를 부른 칸에만 붙고 읽는 칸에는 전이되지 않는다(부분 길은 D 의 폐포로 다시 계산) - 부분/전체가 서로 다른 난수 · 시각을 쓰니 이 칸들은 값으로 견줄 수 없다.
+  /** 검증기 전용 - 휘발 칸(의존 기록 rv - wild() 를 부른 칸: RAND · RANDBETWEEN · NOW · TODAY · VBA 사용자 함수)과 그 칸에서 닿는 칸(읽는 수식의 추이적 폐포 · 넘칠 수 있는 기준 칸의 빈 칸 의존 포함)의 id 집합.
+   *  범위 밖 읽기(note 의 칸 키 < 0 - OFFSET · INDIRECT 가 탭 끝 너머)로 w 만 붙은 칸은 결정적이라 출발 칸이 아니다(그대로 견준다).
+   *  rv 는 그 함수를 부른 칸에만 붙고 읽는 칸에는 전이되지 않는다(부분 길은 D 의 폐포로 다시 계산) - 부분/전체가 서로 다른 난수 · 시각을 쓰니 이 칸들은 값으로 견줄 수 없다.
    *  색인을 읽기만 한다(sx 대신 S.get - 새 탭 번호를 만들지 않는다) */
   function incVolReach(doc, ix) {
     const V = new Set(), Q = []; if (!ix) return V;
     const byId = new Map((doc.sheets || []).map((s) => [s.id, s])), add = (id) => { if (!V.has(id)) { V.add(id); Q.push(id); } };
-    for (const id of ix.W) add(id);
+    for (const id of ix.W) { const f = ix.F.get(id); if (f && f.rv) add(id); }
     while (Q.length) {
       const id = Q.pop(), i = id.lastIndexOf("!"), sid = id.slice(0, i), k = id.slice(i + 1), p = parseRef(k), x = ix.S.get(sid);
       if (!p || x === undefined) continue;

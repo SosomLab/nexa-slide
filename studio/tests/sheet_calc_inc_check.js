@@ -369,6 +369,47 @@ for (const [name, doc, mut, k, want, t, wd] of kinds) {
   C.incVerify = false; C.forget(); C.recalc({ sheets: [] });
   freeze();
 }
+// 검증 모드 - 범위 밖 읽기(OFFSET · INDIRECT 가 탭 끝 너머 - 칸 키 < 0)로 w 만 붙은 칸은 결정적이다 - 그 칸과 읽는 칸은 그대로 견준다(휘발 출발 칸 = wild() 를 부른 칸 rv 만)
+{
+  let calls = 0; const RV = rng(SEED + 11);
+  class TickDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(NOWMS + (++calls) * 864e5 * 0.37); } static now() { return NOWMS + (++calls) * 864e5 * 0.37; } }
+  globalThis.Date = TickDate; Math.random = RV;
+  const ODOC = () => ({ sheets: [
+    { id: "s1", name: "S", cells: { A1: 1, A2: 2, A3: 3, B1: 40000, B2: 20000000, C1: { f: "=RAND()" },
+      E1: { f: "=IFERROR(OFFSET(A1,0,B1),7)+A2" }, E2: { f: "=E1*2" }, E3: { f: "=OFFSET(A1,0,40000)+A3" }, E4: { f: "=SUM(E1:E3)" }, E5: { f: "=E3+C1" },
+      E6: { f: "=ISBLANK(INDIRECT(\"A\"&B2))" }, E7: { f: "=IF(E6,A1,A2)" }, E8: { f: "=SUM(OFFSET(A1,B2,0))+A1" } } },
+    { id: "s2", name: "T", cells: { A1: { f: "=S!E2+S!E8" }, A2: { f: "=SUM(S!E1:E4)" } } }] });
+  {
+    C.forget(); C.recalc({ sheets: [] });
+    const A = ODOC(); C.recalc(A, { retain: true }); C.recalc(A, { retain: true });
+    const I = C.incInfo(), f = (id) => I.ix.F.get(id) || {};
+    eq("범위 밖 읽기 - E1 · E3 · E6 · E8 은 w(늘 다시 계산)이지만 rv 아님 · RAND 칸 C1 은 w · rv · 읽는 칸 E2 는 둘 다 아님", ["s1!E1", "s1!E3", "s1!E6", "s1!E8", "s1!C1", "s1!E2"].map((id) => [!!f(id).w, !!f(id).rv]), [[true, false], [true, false], [true, false], [true, false], [true, true], [false, false]]);
+  }
+  C.incVerify = true; let thrown = null, cnt = 0;
+  try {
+    C.forget(); C.recalc({ sheets: [] });
+    const R = rng(SEED + 13); let A = ODOC(); C.recalc(A, { retain: true });
+    for (let i = 0; i < 80; i++) {
+      const t = R(), c = A.sheets[0].cells;
+      if (t < 0.45) c["A" + (1 + Math.floor(R() * 3))] = Math.floor(R() * 100);
+      else if (t < 0.6) c.B1 = R() < 0.5 ? 40000 : Math.floor(R() * 3);
+      else if (t < 0.7) c.B2 = R() < 0.5 ? 20000000 : 1 + Math.floor(R() * 3);
+      else if (t < 0.8) A = clone(A);
+      else if (t < 0.88) { C.recalc(A); C.recalc(A, { retain: true }); }
+      C.recalc(A, { retain: true }); if (C.incStat.path === "inc") cnt++;
+    }
+  } catch (e) { thrown = String(e.message).slice(0, 400); }
+  eq("검증 모드(incVerify) - 범위 밖 읽기 칸 · 그것을 읽는 칸(다른 탭 포함)을 견주며 칸 고침 · 전체 계산을 거듭해도 예외 없음 · 부분 길을 탐", [thrown, cnt > 40], [null, true]);
+  let caught = "";
+  try {
+    C.forget(); C.recalc({ sheets: [] });
+    const A = ODOC(); C.recalc(A, { retain: true }); C.recalc(A, { retain: true });
+    C.incInfo().ix.drop("s1!E3"); A.sheets[0].cells.A3 = 50; C.recalc(A, { retain: true });
+  } catch (e) { caught = String(e.message); }
+  eq("검증 모드 - 범위 밖 읽기 칸(E3 · 의존 기록을 지워 다시 계산 안 됨)이 틀리면 잡는다 · 범위 밖 읽기 칸 E1 을 읽는 E4 도 견준다 · 휘발 출발은 C1 · 닿는 칸 E5 둘뿐(E5 는 목록에 없음)", [/부분 재계산 검증 실패/.test(caught), caught.includes("s1!E3"), caught.includes("s1!E4"), caught.includes("\"휘발칸\":2,"), caught.includes("s1!E5")], [true, true, true, true, false]);
+  C.incVerify = false; C.forget(); C.recalc({ sheets: [] });
+  freeze();
+}
 globalThis.Date = RealDate;
 console.log(`${n - bad}/${n} 통과`);
 process.exit(bad ? 1 : 0);
