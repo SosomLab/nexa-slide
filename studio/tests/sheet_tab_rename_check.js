@@ -13,7 +13,7 @@ function fnOf(name) {
   return src.slice(i, j + 1);
 }
 const block = (start, stop) => { const i = src.indexOf(start); const j = src.indexOf(stop, i); if (i < 0 || j < 0) throw new Error("없음 " + start); return src.slice(i, j + stop.length); };
-const R = new Function(`${block("const REF_TOK = new RegExp([", '"uiy");')}\n${fnOf("renameRefs")}\nreturn renameRefs;`)();
+const R = new Function(`${block("const REF_TOK = new RegExp([", '"uiy");')}\n${fnOf("splitTab")}\n${fnOf("renameRefs")}\nreturn renameRefs;`)();
 const run = (deck, old, nw) => { const d = JSON.parse(J(deck)); R(d, old, nw); return d; };
 
 // 칸 수식 - 옛 동작 유지 + 열 전체 · 넘친 범위 · 대소문자 무시 · 다른 탭 참조는 그대로
@@ -56,6 +56,26 @@ const run = (deck, old, nw) => { const d = JSON.parse(J(deck)); R(d, old, nw); r
 }
 // 읽지 못하는 수식은 그대로
 eq("읽지 못하는 수식 - 그대로", run({ sheets: [{ id: "t1", name: "A", cells: { A1: { f: "=B!A1+{1;2}" } } }] }, "B", "Z").sheets[0].cells.A1.f, "=B!A1+{1;2}");
+// 왕복 - 고쳐 쓴 글을 다시 읽으면 같은 탭 · 범위(유효성 목록 원본 · 이름 상자 · 링크 = sheet.js splitTab · 차트 = sheetchart.js splitRef)
+{
+  const T = new Function(`${fnOf("splitTab")}\nreturn splitTab;`)();
+  const csrc = fs.readFileSync(path.join(dir, "sheetchart.js"), "utf8"), ci = csrc.indexOf("  function splitRef(");
+  let dd = 0, j = csrc.indexOf("{", ci); for (; j < csrc.length; j++) { if (csrc[j] === "{") dd++; else if (csrc[j] === "}") { dd--; if (!dd) break; } }
+  const SR = new Function(`${csrc.slice(csrc.indexOf("  const colIndex = (s) =>"), csrc.indexOf("\n", csrc.indexOf("  const colIndex = (s) =>")))}\n${csrc.slice(ci, j + 1)}\nreturn splitRef;`)();
+  eq("splitTab - 접두 없음 · 맨 이름 · 따옴표 · '' · 안의 ! · 못 읽음", [T("$A$1:$A$5"), T("B!A1"), T("'내 탭'!A1:B2"), T("'O''Neil'!$B$1:$B$2"), T("'A!B'!C3"), T("'열림!A1"), T("a'b!A1"), T("")],
+    [{ sheet: null, ref: "$A$1:$A$5" }, { sheet: "B", ref: "A1" }, { sheet: "내 탭", ref: "A1:B2" }, { sheet: "O'Neil", ref: "$B$1:$B$2" }, { sheet: "A!B", ref: "C3" }, null, null, null]);
+  for (const nw of ["O'Neil", "A!B", "내 자료 1", "Data_1"]) {
+    const deck = { names: { 목록: "=B!$B$1:$B$2" }, sheets: [{ id: "t1", name: "A", cells: { A1: { v: "가기", link: "#B!$C$3" } },
+      validations: [{ range: "D1", type: "list", source: "B!$B$1:$B$2" }], drawings: [{ type: "chart", id: "chart1", range: "B!A1:D6" }] }, { id: "t2", name: "B", cells: {} }] };
+    const d = run(deck, "B", nw), s = d.sheets[0];
+    eq(`왕복 ${nw} - 유효성 원본`, T(s.validations[0].source), { sheet: nw, ref: "$B$1:$B$2" });
+    eq(`왕복 ${nw} - 칸 링크`, T(s.cells.A1.link.slice(1)), { sheet: nw, ref: "$C$3" });
+    eq(`왕복 ${nw} - 이름 정의`, T(d.names.목록.replace(/^=/, "")), { sheet: nw, ref: "$B$1:$B$2" });
+    eq(`왕복 ${nw} - 차트 범위(splitRef)`, SR(s.drawings[0].range), { sheet: nw, r1: 0, c1: 0, r2: 5, c2: 3 });
+  }
+  const xs = fs.readFileSync(path.join(dir, "sheetx.js"), "utf8");
+  eq("배선 - dvItems · 이름 상자 · 링크 이동이 splitTab 으로 탭 접두를 읽는다", [/const m = x\.splitTab\(src\);/.test(xs), /const p = splitTab\(v\);/.test(src), /const m = splitTab\(u\.slice\(1\)\);/.test(fnOf("followHref")), /parseRange, splitTab, rangeName/.test(src)], [true, true, true, true]);
+}
 // 배선 - 이름 바꾸기가 renameRefs 를 mutate 안에서 부른다(스냅숏 = 되돌리기 한 번에)
 eq("배선 - renameTab → mutate(() => { sh.name = v; renameRefs(S.deck, old, v); })", /mutate\(\(\) => \{ sh\.name = v; renameRefs\(S\.deck, old, v\); \}\)/.test(fnOf("renameTab")), true);
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
