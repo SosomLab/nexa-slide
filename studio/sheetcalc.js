@@ -343,7 +343,7 @@
   /** LAMBDA 값 - 매개변수 이름·본문·만든 곳의 LET 이름 묶음 */
   class Lam { constructor(params, body, scope) { this.params = params; this.body = body; this.scope = scope; } }
   class Calc {
-    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); this.rolls = 0; this.hols = new Map(); this.odd = 0; this.drec = null; this.dtop = null; this.dfr = []; this.spn = 0; }
+    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); this.rolls = 0; this.hols = new Map(); this.odd = 0; this.oddq = []; this.oddw = null; this.oddp = new Set(); this.drec = null; this.dtop = null; this.dfr = []; this.spn = 0; }
     // ---- 부분 재계산용 의존 기록(drec = DepIx - recalc retain 일 때만 켠다). dtop = 지금 계산 중인 수식 칸의 기록 {a 읽은 것(칸 키 · -1 사각형 탭 번호·r1·c1·r2·c2 · -2 넘침 의존 모서리 탭 번호·r·c), d 탭 크기를 본 탭 id, w 늘 다시 계산, rv 휘발 함수 · VBA(wild - 검증 전용 표지), m 칸별 기록 끔(범위 안), h 의존 사슬 높이}
     /** 칸 하나를 읽었다(수식 · 상수 · 빈 칸 모두 - 빈 칸도 나중에 채워질 수 있다) */
     note(s, r, c) { const f = this.dtop; if (f && !f.m) { const k = this.drec.key(s.id, r, c); if (k < 0) f.w = true; else f.a.push(k); } }
@@ -466,6 +466,15 @@
       if (!this.anchors.has(sh.id)) this.anchors.set(sh.id, Object.entries(sh.cells || {}).filter(([k, raw]) => raw && typeof raw === "object" && raw.f && parseRef(k) && (this.isDyn(raw) || this.isSoft(raw))).map(([k, raw], n) => [parseRef(k), k, !this.isDyn(raw), n]));
       return this.anchors.get(sh.id);
     }
+    /** 계산 순서에 기대는 것의 수 - spilled 가 계산 중인 기준 칸 X 를 건너뛴 읽기는 다음을 모두 만족하면 순서와 무관하다(oddq 에 미뤄 두고 계산이 끝난 뒤 센다):
+     *  ① 그 읽기를 한 칸(맨 위 Y)이 다른 칸의 빈 칸 읽기에서 기준 칸으로 골려 계산 중(oddp - 수식이 읽어 들어온 것이 아님) ② X 가 계산 중인 동안 Y 를 수식으로 다시 읽지 않음(oddw - 읽으면 Y 를 먼저 계산하는 순서에서 순환)
+     *  ③ X 부터 Y 까지 계산 중인 칸 가운데 넘친 칸이 없음(끝난 뒤 extent 1칸 - 넘침이 없으면 누구를 먼저 계산해도 그 빈 칸은 빈 칸).
+     *  예: 행 넣기로 생긴 빈 줄을 1칸 결과 da 수식(SUMPRODUCT 등)들이 INDIRECT 로 서로 읽을 때. 그 밖은 바로 odd. 계산이 끝난 뒤에만 부른다 */
+    oddN() {
+      for (const seg of this.oddq) if (seg.some((id) => { const e = this.extent.get(id); return !!e && e[0] * e[1] > 1; })) this.odd++;
+      this.oddq.length = 0; this.oddw = null;
+      return this.odd;
+    }
     /** 빈 칸(또는 넘친 칸)의 값 - 왼쪽 위의 동적 배열 수식을 먼저 계산해 넘친 값이 있으면 그것 */
     spilled(sh, r, c) {
       // 아직 계산하지 않은 기준 칸만 행 순서로(todo) - 이분으로 이 칸보다 위(ar ≤ r)인 앞부분만 보고, 계산이 끝난 것은 빼 나간다. 고르는 순서는 칸 순서 그대로(n)
@@ -477,8 +486,8 @@
       const pick = todo.slice(0, upto(todo)).filter((a) => a[0][1] <= c).sort((a, b) => a[3] - b[3]);
       for (const [, k, soft] of pick) {
         const id = sh.id + "!" + k; if (this.memo.has(id)) continue;
-        if (this.busy.has(id)) { if (this.ids[this.ids.length - 1] !== id) this.odd++; continue; }  // 계산 중인 기준 칸 - 자기 칸이 바로 읽은 것이 아니면 값이 계산 순서에 기댄다(odd - recalc 가 계산기를 남기지 않는다)
-        if (!soft) this.cell(sh, k); else if (!this.skip.has(id)) this.probe(sh, k, id);
+        if (this.busy.has(id)) { const y = this.ids[this.ids.length - 1]; if (y !== id) { if (!this.oddp.has(y)) this.odd++; else { this.oddq.push(this.ids.slice(this.ids.lastIndexOf(id))); const w = this.oddw || (this.oddw = new Map()); w.set(y, (w.get(y) || []).concat(id)); } } continue; }  // 계산 중인 기준 칸 - 자기 칸이 바로 읽은 것이 아니면 값이 계산 순서에 기댈 수 있다(oddN)
+        this.oddp.add(id); try { if (!soft) this.cell(sh, k); else if (!this.skip.has(id)) this.probe(sh, k, id); } finally { this.oddp.delete(id); }  // 빈 칸 읽기로 골라 계산 중(oddN ①)
       }
       if (this.todo.get(sh.id) === todo) { const n = upto(todo); let w = 0; for (let i = 0; i < n; i++) if (!this.memo.has(sh.id + "!" + todo[i][1])) todo[w++] = todo[i]; if (w < n) todo.splice(w, n - w); }  // probe 되돌림이면 목록이 버려졌다(다음에 다시 만든다)
       const hit = this.spill.get(sh.id + "!" + r + "," + c);
@@ -515,6 +524,7 @@
     cell(sh, k) {
       const id = sh.id + "!" + k;
       if (this.memo.has(id)) {
+        if (this.oddw !== null && this.oddw.has(id) && this.oddw.get(id).some((x) => this.busy.has(x))) this.odd++;  // oddN ② - 건너뛴 기준 칸 X 가 계산 중인데 Y 를 수식으로 읽음
         if (this.pend.has(id)) for (const x of this.ids) this.pend.add(x);
         if (this.dtop) { const h = (this.drec.H.get(id) || 1) + 1; if (h > this.dtop.h) this.dtop.h = h; }  // 의존 사슬 높이(부분 길의 스택 깊이 안전 판단)
         return this.memo.get(id);
@@ -671,7 +681,7 @@
         if (!a1) node = r1c1(txt, this.at.length ? this.at[this.at.length - 1] : [0, 0]);
         else { try { node = parseC(txt); } catch (e) { if (e instanceof RangeError) this.odd++; throw new FErr("#REF!"); } }
         if (node && node[0] === "name") { const d = this.deref(node, sh); if (d !== node && (d[0] === "ref" || d[0] === "range")) node = d; }  // 이름 정의 INDIRECT("매출")
-        if (!node || (node[0] !== "ref" && node[0] !== "range")) throw new FErr("#REF!");
+        if (!node || (node[0] !== "ref" && node[0] !== "range") || pastLim(node)) throw new FErr("#REF!");
         return node;
       }
       if (n[0] === "fn" && n[1] === "INDEX") {  // INDEX(범위, 행, 열) - 참조 꼴(A1:INDEX(…) · SUM(INDEX(…, 0, 2)))
@@ -694,7 +704,7 @@
         if (A.length > 3 && !(A[3][0] === "lit" && A[3][1] == null)) h = Math.trunc(toNum(this.one(A, 3, sh)));
         if (A.length > 4 && !(A[4][0] === "lit" && A[4][1] == null)) w = Math.trunc(toNum(this.one(A, 4, sh)));
         r1 += dr; c1 += dc;
-        if (r1 < 0 || c1 < 0 || h < 1 || w < 1) throw new FErr("#REF!");
+        if (r1 < 0 || c1 < 0 || h < 1 || w < 1 || r1 + h > 1048576 || c1 + w > 16384) throw new FErr("#REF!");
         return h === 1 && w === 1 ? ["ref", base[1], r1, c1] : ["range", base[1], r1, c1, r1 + h - 1, c1 + w - 1];
       }
       throw new FErr("#REF!");
@@ -702,6 +712,8 @@
   }
 
   // ---------------------------------------------------------------- 조회 - MATCH · VLOOKUP · HLOOKUP · LOOKUP · XMATCH · XLOOKUP 이 같이 쓴다(sheet_calc.py 와 같은 규칙)
+  /** 참조 노드가 시트 한계(1,048,576행 · 16,384열)를 넘는가 - INDIRECT("A20000000") · INDIRECT("R1C40000",FALSE) = #REF!(엑셀 · sheet_calc.py _past_lim 과 같다). 열 전체 · 행 전체의 없는 쪽(< 0)은 넘지 않음 */
+  const pastLim = (n) => n[2] >= 1048576 || n[3] >= 16384 || (n[0] === "range" && (n[4] >= 1048576 || n[5] >= 16384));
   const REFFN = new Set(["INDEX", "OFFSET", "INDIRECT", "CHOOSE"]);  // 참조를 돌려줄 수 있는 함수
   /** 찾는 값과 비교할 수 있는 칸 - 빈 칸 · 오류 · 형(숫자 / 글 / 논리)이 다른 칸은 건너뛴다 */
   const same = (v, look) => v != null && !(v instanceof FErr) && rank(v) === rank(look);
@@ -1828,7 +1840,7 @@
     c.keep = keep; if (rec) c.drec = new DepIx();
     const ix = c.drec, changed = writeBack(doc, c), st = { shape: 0 }, n = syncSpill(doc, c, st);
     c.drec = null; c.dtop = null;  // 기록은 recalc 안에서만(조건부 서식 · 조각 계산은 적지 않는다)
-    const clean = retain && !keep && !c.pend.size && !c.cyc && !c.rolls && !c.odd && !st.shape;
+    const clean = retain && !keep && !c.pend.size && !c.cyc && !c.rolls && !c.oddN() && !st.shape;
     if (clean) KEPT = { doc, c };
     if (rec) {
       if (!clean) INCWHY = c.pend.size ? "VBA 대기" : c.cyc ? "순환" : c.rolls ? "미리 계산 되돌림" : c.odd ? "계산 순서" : "넘친 칸 모양";
@@ -1943,14 +1955,14 @@
     c.doc = doc; c.sheets = sheets; c.keep = null;
     c.todo.clear(); c.hols.clear(); c.skip.clear(); c.names.clear(); c.trail.length = 0;
     c.busy.clear(); c.at.length = 0; c.ids.length = 0; c.scope = []; c.naming.clear(); c.depth = 0; c.dfr.length = 0; c.dtop = null;
-    c.cyc = 0; c.rolls = 0; c.odd = 0; c.spn = 0;
+    c.cyc = 0; c.rolls = 0; c.odd = 0; c.oddq.length = 0; c.oddw = null; c.oddp.clear(); c.spn = 0;
     c.drec = ix;
     let miss = 0;
     try {
       for (let i = 0; i < F.length; i += 3) { const sh = F[i], k = F[i + 1], id = sh.id + "!" + k; if (!c.memo.has(id)) { if (!D.has(id)) miss++; c.cell(sh, k); } }
     } finally { c.drec = null; c.dtop = null; }
     for (const id of D) if ((ix.H.get(id) || 0) > HCAP) return "사슬 깊음";
-    if (c.cyc) return "순환"; if (c.rolls) return "미리 계산 되돌림"; if (c.odd) return "계산 순서"; if (c.pend.size) return "VBA 대기"; if (c.spn) return "넘침 생김"; if (miss) return "기억 빠짐";
+    if (c.cyc) return "순환"; if (c.rolls) return "미리 계산 되돌림"; if (c.oddN()) return "계산 순서"; if (c.pend.size) return "VBA 대기"; if (c.spn) return "넘침 생김"; if (miss) return "기억 빠짐";
     for (const [, a, sid, k] of c.spill.values()) { const s = byId.get(sid), raw = s && (s.cells || {})[k]; if (!raw || typeof raw !== "object" || raw.sp !== a) return "넘친 칸 어긋남"; }
     if (spN !== c.spill.size) return "넘친 칸 어긋남";
     // 5) 전체 길과 같은 쓰기 루프 · 넘친 칸 맞추기(memo 에 다 있다 - 계산은 일어나지 않는다). 넘친 칸도 넘침도 없으면 syncSpill 이 할 일이 없다(건너뜀 - 결과 같음)
@@ -1966,7 +1978,7 @@
     return changed + n;
   }
   /** 검증기 전용 - 휘발 칸(의존 기록 rv - wild() 를 부른 칸: RAND · RANDBETWEEN · NOW · TODAY · VBA 사용자 함수)과 그 칸에서 닿는 칸(읽는 수식의 추이적 폐포 · 넘칠 수 있는 기준 칸의 빈 칸 의존 포함)의 id 집합.
-   *  범위 밖 읽기(note 의 칸 키 < 0 - OFFSET · INDIRECT 가 탭 끝 너머)로 w 만 붙은 칸은 결정적이라 출발 칸이 아니다(그대로 견준다).
+   *  범위 밖 읽기(note 의 칸 키 < 0 - 직접 적은 참조가 색인 한계 너머 =A20000000 · OFFSET · INDIRECT 는 시트 한계를 넘으면 #REF! 라 여기 오지 않는다)로 w 만 붙은 칸은 결정적이라 출발 칸이 아니다(그대로 견준다).
    *  rv 는 그 함수를 부른 칸에만 붙고 읽는 칸에는 전이되지 않는다(부분 길은 D 의 폐포로 다시 계산) - 부분/전체가 서로 다른 난수 · 시각을 쓰니 이 칸들은 값으로 견줄 수 없다.
    *  색인을 읽기만 한다(sx 대신 S.get - 새 탭 번호를 만들지 않는다) */
   function incVolReach(doc, ix) {
