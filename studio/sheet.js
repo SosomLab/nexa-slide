@@ -992,13 +992,30 @@
     if (S.fzOff !== k) { S.fzOff = k; toast("고정한 행·열이 화면의 대부분을 차지해 이 화면에서는 틀 고정을 잠시 풀었습니다 - 화면을 키우거나 축소하면 다시 고정됩니다(문서의 설정은 그대로)", 6000); }
     return { r: 0, c: 0, off: true };
   }
-  // ---- 격자 사전 결과(G.prep) - 탭 전체를 훑어 만드는 것(격자 크기 · 병합 덮개 · 테두리 맵 · 조건부 서식 · 표 스타일 · 행별 칸 목록).
-  // 스크롤로 다시 그릴 때(renderGrid(true) - onGridScroll · scrollIntoView 의 창 밖)만 직전 전체 그리기의 것을 다시 쓴다(스크롤은 문서를 바꾸지 않는다).
-  // 그 밖의 renderGrid() 는 늘 새로 만든다. 문서를 바꾸는 길(snapshot · afterChange · recalc · 실행 취소 · 합친 저장 · 탭 전환 · 확대)은 prepDrop 으로 버린다
-  // - 문서를 바꾸고도 renderGrid 를 부르지 않는 길이 있어도 낡은 것을 쓰지 않게. 창 크기에 기대는 것(틀 고정 풀기 effFz · 그릴 행 범위)은 담지 않는다(늘 새로)
+  // ---- 격자 사전 결과(G.preps - 탭 id → 사전 결과) - 탭 전체를 훑어 만드는 것(격자 크기 · 병합 덮개 · 테두리 맵 · 조건부 서식 · 표 스타일 · 행별 칸 목록).
+  // 스크롤로 다시 그릴 때(renderGrid(true) - onGridScroll · scrollIntoView 의 창 밖)와 탭 전환(renderGrid("tab"))만 그 탭의 마지막 것을 다시 쓴다(둘 다 문서를 바꾸지 않는다).
+  // 그 밖의 renderGrid() 는 늘 새로 만든다. 문서를 바꾸는 길(snapshot · afterChange · recalc · 실행 취소 · 합친 저장 · 확대)은 prepDrop 으로 모든 탭 것을 버린다
+  // (다른 탭의 칸이 바뀌어도 이 탭의 조건부 서식 - 다른 탭을 읽는 수식 규칙 - 이 달라질 수 있어 탭별로 골라 버리지 않는다).
+  // - 문서를 바꾸고도 renderGrid 를 부르지 않는 길이 있어도 낡은 것을 쓰지 않게. 창 크기에 기대는 것(틀 고정 풀기 effFz · 그릴 행 범위)은 담지 않는다(늘 새로).
+  // 탭이 많은 문서 - 최근에 그린 PREP_MAX 개 탭만 둔다(가장 오래 안 쓴 것부터 버림)
   // G.gen = 격자 판 - 칸을 새로 그렸거나(renderGrid) 문서가 바뀌었을 수 있으면(prepDrop) 1 늘린다. sheetx.js dvMarks 가 같은 판이면 건너뛴다
   // 남긴 계산기(recalc retain - sheetcalc.js)도 여기서 버린다: 문서를 바꾸기 직전이므로 "recalc → 그리기 여러 번 → 다음 변경 직전"만 그것을 쓴다
-  function prepDrop() { G.prep = null; G.gen = (G.gen || 0) + 1; if (window.NexaCalc && NexaCalc.forget) NexaCalc.forget(); }
+  const PREP_MAX = 8;
+  function prepDrop() { G.preps = null; G.gen = (G.gen || 0) + 1; if (window.NexaCalc && NexaCalc.forget) NexaCalc.forget(); }
+  /** 그 탭의 사전 결과(다시 써도 될 때만 - prepOk) - 쓴 것은 최근 것으로 */
+  function prepGet(sh) {
+    const P = G.preps && G.preps.get(sh.id);
+    if (!prepOk(P, sh)) return null;
+    G.preps.delete(sh.id); G.preps.set(sh.id, P);
+    return P;
+  }
+  /** 사전 결과를 그 탭 자리에 둔다 - PREP_MAX 개를 넘으면 가장 오래 안 쓴 탭 것부터 버린다 */
+  function prepPut(P) {
+    if (!G.preps) G.preps = new Map();
+    G.preps.delete(P.id); G.preps.set(P.id, P);
+    while (G.preps.size > PREP_MAX) G.preps.delete(G.preps.keys().next().value);
+    return P;
+  }
   /** 사전 결과를 다시 써도 되나 - 같은 문서 객체 · 같은 탭 객체(id) · 같은 칸 묶음 · 같은 병합 목록 · 같은 테마 */
   const prepOk = (P, sh) => !!P && P.deck === S.deck && P.sh === sh && P.id === sh.id && P.cells === sh.cells && P.mg === sh.merges && P.th === TH.theme;
   /** 탭 전체를 훑어 만드는 것 - rows · cols = viewDims(G.rows · G.cols 를 먼저 맞춘 뒤 - 조건부 서식이 clampRange 를 쓴다) */
@@ -1023,15 +1040,15 @@
     for (const k of Object.keys(sh.cells)) { const p = parseRef(k); if (p) (rowCells.get(p.r) || rowCells.set(p.r, []).get(p.r)).push(p.c); }
     return { deck: S.deck, sh, id: sh.id, cells: sh.cells, mg: sh.merges, th: TH.theme, rows, cols, ms, cover, eB, eR, eT, eL, CF, TB, rowCells };
   }
-  /** 격자 그리기 - fromScroll = 스크롤로 다시 그리기(사전 결과를 다시 쓸 수 있다 · 위 G.prep) */
+  /** 격자 그리기 - fromScroll = true(스크롤로 다시 그리기) · "tab"(탭 전환) 이면 그 탭의 사전 결과를 다시 쓸 수 있다(위 G.preps) */
   function renderGrid(fromScroll) {
-    const sh = sheet(); applyTabZoom(sh); const P0 = fromScroll === true && prepOk(G.prep, sh) ? G.prep : null;  // 탭마다 배율 - 탭이 바뀌었거나 그 탭의 zoom 이 바뀌었으면 Z 를 먼저 맞춘다(effFz · rowWindow 가 Z 를 쓴다)
+    const sh = sheet(); applyTabZoom(sh); const P0 = fromScroll === true || fromScroll === "tab" ? prepGet(sh) : null;  // 탭마다 배율 - 탭이 바뀌었거나 그 탭의 zoom 이 바뀌었으면 Z 를 먼저 맞춘다(effFz · rowWindow 가 Z 를 쓴다)
     const { rows, cols } = P0 || viewDims(sh); G.rows = rows; G.cols = cols;  // 개체 끝까지(viewDims - 문서는 그대로)
     G.colX = [HW]; for (let c = 0; c < cols; c++) G.colX.push(G.colX[c] + colW(sh, c));
     G.rowY = [HH]; for (let r = 0; r < rows; r++) G.rowY.push(G.rowY[r] + rowH(sh, r));
     const fz = effFz(sh);
     const fg = sh.filter && sh.filter.cols && Object.keys(sh.filter.cols).length ? parseRange(sh.filter.ref) : null;
-    const { ms, cover, eB, eR, eT, eL, CF, TB, rowCells } = P0 || (G.prep = gridPrep(sh, rows, cols));
+    const { ms, cover, eB, eR, eT, eL, CF, TB, rowCells } = P0 || prepPut(gridPrep(sh, rows, cols));
     const T = theme(), grid = $("#grid");
     grid.classList.toggle("nogrid", !gridOn(sh));
     grid.style.width = G.colX[cols] + "px";  // 표 너비가 auto 면 table-layout: fixed 가 무시돼 긴 글이 열을 넓힌다 - 선택 상자(G.colX)와 칸이 어긋남
@@ -1799,7 +1816,7 @@
     if (c >= fz.c) { if (x1 - L < leftFix) W.scrollLeft = (x1 - leftFix) * Z; else if (x2 - L > vw) W.scrollLeft = (x2 - vw + 2) * Z; }
     if (r >= fz.r) { if (y1 - T < topFix) W.scrollTop = (y1 - topFix) * Z; else if (y2 - T > vh) W.scrollTop = (y2 - vh + 2) * Z; }
     // 가상 스크롤 - 그 행이 그린 범위 밖이면 바로 다시 그린다. scroll 이벤트는 다음 화면 그리기 때 오는데, 창이 가려졌거나 바쁘면 오지 않아 간 자리가 빈 채로 남았다
-    if (G.rows > VIRT && G.win && (r < G.win[0] || r > G.win[1])) { renderGrid(true); renderSel(); }  // 스크롤로 다시 그리기 - 사전 결과(G.prep)를 다시 쓴다
+    if (G.rows > VIRT && G.win && (r < G.win[0] || r > G.win[1])) { renderGrid(true); renderSel(); }  // 스크롤로 다시 그리기 - 사전 결과(G.preps)를 다시 쓴다
   }
 
   // ---------------------------------------------------------------- 선택·이동
@@ -3223,7 +3240,7 @@
 
   function newTabId() { const ids = new Set(S.deck.sheets.map((s) => s.id)); for (let i = 1; ; i++) { const id = "t" + String(i).padStart(2, "0"); if (!ids.has(id)) return id; } }
   function newTabName() { const ns = new Set(S.deck.sheets.map((s) => s.name.toLowerCase())); for (let i = S.deck.sheets.length + 1; ; i++) if (!ns.has("sheet" + i)) return "Sheet" + i; }
-  function switchTab(i) { if (S.edit) endEdit(true); if (i === S.ti) return; S.ti = i; S.drawSel = null; prepDrop(); $("#gridWrap").scrollTo(0, 0); renderGrid(); renderTabs(); selectRange({ r1: 0, c1: 0, r2: 0, c2: 0 }); renderReqs(); if (CMT) CMT.refresh(); focusGrid(); }  // 스크롤을 먼저 맨 위로 - 그다음 한 번만 그린다(전에는 앞 탭의 스크롤 자리로 그리고 · A1 로 가며 또 · scroll 이벤트로 또)
+  function switchTab(i) { if (S.edit) endEdit(true); if (i === S.ti) return; S.ti = i; S.drawSel = null; $("#gridWrap").scrollTo(0, 0); renderGrid("tab"); renderTabs(); selectRange({ r1: 0, c1: 0, r2: 0, c2: 0 }); renderReqs(); if (CMT) CMT.refresh(); focusGrid(); }  // 문서는 그대로 - 그 탭의 사전 결과를 다시 쓴다(G.preps · prepDrop 하지 않음) · 스크롤을 먼저 맨 위로 - 그다음 한 번만 그린다(전에는 앞 탭의 스크롤 자리로 그리고 · A1 로 가며 또 · scroll 이벤트로 또)
   /** 테마 페이지(표지·이력·…)를 새 탭으로 - {{자리}} 는 문서 정보(vars)로 채운다 */
   function addThemePage(pg) {
     mutate(() => {

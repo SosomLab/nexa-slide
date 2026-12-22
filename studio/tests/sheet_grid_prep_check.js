@@ -1,5 +1,5 @@
 // 시트 격자 다시 그리기 빠르게 시험 - 화면 · 서버 없이 sheet.js · sheetx.js 원문에서 함수를 떼어 node 로 확인 + 배선 정적 확인.
-// 스크롤로 다시 그릴 때(renderGrid(true))만 탭 전체를 훑어 만든 사전 결과(G.prep - gridPrep)를 다시 쓰고, 문서를 바꾸는 길마다 버린다(prepDrop).
+// 스크롤로 다시 그릴 때(renderGrid(true)) · 탭 전환(renderGrid("tab"))만 탭 전체를 훑어 만든 사전 결과(G.preps - 탭별 gridPrep)를 다시 쓰고, 문서를 바꾸는 길마다 모두 버린다(prepDrop).
 // node studio/tests/sheet_grid_prep_check.js
 const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "..");
 let n = 0, bad = 0;
@@ -24,13 +24,17 @@ const F = new Function(`
   ${lineOf("  const colIndex = ")}
   ${fnOf("parseRange")}
   ${lineOf("  const merges = ")}
-  const S = { deck: null }, TH = { theme: null }, G = { prep: null };
-  let cf = 0, tb = 0;
-  const window = { NexaSheetX: { condMap: () => { cf++; return new Map([[1, { fill: "#FF0000" }]]); }, tableMap: () => { tb++; return null; } } }, NexaSheetX = window.NexaSheetX;
+  const S = { deck: null }, TH = { theme: null }, G = { preps: null };
+  let cf = 0, tb = 0, fg = 0;
+  const window = { NexaSheetX: { condMap: () => { cf++; return new Map([[1, { fill: "#FF0000" }]]); }, tableMap: () => { tb++; return null; } }, NexaCalc: { forget: () => { fg++; } } }, NexaSheetX = window.NexaSheetX, NexaCalc = window.NexaCalc;
   const effCell = (raw) => (raw && typeof raw === "object" ? raw : { v: raw }), bdSides = (bd) => bd, SB = { win: (a, b) => a || b };
   ${lineOf("  const prepOk = ")}
+  ${lineOf("  const PREP_MAX = ")}
+  ${fnOf("prepDrop")}
+  ${fnOf("prepGet")}
+  ${fnOf("prepPut")}
   ${fnOf("gridPrep")}
-  return { S, TH, G, prepOk, gridPrep, merges, calls: () => [cf, tb] };`)();
+  return { S, TH, G, prepOk, prepDrop, prepGet, prepPut, PREP_MAX, gridPrep, merges, calls: () => [cf, tb], forgets: () => fg };`)();
 const sh = { id: "t01", name: "S", cells: { A1: 1, B2: { v: 2, bd: { b: { c: "#000", w: 1 } } }, C3: "x", A2: 3 }, merges: ["B2:C3"] };
 F.S.deck = { sheets: [sh] };
 const P = F.gridPrep(sh, 10, 5);
@@ -50,6 +54,24 @@ eq("prepOk - 그대로면 다시 쓴다 · 없으면 아니다", [F.prepOk(P, sh
   eq("prepOk - 문서 · 탭 · 칸 묶음 · 병합 목록 · 테마 · 탭 id 가 바뀌면 다시 만든다", chg, [false, false, false, false, false, false]);
   eq("prepOk - 되돌리면 다시 쓴다", F.prepOk(P, sh), true);
 }
+// ---- 탭별 사전 결과(Q1 - G.preps) - 탭 id 마다 · prepOk 를 탭마다 · 최근 PREP_MAX 개 · prepDrop 은 모두 버리고 남긴 계산기도 버린다
+{
+  const tabs = Array.from({ length: 10 }, (_, i) => ({ id: "t" + (i + 10), name: "T" + i, cells: { A1: i }, merges: [] }));
+  F.S.deck = { sheets: [sh, ...tabs] };
+  F.prepDrop();
+  const f0 = F.forgets();
+  const Pa = F.prepPut(F.gridPrep(sh, 10, 5)), Pb = F.prepPut(F.gridPrep(tabs[0], 10, 5));
+  eq("prepGet - 탭마다 제 것(다른 탭 것을 쓰지 않음) · 없는 탭은 null", [F.prepGet(sh) === Pa, F.prepGet(tabs[0]) === Pb, F.prepGet(tabs[1])], [true, true, null]);
+  { const c0 = tabs[0].cells; tabs[0].cells = { ...c0 }; const x = F.prepGet(tabs[0]); tabs[0].cells = c0; eq("prepGet - 그 탭의 정체가 바뀌면(prepOk) null · 되돌리면 다시", [x, F.prepGet(tabs[0]) === Pb], [null, true]); }
+  { const d0 = F.S.deck; F.S.deck = { sheets: d0.sheets }; const x = [F.prepGet(sh), F.prepGet(tabs[0])]; F.S.deck = d0; eq("prepGet - 문서 객체가 바뀌면(실행 취소 · 다시 읽기) 모든 탭 null", x, [null, null]); }
+  for (const t of tabs.slice(1)) F.prepPut(F.gridPrep(t, 10, 5));  // 탭 11개를 차례로 그림 - 최근 8개만
+  eq("최근 PREP_MAX(8)개만 - 오래 안 쓴 것부터 버림", [F.PREP_MAX, F.G.preps.size, F.prepGet(sh), F.prepGet(tabs[0]), F.prepGet(tabs[1]), !!F.prepGet(tabs[2]), !!F.prepGet(tabs[9])], [8, 8, null, null, null, true, true]);
+  F.prepGet(tabs[2]); F.prepPut(F.gridPrep(sh, 10, 5));  // tabs[2] 를 다시 씀 → 최근 것 · 새 탭 하나 넣으면 그다음 오래된 tabs[3] 이 빠진다
+  eq("prepGet 이 쓴 탭은 최근 것으로(LRU)", [!!F.prepGet(tabs[2]), F.prepGet(tabs[3]), !!F.prepGet(sh)], [true, null, true]);
+  F.prepDrop();
+  eq("prepDrop - 모든 탭 것을 버리고 남긴 계산기도 버림(NexaCalc.forget)", [F.G.preps, F.prepGet(tabs[9]), F.forgets() - f0], [null, null, 1]);
+  F.S.deck = { sheets: [sh] };
+}
 // ---- merges 기억(P4) - 같은 배열 · 같은 내용이면 전 것 · 배열은 사본 · 그 자리에서 고쳐도(push) 따라온다
 {
   const t = { merges: ["A1:B2"] }, a = F.merges(t), b = F.merges(t);
@@ -60,13 +82,15 @@ eq("prepOk - 그대로면 다시 쓴다 · 없으면 아니다", [F.prepOk(P, sh
 
 // ---- 배선(정적)
 const rg = fnOf("renderGrid"), gp = fnOf("gridPrep");
-eq("renderGrid - 스크롤로 부를 때(true)만 prepOk 로 다시 쓰고 · 아니면 새로 만들어 G.prep 에", [/const P0 = fromScroll === true && prepOk\(G\.prep, sh\) \? G\.prep : null;/.test(rg), /= P0 \|\| \(G\.prep = gridPrep\(sh, rows, cols\)\);/.test(rg), /const \{ rows, cols \} = P0 \|\| viewDims\(sh\);/.test(rg)], [true, true, true]);
+eq("renderGrid - 스크롤(true) · 탭 전환(\"tab\")으로 부를 때만 그 탭의 것을 prepGet(prepOk)으로 다시 쓰고 · 아니면 새로 만들어 prepPut 으로 그 탭 자리에", [/const P0 = fromScroll === true \|\| fromScroll === "tab" \? prepGet\(sh\) : null;/.test(rg), /= P0 \|\| prepPut\(gridPrep\(sh, rows, cols\)\);/.test(rg), /const \{ rows, cols \} = P0 \|\| viewDims\(sh\);/.test(rg), /if \(!prepOk\(P, sh\)\) return null;/.test(fnOf("prepGet"))], [true, true, true, true]);
+eq("탭 전환 경로 = switchTab 한 곳만 renderGrid(\"tab\")", [count(sj, 'renderGrid("tab");'), /renderGrid\("tab"\)/.test(lineOf("  function switchTab("))], [1, true]);
 eq("renderGrid - 탭 전체를 훑는 일은 gridPrep 에만(칸 전체 · 조건부 서식 · 표)", [/Object\.(entries|keys)\(sh\.cells\)|condMap\(|tableMap\(|merges\(sh\)/.test(rg), /Object\.entries\(sh\.cells\)/.test(gp) && /Object\.keys\(sh\.cells\)/.test(gp) && /condMap\(sh\)/.test(gp) && /tableMap\(sh\)/.test(gp)], [false, true]);
 eq("스크롤 경로 = onGridScroll · scrollIntoView(창 밖) 두 곳만 renderGrid(true)", [count(sj, "renderGrid(true); renderSel();"), /renderGrid\(true\); renderSel\(\);/.test(fnOf("onGridScroll")), /renderGrid\(true\); renderSel\(\);/.test(fnOf("scrollIntoView"))], [2, true, true]);
 const saver = sj.slice(sj.indexOf("    onMerged: (r) => {"), sj.indexOf("\n    },", sj.indexOf("    onMerged: (r) => {")));
-eq("무효화 - snapshot · afterChange · recalc · 합친 저장 · 탭 전환 · 확대 · VBA 결과", [/prepDrop\(\)/.test(lineOf("  function snapshot() ")), /prepDrop\(\)/.test(fnOf("afterChange")), /prepDrop\(\)/.test(fnOf("recalc")), /prepDrop\(\)/.test(saver), /prepDrop\(\)/.test(lineOf("  function switchTab(")), /prepDrop\(\)/.test(fnOf("setZoom")), /prepDrop\(\)/.test(fnOf("vbaReady"))], [true, true, true, true, true, true, true]);
+eq("무효화 - snapshot · afterChange · recalc · 합친 저장 · 확대 · VBA 결과는 버리고 · 탭 전환(Q1 - 문서 그대로)은 버리지 않음", [/prepDrop\(\)/.test(lineOf("  function snapshot() ")), /prepDrop\(\)/.test(fnOf("afterChange")), /prepDrop\(\)/.test(fnOf("recalc")), /prepDrop\(\)/.test(saver), /prepDrop\(\)/.test(lineOf("  function switchTab(")), /prepDrop\(\)/.test(fnOf("setZoom")), /prepDrop\(\)/.test(fnOf("vbaReady"))], [true, true, true, true, false, true, true]);
+eq("사전 결과 자리 - G.preps 만(옛 G.prep 은 없음) · 고치는 곳은 prepDrop · prepPut · prepGet 뿐", [/\bG\.prep\b/.test(sj), /G\.preps = /.test(sj.replace(fnOf("prepDrop"), "").replace(fnOf("prepPut"), ""))], [false, false]);
 eq("실행 취소 · 다시 읽기 - afterChange · recalc 를 지난다(HIST apply · loadDeck)", [/S\.deck = deck; S\.struct = \[\]; afterChange\(\);/.test(sj), /if \(recalc\(\) && !reqBusy\(\)\)/.test(fnOf("loadDeck"))], [true, true]);
-eq("탭 전환(P4) - 스크롤을 먼저 맨 위로 · 한 번만 그린다", /prepDrop\(\); \$\("#gridWrap"\)\.scrollTo\(0, 0\); renderGrid\(\); renderTabs\(\); selectRange\(/.test(lineOf("  function switchTab(")), true);
+eq("탭 전환(P4) - 스크롤을 먼저 맨 위로 · 한 번만 그린다(Q1 - 그 탭의 사전 결과를 다시 쓰는 renderGrid(\"tab\"))", /S\.drawSel = null; \$\("#gridWrap"\)\.scrollTo\(0, 0\); renderGrid\("tab"\); renderTabs\(\); selectRange\(/.test(lineOf("  function switchTab(")), true);
 eq("onGridScroll(P4) - 위쪽 끝 = 틀 고정 아래 첫 행(G.winLo)", [/r0 > \(G\.winLo \|\| 0\)/.test(fnOf("onGridScroll")), /G\.winLo = fz\.r;/.test(rg)], [true, true]);
 eq("fmlHl(P4) - 거울 크기 읽기는 참조가 있을 때만(box 함수)", [/\.\.\.box\(\)/.test(fnOf("mirror")), /mirror\(e, \$\("#edHl"\), S\.edit \? fmlRefs\(e\.value\) : \[\], \(\) => \(/.test(fnOf("fmlHl")), /^\s*const fcs = /m.test(fnOf("fmlHl").split("mirror(fx")[0])], [true, true, false]);
 
