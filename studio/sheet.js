@@ -20,6 +20,29 @@
   const NS = BASE ? BASE.slice(3) + ":" : "";
   const LS = { get(k, d) { try { const v = localStorage.getItem("nexa-" + k); return v == null ? d : v; } catch (e) { return d; } },
                set(k, v) { try { if (v === "" || v == null) localStorage.removeItem("nexa-" + k); else localStorage.setItem("nexa-" + k, v); } catch (e) { /* 저장소 없음 */ } } };
+  /** 옵션 창(공용 nexa-prefs.js)의 켬/끔 - 기본 켬 · 모듈이 없으면 늘 켬. 동기(localStorage 를 바로 읽는다) · sheetx.js 는 같은 꼴의 PREF */
+  const PREF = (id) => !window.NexaPrefs || NexaPrefs.get(id);
+  /** 계산기 끄개(옵션 '시트 · 고급') - 속성 대입만(그 속성이 없는 판의 sheetcalc.js 에서도 해가 없다). 등록 뒤 한 번 + 바꿀 때 */
+  const calcFlags = () => { if (window.NexaCalc) { NexaCalc.incOff = !PREF("incCalc"); NexaCalc.cfOld = !PREF("cfFast"); } };
+  // 옵션 창 '성능' 항목 - 끄면 그 기능을 쓰지 않을 뿐 문서 내용 · 저장 · 내보내기는 같다. 문서를 읽기 전에 등록한다(store 항목의 값을 처음부터 그 키로 읽게)
+  if (window.NexaPrefs) {
+    const SX = () => window.NexaSheetX, GQ = "시트 · 고급(문제가 있을 때만 끄세요)";
+    NexaPrefs.app("sheet");
+    NexaPrefs.common({ chgKey: "nexa-sheetChgOff", side: () => window.NexaSheetSide, live: () => LIVE });  // 변경 표시 끄개 = 변경 탭 [표시 끄기]와 같은 키(nexa-side 앞말 sheet + ChgOff)
+    NexaPrefs.add({ id: "statusSum", group: "시트", label: "선택 범위 합계 · 평균 · 개수 표시", help: "끄면 큰 범위를 고를 때 빨라집니다. 상태 줄에 합계가 나오지 않습니다",
+      apply: () => { if (SX()) SX().onSel(); } });
+    NexaPrefs.add({ id: "formulaHelp", group: "시트", label: "함수 자동 완성 · 인수 도움말", help: "끄면 수식을 칠 때 후보 목록과 인수 도움말 상자를 띄우지 않아 입력이 가벼워집니다. 수식 입력 · 칸 고르기 · F4 는 그대로입니다",
+      apply: () => { if (SX() && SX().acSync) SX().acSync(); } });
+    NexaPrefs.add({ id: "dvMarks", group: "시트", label: "유효성 검사에 어긋난 칸 표시", help: "끄면 다시 그릴 때마다 칸 값을 검사해 붉은 삼각형을 다는 일을 건너뜁니다. 입력할 때의 검사 · 경고와 ▼ 목록은 그대로입니다",
+      apply: () => { if (SX() && SX().dvMarks) SX().dvMarks(); } });
+    NexaPrefs.add({ id: "liveCharts", group: "시트", label: "차트 바로 갱신", help: "끄면 칸을 고칠 때마다 차트를 다시 그리지 않고 편집이 멈춘 뒤(1.5초) 한 번에 그립니다. 차트를 옮기거나 크기를 바꾸면 바로 따라갑니다",
+      apply: (on) => { if (on) chartFlush(); } });
+    NexaPrefs.add({ id: "incCalc", group: GQ, label: "바뀐 칸만 다시 계산", help: "끄면 고칠 때마다 모든 수식을 처음부터 다시 계산합니다(느려짐). 계산 결과가 이상할 때 비교용으로만 끄세요",
+      apply: () => { calcFlags(); if (window.NexaCalc && NexaCalc.forget) NexaCalc.forget(); } });
+    NexaPrefs.add({ id: "cfFast", group: GQ, label: "조건부 서식 빠른 판정", help: "끄면 조건부 서식 규칙을 칸마다 새로 읽어 판정합니다(느려짐). 서식 결과가 이상할 때 비교용으로만 끄세요",
+      apply: () => { calcFlags(); if (S.deck) { prepDrop(); renderGrid(); renderSel(); } } });
+    calcFlags();
+  }
   const TAB = (() => { try { let t = sessionStorage.getItem("nexaTab"); if (!t) { t = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)).slice(0, 8); sessionStorage.setItem("nexaTab", t); } return t; } catch (e) { return Math.random().toString(36).slice(2, 10); } })();
 
   // 테마 미리 보기(시작 페이지 → sheet.html?preview=<테마 키>&title=) - 새 시트와 같은 탭을 서버가 파일 없이 만들어 준다(/api/sheet-preview).
@@ -1537,6 +1560,24 @@
     mutate(() => { (sh.drawings = sh.drawings || []).push(d); growDraws(sh, [d.id]); });
     S.drawSel = new Set([d.id]); markDrawings(); renderReqTarget();
   }
+  // 차트 다시 만들기 미루기 - 옵션 '차트 바로 갱신'(liveCharts)을 끄면 격자를 그릴 때마다 차트 SVG(범위 값 읽기 · 그리기)를 다시 만들지 않고
+  //   지난 HTML 을 자리만 옮겨 쓴다(위치 = 매인 칸 + dx/dy 는 늘 지금 값). 차트 객체(종류 · 범위 · 크기 · 모양)가 바뀌었으면 바로 새로 만든다.
+  //   편집이 멈춘 뒤(1.5초 - 다시 그릴 때마다 미룸) 모두 새로 만든다(chartFlush). 켜 있으면 담지 않는다(전과 같다)
+  const CHC = new Map();
+  let chartT = 0;
+  function chartHtml(d, id, x, y, sh) {
+    if (PREF("liveCharts")) { if (CHC.size) CHC.clear(); return NexaSheetChart.html(d, id, x, y, sh); }
+    const { at, dx, dy, ...body } = d, k = sh.id + "\u0000" + id, sig = JSON.stringify(body), c = CHC.get(k);  // 자리(at · dx · dy)만 빼고 차트 객체 전부 - 바뀌면 바로 새로
+    if (c && c.sig === sig && c.sh === sh) {
+      clearTimeout(chartT); chartT = setTimeout(chartFlush, 1500);
+      return c.html.replace(`style="left:${c.x}px;top:${c.y}px;`, `style="left:${x}px;top:${y}px;`);
+    }
+    const h = NexaSheetChart.html(d, id, x, y, sh);
+    CHC.set(k, { sig, sh, html: h, x, y });
+    return h;
+  }
+  /** 미뤄 둔 차트를 지금 값으로 다시 만든다 - 옵션을 켤 때 · 멈춘 뒤 */
+  function chartFlush() { clearTimeout(chartT); chartT = 0; if (!CHC.size) return; CHC.clear(); if (S.deck) renderDrawings(); }
   /** 탭 그림(drawings) - 셀 at 의 왼쪽 위 + (dx, dy)px 에 w×h. 격자와 같이 움직이고, 누르면 그림 고르기(onGridDown) */
   function renderDrawings() {
     const sh = sheet(), out = [], fz = frz(), fzOn = !!(fz.r || fz.c), qs = [];  // 틀 고정이면 그림마다 매인 칸의 사분면(drawQ) - 층으로 묶는다(placeDraws)
@@ -1545,7 +1586,7 @@
       const p = parseRef(d.at || "A1"); if (!p) continue;
       qs[out.length] = drawQ(p.r, p.c, fz);
       const x = (G.colX[Math.min(p.c, G.colX.length - 1)] || HW) + (+d.dx || 0), y = (G.rowY[Math.min(p.r, G.rowY.length - 1)] || HH) + (+d.dy || 0);
-      if (d.type === "chart") { if (window.NexaSheetChart) out.push(NexaSheetChart.html(d, drawId(d, i), x, y, sh)); else qs.length = out.length; continue; }  // 차트 - 그리기는 슬라이드 차트와 같은 함수(render.js elChart · sheetchart.js) · 값은 범위에서 그릴 때마다
+      if (d.type === "chart") { if (window.NexaSheetChart) out.push(chartHtml(d, drawId(d, i), x, y, sh)); else qs.length = out.length; continue; }  // 차트 - 그리기는 슬라이드 차트와 같은 함수(render.js elChart · sheetchart.js) · 값은 범위에서 그릴 때마다(옵션 liveCharts 를 끄면 chartHtml 이 멈춘 뒤에)
       if (d.type === "shape") { out.push(shapeHtml(d, drawId(d, i), x, y)); continue; }
       const src = assetUrl(d.src); if (!src) continue;
       const id = drawId(d, i);
@@ -4176,7 +4217,8 @@
       { label: "글꼴 세트…", act: () => fontMenu(b) },
       ...(CMT ? [CMT.menuItem()] : []),  // 새 댓글(공용 - 슬라이드 · 페이지 더보기 메뉴와 같은 항목)
       ...(vba && !vba.hidden ? [{ label: "VBA 코드 보기·고치기", act: () => vba.click() }] : []), "-",
-      { label: "편집기 화면 배치 초기화", act: () => { LS.set("sheetNoSide", ""); LS.set("sheetSideW", ""); location.reload(); } },
+      ...(window.NexaPrefs ? [{ label: "옵션…", act: () => NexaPrefs.open() }] : []),  // 옵션 창(공용 nexa-prefs.js - 세 화면 같은 자리: 화면 배치 초기화 바로 위)
+      { label: "편집기 화면 배치 초기화", act: () => { try { ["nexa-sheetNoSide", "nexa-sheetSideW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); } },  // 키를 지워 기본값으로(빈 값은 기본이 아니라 그 값으로 읽힌다)
     ], { right: true }); };
     bindDeckTabs();
     // '← 편집기' 링크는 뺐다(0.25.130 - 머리줄 배치를 세 화면 같게) - 다른 문서로 가는 길은 덱 탭 줄 · ☰ 덱 목록 · 앱 메뉴(세 화면 같다)

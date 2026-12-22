@@ -16,11 +16,14 @@
   const isNum = (v) => typeof v === "number" && isFinite(v);
   const valOf = (raw) => (raw == null ? null : typeof raw === "object" ? (raw.v === undefined ? null : raw.v) : raw);
   const fmtN = (v) => (Number.isInteger(v) ? v.toLocaleString("ko-KR") : Number(v.toPrecision(10)).toLocaleString("ko-KR", { maximumFractionDigits: 6 }));
+  /** 옵션 창(공용 nexa-prefs.js)의 켬/끔 - 기본 켬 · 모듈이 없으면 늘 켬(sheet.js PREF 와 같다) */
+  const PREF = (id) => !window.NexaPrefs || NexaPrefs.get(id);
 
   // ---------------------------------------------------------------- 상태 표시줄
   let more = false;
   function onSel() {
     const x = X(), bar = $("#sumBar"); if (!x || !bar) return;
+    if (!PREF("statusSum")) { bar.hidden = true; return; }  // 옵션 statusSum 을 끄면 고른 범위를 훑지 않는다(합계 자리는 비움)
     const S = N().S, sh = x.sheet(), g = x.clampRange(S.sel);
     const cells = (g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1);
     if (cells < 2 || cells > 200000) { bar.hidden = true; return; }
@@ -903,9 +906,11 @@
   let dvGen = null, DVC = null;
   function dvMarks() {
     const x = X(); if (!x) return;
-    const gen = x.G && x.G.gen; if (gen != null && gen === dvGen) return;
+    const on = !window.NexaPrefs || NexaPrefs.get("dvMarks"), gen = x.G && x.G.gen != null && !on ? "off:" + x.G.gen : x.G && x.G.gen;  // 옵션 dvMarks(기본 켬)를 끈 판은 따로 센다 - 켬/끔이 바뀌면 같은 격자 판이어도 다시
+    if (gen != null && gen === dvGen) return;
     dvGen = gen;
     for (const t of document.querySelectorAll("#grid td.dvx")) t.classList.remove("dvx");
+    if (!on) return;  // 옵션 dvMarks 를 끄면 표지만 그리지 않는다(▼ 단추 · 입력 때 검사 · 경고는 그대로)
     const sh = x.sheet(), vs = sh.validations || []; if (!vs.length) return;
     const tds = new Map(), rowsOn = new Set();  // 그린 칸 행*4096+열 → td(칸마다 querySelector 대신 한 번 훑는다)
     for (const td of document.querySelectorAll("#grid td[data-r]")) { const r = +td.dataset.r; tds.set(r * 4096 + +td.dataset.c, td); rowsOn.add(r); }
@@ -1378,7 +1383,7 @@
   }
   function acUpdate() {
     const x = X(), ed = acEl(), F = window.NexaFnArgs;
-    if (!ed || !F) { acHide(); return; }
+    if (!ed || !F || !PREF("formulaHelp")) { acHide(); return; }  // 옵션 formulaHelp 를 끄면 상자를 띄우지 않는다(목록이 없으니 acKey 도 키를 편집기로 넘긴다)
     const v = ed.value, pos = ed.selectionStart;
     if (v[0] !== "=" || ed.selectionEnd !== pos) { acHide(); return; }
     const res = F.complete(v, pos, acEnv()), sig = acSig(res), shut = AC.shut === v + "\u0000" + pos;
@@ -1519,5 +1524,5 @@
   const acFollow = () => { const b = $("#acBox"); if (b && !b.hidden && !acRaf) acRaf = requestAnimationFrame(() => { acRaf = 0; acUpdate(); }); };  // 스크롤 · 창 크기 - 편집 칸을 따라간다(한 프레임에 한 번)
   document.addEventListener("scroll", acFollow, true); window.addEventListener("resize", acFollow);
   setInterval(() => { if (X() && !N().S.edit && document.activeElement !== $("#fxIn")) acHide(); }, 400);
-  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condManage, condClear, cfIcon, sortRange, sortBy, sortDialog, tableMap, tableLook, tableAt, tableCreate, tableTotals, tableStyle, tableToRange, tableGrow, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); gsMarks(); }, gotoSpecial, gsFind, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns, acSync: acUpdate };
+  window.NexaSheetX = { onSel: () => { onSel(); renderFilterBtns(); renderDv(); }, onChange: () => { onSel(); renderFilterBtns(); renderDv(); dvMarks(); }, dvCreate, dvClear, dvPick, dvDialog, dvVerdict, dvOk, group, fold, showLevel, condMap, condDialog, condManage, condClear, cfIcon, sortRange, sortBy, sortDialog, tableMap, tableLook, tableAt, tableCreate, tableTotals, tableStyle, tableToRange, tableGrow, fillDir, findBox, autoSum, hide, renderFilterBtns, onGrid: () => { renderFilterBtns(); renderDv(); dvMarks(); gsMarks(); }, gotoSpecial, gsFind, filterToggle, filterClear, filterReapply, setCrit, hiddenBy, paintArm, paintOff, paintApply, removeDuplicates, textToColumns, acSync: acUpdate, dvMarks };
 })();

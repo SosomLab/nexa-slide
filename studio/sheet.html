@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-i18n-scope="#help, #toast, .nxc-back">
+<html lang="ko" data-i18n-scope="#help, #toast, .nxc-back, .nxp-back">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,9 +12,10 @@
 <script src="sheetnew.js"></script>
 <script src="lightbox.js"></script>
 <script src="search.js"></script>
-<!-- 시트 편집 화면(docs/sheets.md) - 표시 언어(i18n.js)는 범위 제한으로만 싣는다(html 의 data-i18n-scope - 단축키 창(#help) · 알림(#toast) · 골라 붙여넣기 창(.nxc-back)만 번역 - PG-172): 셀 글(데이터)까지 사전으로 바뀌면 안 되기 때문 -->
+<!-- 시트 편집 화면(docs/sheets.md) - 표시 언어(i18n.js)는 범위 제한으로만 싣는다(html 의 data-i18n-scope - 단축키 창(#help) · 알림(#toast) · 골라 붙여넣기 창(.nxc-back) · 옵션 창(.nxp-back)만 번역 - PG-172): 셀 글(데이터)까지 사전으로 바뀌면 안 되기 때문 -->
 <script src="i18n/en.js"></script>
 <script src="i18n/en.keys.js"></script>
+<script src="i18n/en.prefs.js"></script><!-- 옵션 창(nexa-prefs.js) 사전 -->
 <script src="i18n.js"></script>
 <link rel="stylesheet" href="nexa-shell.css">
 <link rel="stylesheet" href="nexa-side.css"><!-- 공용 뼈대(nexa-shell.css) 뒤 - 같은 무게의 선택자면 옆 패널 규칙이 이긴다(공용 → 개별 순서) -->
@@ -472,6 +473,7 @@
 <script src="nexa-format.js"></script><!-- 글자 서식 단추 공용(굵게 · 기울임 · 밑줄 · 취소선) -->
 <script src="nexa-dialog.js"></script><!-- 확인·입력 대화 상자 공용(브라우저 기본 창 대신) -->
 <script src="nexa-keys.js"></script><!-- 단축키 도움말 공용(F1 - 세 화면 같은 창) -->
+<script src="nexa-prefs.js"></script><!-- 옵션 창 공용(성능 항목 켬/끔 - 세 화면 같은 창 · ⋯ 더보기 · ☰ 메뉴) -->
 <script src="nexa-zoom.js"></script><!-- 확대·축소 조작 공용(Ctrl+휠 · Ctrl+= − 0 1 · 한 걸음) -->
 <script src="nexa-export.js"></script><!-- 내보내기 공용(진행 표시 · 저장 뒤 내보내기 · 받기 · 알림) -->
 <script src="nexa-image.js"></script><!-- 그림 넣기 공용(파일 · 끌어다 놓기 · 붙여넣기 · 올리기) -->
