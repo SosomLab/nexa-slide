@@ -179,7 +179,11 @@ def opener(app, route, pre, label):
     if route == "btn":
         return [], {"pre": pre, "cdpjs": "return CLKS('#cmdBtn');", "head": []}
     if route == "drawer":
-        return [], {"pre": pre + DRAWER_PRE, "cdpjs": None, "head": []}
+        # pre 끝의 'return true;' 뒤에 붙이면 서랍 여는 코드가 돌지 않는다 - 떼고 붙인 뒤 다시 return
+        body = pre.rstrip()
+        if body.endswith("return true;"):
+            body = body[: -len("return true;")]
+        return [], {"pre": body + DRAWER_PRE + " return true;", "cdpjs": None, "head": []}
     return [], {"pre": pre, "cdpjs": None, "head": {"altq": ALT_Q, "ctrlk": CTRL_K, "slash": SLASH}[route]}
 
 
@@ -243,8 +247,9 @@ return (r.n===r.n0+1&&r.f&&r.f.shape==='arrow'&&r.f.at==='C8'&&r.f.w===160&&r.f.
              r"""const m=await until(()=>q('.menu'),2000); if(!m) return J({noMenu:true}); const g=qa('.menu button[data-sub]').find(b=>lab(b)==='넣기'); if(!g) return J({noSub:menuLabs()}); g.click(); await w(350);
 const it=qa('.menu button[data-i]').find(b=>/^도형 넣기 - .*화살표/.test(lab(b))); if(!it) return J({noItem:menuLabs()}); it.click(); await w(400);
 const L=draws(), d=L[L.length-1], f=FORM(d); const r={n0:window.__zd1, n:L.length, f, panel:window.__zA}; return (r.n===r.n0+1&&J(f)===J(window.__zA))||J(r);""",
-             pre=r"""await closeAll(); await cellAt(7,2); window.__zd1=draws().length; return true;""",
-             cdpjs=r"""const td=q('#grid td[data-r="7"][data-c="2"]'); if(td) td.scrollIntoView({block:'center'}); return J(CLK(td,true));"""),
+             # 앞 단계 화살표가 C8 위 가장자리에 있어 칸 가운데를 누르면 도형 메뉴가 뜬다 - 도형 고름을 풀고 칸 왼쪽 아래 가까이를 누른다(오른쪽 아래는 채우기 손잡이)
+             pre=r"""await closeAll(); S.drawSel=null; await cellAt(7,2); window.__zd1=draws().length; return true;""",
+             cdpjs=r"""const td=q('#grid td[data-r="7"][data-c="2"]'); if(!td) return J([]); td.scrollIntoView({block:'center'}); const R=td.getBoundingClientRect(), x=Math.round(R.left+6), y=Math.round(R.bottom-4); return J([MS('mouseMoved',x,y,'none',0),MS('mousePressed',x,y,'right',2,1),MS('mouseReleased',x,y,'right',0,1)]);"""),
         step(a, "A1:B4 고른 뒤 ＋ 넣기 ▾(실제 누름) → 패널에 차트 타일(.tile[data-ins=chart:column])",
              r"""await until(()=>q('.menu .inspanel'),2000); await w(200); const r={tile:!!q('.menu .tile[data-ins="chart:column"]'), charts:qa('.menu .tile[data-ins^="chart:"]').map(b=>b.dataset.ins).slice(0,6), sel:J(S.sel)}; return r.tile||J(r);""",
              pre=r"""await closeAll(); await cellAt(0,0); X.selectCell(3,1,true); await w(200); window.__zd2=draws().length; await showTool(INSBTN); return true;""",
