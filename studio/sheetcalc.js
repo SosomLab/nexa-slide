@@ -252,7 +252,7 @@
   function pcFlags(src) {
     const e = pcEntry(src);
     if (e.dyn === null) {
-      let T = []; try { T = tokenize(src); if (!e.a && !e.bad) e.T = T; } catch (err) { /* 문법 오류 */ }
+      let T = []; try { T = tokenize(src); if (!e.a && !e.bad) e.T = T; } catch (err) { if (err instanceof RangeError) throw err; }  // 문법 오류(스택 넘침은 기억하지 않고 던진다)
       e.dyn = T.some((t) => (t[0] === "fn" && DYN.has(t[1])) || (t[0] === "ref" && t.length > 3));
       e.soft = !e.dyn && T.some((t) => t[0] === "fn" && SOFT.has(t[1]));
     }
@@ -261,16 +261,98 @@
   /** 수식 글 → 구문 트리(기억) - 문법 오류면 parse 가 던진 것과 같은 것을 던진다(FErr 는 새 것) */
   function parseC(src, M) {
     const e = pcEntry(src, M);
-    if (!e.a && !e.bad) { const T = e.T; e.T = null; try { e.a = parse(src, T || undefined); } catch (err) { e.bad = true; e.x = err; } }
+    if (!e.a && !e.bad) { const T = e.T; e.T = null; try { e.a = parse(src, T || undefined); } catch (err) { if (err instanceof RangeError) throw err; e.bad = true; e.x = err; } }
     if (e.bad) throw e.x instanceof FErr ? new FErr(e.x.code) : e.x;
     return e.a;
+  }
+
+  // ---------------------------------------------------------------- 부분 재계산 의존 색인(recalc retain - 바뀐 칸에 기대는 수식만 다시 계산)
+  // 수식 칸 id → 계산 중 읽은 것(칸 키 · 사각형 · 탭 크기 · 늘 다시 계산)과 그 역방향. 칸 키 = (탭 번호·2^24 + 행)·2^15 + 열(수 - 문자열을 만들지 않는다).
+  // 사각형은 같은 것을 하나로 모으고(사각형 → 기대는 id 집합) 탭별 행 띠(32행) 색인에 올린다 - 띠를 64개 넘게 걸치면 좁은 열(8열 안)은 열 띠(8열) 색인, 아니면 탭별 큰 목록.
+  const INF = 1e9, BAND = 5, BANDMAX = 64, CBAND = 3;
+  /** 기록 배열의 칸 키만 */
+  function ptsOf(a) { const o = []; for (let i = 0; i < a.length; ) { const t = a[i]; if (t >= 0) { o.push(t); i++; } else i += t === -1 ? 6 : 4; } return o; }
+  class DepIx {
+    constructor() { this.lz = []; this.H = new Map(); this.S = new Map(); this.F = new Map(); this.P = new Map(); this.R = new Map(); this.B = new Map(); this.CB = new Map(); this.BIG = new Map(); this.Q = new Map(); this.Dm = new Map(); this.W = new Set(); }
+    sx(id) { if (id === this.li) return this.lx; let x = this.S.get(id); if (x === undefined) { x = this.S.size; this.S.set(id, x); } this.li = id; this.lx = x; return x; }
+    key(id, r, c) { return r < 0 || c < 0 || r >= 16777216 || c >= 32768 ? -1 : (this.sx(id) * 16777216 + r) * 32768 + c; }
+    /** 계산이 끝난 칸의 기록 - 전체 계산 중에는 모아 두고(lz) 부분 길에서 처음 쓸 때 색인에 올린다(전체 계산을 덜 느리게) */
+    put(id, fr) { if (this.lz) this.lz.push(id, fr); else this.add(id, fr); }
+    flush() { const l = this.lz; if (!l) return; this.lz = null; for (let i = 0; i < l.length; i += 2) this.add(l[i], l[i + 1]); }
+    add(id, fr) {
+      if (this.F.has(id)) this.drop(id);
+      this.F.set(id, fr);
+      const a = fr.a; fr.e = []; fr.qe = [];
+      for (let i = 0; i < a.length; ) {
+        const t = a[i];
+        if (t >= 0) { i++; const o = this.P.get(t); if (o === undefined) this.P.set(t, id); else if (o === id) continue; else if (typeof o === "string") this.P.set(t, new Set([o, id])); else o.add(id); continue; }
+        if (t === -1) {
+          const rk = a[i + 1] + "," + a[i + 2] + "," + a[i + 3] + "," + a[i + 4] + "," + a[i + 5];
+          let e = this.R.get(rk);
+          if (!e) { e = { s: a[i + 1], r1: a[i + 2], c1: a[i + 3], r2: a[i + 4], c2: a[i + 5], ids: new Set() }; this.R.set(rk, e); this.place(e); }
+          if (!e.ids.has(id)) { e.ids.add(id); fr.e.push(e); }
+          i += 6; continue;
+        }
+        let m = this.Q.get(a[i + 1]); if (!m) this.Q.set(a[i + 1], (m = new Map()));
+        const qk = a[i + 2] + "," + a[i + 3]; let e = m.get(qk);
+        if (!e) m.set(qk, (e = { r: a[i + 2], c: a[i + 3], ids: new Set() }));
+        if (!e.ids.has(id)) { e.ids.add(id); fr.qe.push(e); }
+        i += 4;
+      }
+      if (fr.d) for (const x of fr.d) { let m = this.Dm.get(x); if (!m) this.Dm.set(x, (m = new Set())); m.add(id); }
+      if (fr.w) this.W.add(id);
+    }
+    drop(id) {
+      const fr = this.F.get(id); if (!fr) return;
+      this.F.delete(id);
+      const a = fr.a;
+      for (let i = 0; i < a.length; ) { const t = a[i]; if (t >= 0) { i++; const o = this.P.get(t); if (o === id) this.P.delete(t); else if (o && typeof o !== "string") { o.delete(id); if (!o.size) this.P.delete(t); } } else i += t === -1 ? 6 : 4; }
+      for (const e of fr.e) e.ids.delete(id);
+      for (const e of fr.qe) e.ids.delete(id);
+      if (fr.d) for (const x of fr.d) { const m = this.Dm.get(x); if (m) m.delete(id); }
+      this.W.delete(id);
+    }
+    place(e) {
+      const at = (M, s) => { let m = M.get(s); if (!m) M.set(s, (m = new Map())); return m; }, put = (m, b) => { const l = m.get(b); if (l) l.push(e); else m.set(b, [e]); };
+      const b1 = e.r1 >> BAND, b2 = e.r2 >= INF ? INF : e.r2 >> BAND;
+      if (b2 - b1 < BANDMAX) { const m = at(this.B, e.s); for (let b = b1; b <= b2; b++) put(m, b); }
+      else if (e.c2 < INF && e.c2 - e.c1 < 8) { const m = at(this.CB, e.s); for (let b = e.c1 >> CBAND; b <= e.c2 >> CBAND; b++) put(m, b); }
+      else { const l = this.BIG.get(e.s); if (l) l.push(e); else this.BIG.set(e.s, [e]); }
+    }
+    /** 넘칠 수 있는 기준 칸(동적 배열 · INDEX · XLOOKUP)이 (탭 번호 s, r, c) 에서 바뀌면 - 그 오른쪽 아래의 빈 칸을 읽은 수식 id 마다 hit(id)(계산 중 그 기준 칸을 먼저 계산했을 수 있다 - spilled).
+     *  돌려줌 = 살펴본 항목 수 */
+    anch(s, r, c, hit) {
+      const m = this.Q.get(s); if (!m) return 0;
+      for (const e of m.values()) if (e.ids.size && e.r >= r && e.c >= c) for (const id of e.ids) hit(id);
+      return m.size;
+    }
+    /** 칸 (탭 번호 s, r, c) 를 읽는 수식 id 마다 hit(id) - 돌려줌 = 살펴본 사각형 수(조회 작업 상한) */
+    look(s, r, c, hit) {
+      const k = r < 16777216 && c < 32768 ? (s * 16777216 + r) * 32768 + c : -1, o = k < 0 ? undefined : this.P.get(k);
+      if (o !== undefined) { if (typeof o === "string") hit(o); else for (const id of o) hit(id); }
+      let ops = 0;
+      const scan = (l) => { if (!l) return; ops += l.length; for (const e of l) if (e.ids.size && r >= e.r1 && r <= e.r2 && c >= e.c1 && c <= e.c2) for (const id of e.ids) hit(id); };
+      const b = this.B.get(s); if (b) scan(b.get(r >> BAND));
+      const cb = this.CB.get(s); if (cb) scan(cb.get(c >> CBAND));
+      scan(this.BIG.get(s));
+      return ops;
+    }
   }
 
   // ---------------------------------------------------------------- 계산기
   /** LAMBDA 값 - 매개변수 이름·본문·만든 곳의 LET 이름 묶음 */
   class Lam { constructor(params, body, scope) { this.params = params; this.body = body; this.scope = scope; } }
   class Calc {
-    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); this.rolls = 0; this.hols = new Map(); this.odd = 0; }
+    constructor(doc) { this.doc = doc; this.sheets = doc.sheets || []; this.memo = new Map(); this.busy = new Set(); this.at = []; this.dims = new Map(); this.spill = new Map(); this.anchors = new Map(); this.extent = new Map(); this.scope = []; this.names = new Map(); this.naming = new Set(); this.depth = 0; this.ids = []; this.links = new Map(); this.pend = new Set(); this.keep = null; this.cyc = 0; this.trail = []; this.skip = new Set(); this.todo = new Map(); this.rolls = 0; this.hols = new Map(); this.odd = 0; this.drec = null; this.dtop = null; this.dfr = []; this.spn = 0; }
+    // ---- 부분 재계산용 의존 기록(drec = DepIx - recalc retain 일 때만 켠다). dtop = 지금 계산 중인 수식 칸의 기록 {a 읽은 것(칸 키 · -1 사각형 탭 번호·r1·c1·r2·c2 · -2 넘침 의존 모서리 탭 번호·r·c), d 탭 크기를 본 탭 id, w 늘 다시 계산, m 칸별 기록 끔(범위 안), h 의존 사슬 높이}
+    /** 칸 하나를 읽었다(수식 · 상수 · 빈 칸 모두 - 빈 칸도 나중에 채워질 수 있다) */
+    note(s, r, c) { const f = this.dtop; if (f && !f.m) { const k = this.drec.key(s.id, r, c); if (k < 0) f.w = true; else f.a.push(k); } }
+    /** 사각형을 읽었다(끝 INF = 열·행 전체) */
+    noteBox(s, r1, c1, r2, c2) { const f = this.dtop; if (f && !f.m) f.a.push(-1, this.drec.sx(s.id), r1, c1, r2, c2); }
+    /** fn 안의 칸별 기록을 끈다(사각형 하나로 이미 적은 범위를 돌 때) - 그 안에서 새로 계산하는 수식 칸은 제 기록이 따로 있다 */
+    quiet(fn) { const f = this.dtop; if (f) f.m++; try { return fn(); } finally { if (f) f.m--; } }
+    /** 늘 다시 계산(시각 · 난수 · VBA 사용자 함수) */
+    wild() { if (this.dtop) this.dtop.w = true; }
     /** f(…) 의 f - LET 이름이나 이름 정의에 담긴 LAMBDA(없으면 null) */
     lamOf(nm, sh) {
       for (let i = this.scope.length - 1; i >= 0; i--) if (this.scope[i].has(nm)) { const v = this.scope[i].get(nm); return v instanceof Lam ? v : null; }
@@ -294,7 +376,7 @@
         const key = (owner ? owner.id : "") + "!" + nm;
         if (!this.names.has(key)) {
           const src = String(book[k]); let node;
-          try { node = parseC(src.replace(/^=/, "")); } catch (e) { node = ["err", e instanceof FErr ? e.code : "#NAME?"]; }
+          try { node = parseC(src.replace(/^=/, "")); } catch (e) { if (e instanceof RangeError) this.odd++; node = ["err", e instanceof FErr ? e.code : "#NAME?"]; }
           if (owner && (node[0] === "ref" || node[0] === "range") && node[1] == null) node = [node[0], owner.name, ...node.slice(2)];
           this.names.set(key, node);
         }
@@ -353,6 +435,7 @@
     }
     /** VBA 사용자 함수 부르기 - 칸 참조 인자는 Range(값·위치), 그 밖은 값. 못 쓰는 문법이면 #NAME?(엑셀이 저장한 값을 그대로 - recalc), 실행 오류는 #VALUE! */
     udf(name, args, sh) {
+      this.wild();  // VBA 가 무엇을 읽는지 모른다 - 늘 다시 계산
       const V = API.vba.lib, conv = (v) => (v instanceof FErr ? new V.CVErr(v.code) : v == null ? V.EMPTY : v);
       const vals = args.map((a) => {
         const d = this.deref(a, sh);
@@ -386,6 +469,7 @@
     /** 빈 칸(또는 넘친 칸)의 값 - 왼쪽 위의 동적 배열 수식을 먼저 계산해 넘친 값이 있으면 그것 */
     spilled(sh, r, c) {
       // 아직 계산하지 않은 기준 칸만 행 순서로(todo) - 이분으로 이 칸보다 위(ar ≤ r)인 앞부분만 보고, 계산이 끝난 것은 빼 나간다. 고르는 순서는 칸 순서 그대로(n)
+      { const f = this.dtop; if (f && !f.m) f.a.push(-2, this.drec.sx(sh.id), r, c); }  // 이 칸의 값은 왼쪽 위 기준 칸들의 넘침에 기댄다(그 기준 칸이 바뀌면 다시 계산 - DepIx.anch)
       let todo = this.todo.get(sh.id);
       if (!todo) { todo = this.anchorList(sh).filter((a) => !this.memo.has(sh.id + "!" + a[1])).sort((a, b) => a[0][0] - b[0][0] || a[3] - b[3]); this.todo.set(sh.id, todo); }
       if (!todo.length) { const hit = this.spill.get(sh.id + "!" + r + "," + c); return hit ? hit[0] : null; }  // 계산을 기다리는 기준 칸이 없다(넘침이 없는 탭 · 다 계산했다) - 고르기·지우기가 할 일이 없으니 넘친 값만 본다(결과 같음)
@@ -404,6 +488,7 @@
     spillOut(sh, k, v) {
       const [ar, ac] = parseRef(k), h = v.rows.length, w = v.rows[0].length, cells = sh.cells || {};
       if (h * w > 100000) return new FErr("#SPILL!");
+      this.noteBox(sh, ar, ac, ar + h - 1, ac + w - 1);  // 넘칠 자리 전체를 읽었다(#SPILL! 로 끝나도 - 막던 칸이 비면 다시 계산돼야 한다)
       for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) {
         if (!i && !j) continue;
         const raw = cells[colName(ac + j) + (ar + i + 1)];
@@ -412,13 +497,14 @@
         if (this.spill.has(sh.id + "!" + (ar + i) + "," + (ac + j))) { this.odd++; return new FErr("#SPILL!"); }  // 다른 넘침과 겹침 - 먼저 계산한 쪽이 이긴다(계산 순서에 기댄다 · odd)
       }
       for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) if (i || j) { const x = v.rows[i][j]; this.spill.set(sh.id + "!" + (ar + i) + "," + (ac + j), [x == null ? 0 : x, k, sh.id, colName(ac + j) + (ar + i + 1)]); }
-      this.extent.set(sh.id + "!" + k, [h, w]);
+      this.extent.set(sh.id + "!" + k, [h, w]); this.spn++;
       return v.rows[0][0];
     }
     sheet(name, cur) { if (name == null) return cur; return this.sheets.find((s) => String(s.name || "").toLowerCase() === name.toLowerCase()) || null; }
     /** 다시 계산하지 않고 저장된 값을 쓰는 수식 칸인가(수동 계산 · 시트 계산 - recalc 의 keep) */
     kept(sh, k) { if (!this.keep) return false; const raw = (sh.cells || {})[k]; return !!(raw && typeof raw === "object" && raw.f) && !!this.keep(sh, k, raw); }
     value(sh, r, c) {
+      if (this.dtop) this.note(sh, r, c);
       const k = colName(c) + (r + 1), raw = (sh.cells || {})[k];
       if (raw && typeof raw === "object" && raw.f) return this.cell(sh, k);
       if (raw && typeof raw === "object" && raw.sp && raw.v !== undefined && this.kept(sh, raw.sp)) return typeof raw.v === "string" && ERRS.includes(raw.v) ? new FErr(raw.v) : raw.v;  // 다시 계산하지 않는 동적 배열이 넘친 값
@@ -428,7 +514,11 @@
     }
     cell(sh, k) {
       const id = sh.id + "!" + k;
-      if (this.memo.has(id)) { if (this.pend.has(id)) for (const x of this.ids) this.pend.add(x); return this.memo.get(id); }
+      if (this.memo.has(id)) {
+        if (this.pend.has(id)) for (const x of this.ids) this.pend.add(x);
+        if (this.dtop) { const h = (this.drec.H.get(id) || 1) + 1; if (h > this.dtop.h) this.dtop.h = h; }  // 의존 사슬 높이(부분 길의 스택 깊이 안전 판단)
+        return this.memo.get(id);
+      }
       if (this.busy.has(id)) { this.cyc++; return new FErr("#REF!"); }
       if (this.kept(sh, k)) {  // 저장된 값 그대로(수동 계산에서 고치지 않은 수식 · 시트 계산의 다른 탭) - 넘친 범위 크기는 넘친 칸(sp)에서
         const sv = sh.cells[k].v, v = sv === undefined || sv === null ? null : typeof sv === "string" && ERRS.includes(sv) ? new FErr(sv) : sv;
@@ -441,9 +531,10 @@
         this.memo.set(id, v); this.trail.push(id); return v;
       }
       this.busy.add(id); this.at.push(parseRef(k)); this.ids.push(id);
+      let fr = null; if (this.drec) { fr = { a: [], d: null, w: false, m: 0, h: 1 }; this.dfr.push(fr); this.dtop = fr; }
       const f = sh.cells[k].f; let v;
       try {
-        let a; try { a = parseC(f.replace(/^=/, "")); } catch (e) { a = ["err", e instanceof FErr ? e.code : "#NAME?"]; }  // 구문 트리 - 수식 글 기억(parseC · 계산 사이에 남는다)
+        let a; try { a = parseC(f.replace(/^=/, "")); } catch (e) { if (e instanceof RangeError) this.odd++; a = ["err", e instanceof FErr ? e.code : "#NAME?"]; }  // 구문 트리 - 수식 글 기억(parseC · 계산 사이에 남는다)
         v = this.ev(a, sh);
         if (this.isDyn(sh.cells[k])) {
           if (isMulti(v)) v = this.spillOut(sh, k, v);
@@ -453,12 +544,17 @@
         if (v instanceof Rng) v = v.vals.length === 1 ? v.vals[0] : new FErr("#VALUE!");
         if (v == null) v = 0;
         if (!(v instanceof FErr)) v = fix(v);
-      } catch (e) { v = e instanceof FErr ? e : new FErr("#VALUE!"); }
+      } catch (e) {
+        if (e instanceof RangeError) this.odd++;  // 스택 넘침 - 어느 칸이 #VALUE! 가 되는지가 계산 순서에 기댄다(남기지 않는다)
+        v = e instanceof FErr ? e : new FErr("#VALUE!");
+      }
       this.busy.delete(id); this.at.pop(); this.ids.pop(); this.memo.set(id, v); this.trail.push(id);
+      if (fr) { this.dfr.pop(); this.dtop = this.dfr.length ? this.dfr[this.dfr.length - 1] : null; this.drec.H.set(id, fr.h); if (this.dtop && fr.h + 1 > this.dtop.h) this.dtop.h = fr.h + 1; this.drec.put(id, fr); }
       if (!this.busy.size) this.skip.clear();  // 맨 바깥 칸을 다 계산했다 - 순환으로 미뤘던 미리 계산을 다시 해 볼 수 있다
       return v;
     }
     dim(s) {
+      if (this.dtop) (this.dtop.d || (this.dtop.d = [])).push(s.id);  // 탭 크기에 기댄다(크기가 바뀌면 다시 계산)
       if (!this.dims.has(s.id)) { let rr = 0, cc = 0; for (const k of Object.keys(s.cells || {})) { const p = parseRef(k); if (p) { rr = Math.max(rr, p[0] + 1); cc = Math.max(cc, p[1] + 1); } } this.dims.set(s.id, [rr, cc]); }
       return this.dims.get(s.id);
     }
@@ -469,8 +565,9 @@
     }
     rng(n, sh) {
       const s = this.sheet(n[1], sh); if (!s) throw new FErr("#REF!");
-      const [r1, c1, r2, c2] = this.bounds(n, s), rows = [];
-      for (let r = r1; r <= r2; r++) { const row = []; for (let c = c1; c <= c2; c++) row.push(this.value(s, r, c)); rows.push(row); }
+      const [r1, c1, r2, c2] = this.bounds(n, s), rows = [], f = this.dtop;
+      if (f) { if (!f.m) { const x = this.drec.sx(s.id), R2 = n[4] < 0 ? INF : r2, C2 = n[5] < 0 ? INF : c2; f.a.push(-1, x, r1, c1, R2, C2, -2, x, R2, C2); } f.m++; }  // 사각형 하나로 적고 안쪽 칸별 기록은 끈다(빈 칸 넘침 의존은 오른쪽 아래 모서리 하나로 - q)
+      try { for (let r = r1; r <= r2; r++) { const row = []; for (let c = c1; c <= c2; c++) row.push(this.value(s, r, c)); rows.push(row); } } finally { if (f) f.m--; }
       return new Rng(rows);
     }
     ev(n, sh) {
@@ -483,6 +580,7 @@
         case "spill": {  // H2# - 그 칸의 동적 배열이 넘친 범위 전체
           const s = this.sheet(n[1], sh); if (!s) throw new FErr("#REF!");
           const key = colName(n[3]) + (n[2] + 1), raw = (s.cells || {})[key];
+          this.note(s, n[2], n[3]);  // 기준 칸(value 를 거치지 않는다)
           if (raw && typeof raw === "object" && raw.f) this.cell(s, key);
           const [h, w] = this.extent.get(s.id + "!" + key) || [0, 0]; if (!h) throw new FErr("#REF!");
           return this.rng(["range", n[1], n[2], n[3], n[2] + h - 1, n[3] + w - 1], sh);
@@ -571,7 +669,7 @@
         const A = n[2], txt = toStr(this.one(A, 0, sh)).trim(), a1 = A.length > 1 ? toBool(this.one(A, 1, sh)) : true;
         let node;
         if (!a1) node = r1c1(txt, this.at.length ? this.at[this.at.length - 1] : [0, 0]);
-        else { try { node = parseC(txt); } catch (e) { throw new FErr("#REF!"); } }
+        else { try { node = parseC(txt); } catch (e) { if (e instanceof RangeError) this.odd++; throw new FErr("#REF!"); } }
         if (node && node[0] === "name") { const d = this.deref(node, sh); if (d !== node && (d[0] === "ref" || d[0] === "range")) node = d; }  // 이름 정의 INDIRECT("매출")
         if (!node || (node[0] !== "ref" && node[0] !== "range")) throw new FErr("#REF!");
         return node;
@@ -779,11 +877,14 @@
       const s = c.sheet(a[1], sh); if (!s) throw new FErr("#REF!");
       const [r1, c1, r2, c2] = a[0] === "ref" ? [a[2], a[3], a[2], a[3]] : c.bounds(a, s);
       const hid = rowSetOf(s.filter && s.filter.rows); if (k > 100) for (const x of rowSetOf(s.hiddenRows)) hid.add(x);
-      const rows = [], cells = s.cells || {};
-      for (let r = r1; r <= r2; r++) {
-        if (hid.has(String(r + 1))) continue;
-        for (let cc = c1; cc <= c2; cc++) { const raw = cells[colName(cc) + (r + 1)]; if (raw && typeof raw === "object" && raw.f && /\b(?:SUBTOTAL|AGGREGATE)\s*\(/i.test(raw.f)) continue; rows.push([c.value(s, r, cc)]); }
-      }
+      const rows = [], cells = s.cells || {}, full = a[0] === "range";
+      c.noteBox(s, r1, c1, full && a[4] < 0 ? INF : r2, full && a[5] < 0 ? INF : c2);  // 범위 하나로 적고(숨긴 행 · 필터는 구조 서명) 칸별 기록은 끈다
+      c.quiet(() => {
+        for (let r = r1; r <= r2; r++) {
+          if (hid.has(String(r + 1))) continue;
+          for (let cc = c1; cc <= c2; cc++) { const raw = cells[colName(cc) + (r + 1)]; if (raw && typeof raw === "object" && raw.f && /\b(?:SUBTOTAL|AGGREGATE)\s*\(/i.test(raw.f)) continue; rows.push([c.value(s, r, cc)]); }
+        }
+      });
       return ["arr", new Rng(rows.length ? rows : [[null]])];
     });
     return FUNCS[fn](c, args, sh);
@@ -879,8 +980,8 @@
       const t = toStr(st);
       return (t ? tabRef(t) : "") + "!" + s;  // 빈 글이어도 ! 를 붙인다(엑셀 실측 - !$C$2)
     },
-    RAND: () => Math.random(),
-    RANDBETWEEN: (c, A, sh) => { const lo = Math.ceil(toNum(c.one(A, 0, sh))), hi = Math.floor(toNum(c.one(A, 1, sh))); if (lo > hi) throw new FErr("#NUM!"); return lo + Math.floor(Math.random() * (hi - lo + 1)); },
+    RAND: (c) => { c.wild(); return Math.random(); },
+    RANDBETWEEN: (c, A, sh) => { c.wild(); const lo = Math.ceil(toNum(c.one(A, 0, sh))), hi = Math.floor(toNum(c.one(A, 1, sh))); if (lo > hi) throw new FErr("#NUM!"); return lo + Math.floor(Math.random() * (hi - lo + 1)); },
     CONCAT: concatF, CONCATENATE: concatF,
     TEXTJOIN: (c, A, sh) => { const dv = c.ev(A[0], sh), ds = (dv instanceof Rng ? dv.vals : [dv]).map(toStr), skip = toBool(c.one(A, 1, sh)), parts = []; for (const a of A.slice(2)) { const v = c.ev(a, sh); for (const x of v instanceof Rng ? v.vals : [v]) { const s = toStr(x); if (s || !skip) parts.push(s); } } return parts.reduce((o, p, i) => (i ? o + ds[(i - 1) % ds.length] + p : p), ""); },  // 구분자 배열이면 돌아가며(엑셀 실측)
     LEFT: (c, A, sh) => toStr(c.one(A, 0, sh)).slice(0, A.length > 1 ? n0(c, A, sh, 1) : 1),
@@ -899,8 +1000,8 @@
       const v = c.one(A, 0, sh), f = toStr(c.one(A, 1, sh)); let x; try { x = toNum(v); } catch (e) { return NF.text(toStr(v), f); }
       const r = NF.format(x, f); if (r.bad) throw new FErr("#VALUE!"); return r.text;
     },
-    TODAY: () => serial(new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()))),
-    NOW: () => { const t = new Date(); return serial(new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()))) + (t.getHours() * 3600 + t.getMinutes() * 60 + t.getSeconds()) / 86400; },
+    TODAY: (c) => { c.wild(); return serial(new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()))); },
+    NOW: (c) => { c.wild(); const t = new Date(); return serial(new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()))) + (t.getHours() * 3600 + t.getMinutes() * 60 + t.getSeconds()) / 86400; },
     DATE: (c, A, sh) => { let y = n0(c, A, sh, 0); const m = n0(c, A, sh, 1), d = n0(c, A, sh, 2); if (y < 1900) y += 1900; return serial(addMonths(new Date(Date.UTC(y, 0, 1)), m - 1)) + d - 1; },
     YEAR: (c, A, sh) => dateOf(c.one(A, 0, sh)).getUTCFullYear(), MONTH: (c, A, sh) => dateOf(c.one(A, 0, sh)).getUTCMonth() + 1, DAY: (c, A, sh) => dateOf(c.one(A, 0, sh)).getUTCDate(),
     WEEKDAY: (c, A, sh) => {  // 방식 1 일=1 · 2 월=1 · 3 월=0 · 11~17 월~일=1 · 그 밖 #NUM! · 음수 날짜 #NUM!
@@ -1084,7 +1185,7 @@
   function holidays(c, A, i, sh) {
     if (i >= A.length || (A[i][0] === "lit" && A[i][1] == null)) return new Set();
     const key = holKey(c, A[i], sh), book = key && c.hols.get(key[0]), hit = book && book.get(key[1]);
-    if (hit && hit[0] === c.rolls) return hit[1];
+    if (hit && hit[0] === c.rolls) { if (c.dtop) { const b = key[1].split(",").map(Number); c.noteBox(key[0], b[0], b[1], b[2], b[3]); } return hit[1]; }  // 기억에서 꺼내도 읽은 범위는 적는다(열 전체면 탭 크기는 holKey 의 bounds 가 적었다)
     const cyc0 = c.cyc, rolls0 = c.rolls, hol = new Set(c.area(A[i], sh).vals.filter((v) => v != null && v !== "").map((v) => Math.trunc(toNum(v))));
     if (key && c.cyc === cyc0 && c.rolls === rolls0 && !c.pend.size) { if (!c.hols.has(key[0])) c.hols.set(key[0], new Map()); c.hols.get(key[0]).set(key[1], [rolls0, hol]); }
     return hol;
@@ -1534,7 +1635,7 @@
       return f ? "{" + r.rows.map((row) => row.map((x) => v2t(x, true)).join(",")).join(";") + "}" : r.vals.map((x) => v2t(x, false)).join(", ");
     },
     VALUETOTEXT: (c, A, sh) => { let v; try { v = c.one(A, 0, sh); } catch (e) { if (!(e instanceof FErr)) throw e; v = e; } const f = Math.trunc(toNum(opt(c, A, 1, sh, 0))); if (f !== 0 && f !== 1) throw new FErr("#VALUE!"); return v2t(v, f === 1); },
-    ISFORMULA: (c, A, sh) => { const n = refOf(c, A[0], sh); if (!n) throw new FErr("#VALUE!"); const s = c.sheet(n[1], sh), raw = s && (s.cells || {})[colName(n[3]) + (n[2] + 1)]; return !!(raw && typeof raw === "object" && raw.f); },
+    ISFORMULA: (c, A, sh) => { const n = refOf(c, A[0], sh); if (!n) throw new FErr("#VALUE!"); const s = c.sheet(n[1], sh), raw = s && (s.cells || {})[colName(n[3]) + (n[2] + 1)]; if (s) c.note(s, n[2], n[3]); return !!(raw && typeof raw === "object" && raw.f); },
     ISREF: (c, A, sh) => !!refOf(c, A[0], sh),
     "ERROR.TYPE": (c, A, sh) => { try { c.one(A, 0, sh); } catch (e) { if (e instanceof FErr && ETYPE[e.code]) return ETYPE[e.code]; throw e; } throw new FErr("#N/A"); },
     TYPE: (c, A, sh) => {
@@ -1559,7 +1660,7 @@
       if (info === "col") return k + 1;
       if (info === "address") return (s === sh ? "" : tabRef(s.name) + "!") + "$" + colName(k) + "$" + (r + 1);
       if (info === "contents") { const v = c.value(s, r, k); if (v instanceof FErr) throw v; return v == null ? 0 : v; }
-      if (info === "type") { const raw = (s.cells || {})[colName(k) + (r + 1)]; if (raw && typeof raw === "object" && raw.f) return "v"; const v = c.value(s, r, k); return v == null ? "b" : typeof v === "string" ? "l" : "v"; }  // 빈 칸 b · 글 l · 그 밖(숫자 · 수식) v
+      if (info === "type") { c.note(s, r, k); const raw = (s.cells || {})[colName(k) + (r + 1)]; if (raw && typeof raw === "object" && raw.f) return "v"; const v = c.value(s, r, k); return v == null ? "b" : typeof v === "string" ? "l" : "v"; }  // 빈 칸 b · 글 l · 그 밖(숫자 · 수식) v
       throw new FErr("#VALUE!");
     },
   });
@@ -1693,24 +1794,188 @@
   });
   function unknownName(f, c, sh) { try { return tokenize(f.replace(/^=/, "")).some((t) => t[0] === "name" && !c.named(t[1].toUpperCase(), sh)); } catch (e) { return true; } }  // 정의를 모르는 이름(names 없이 가져온 문서)
   function unknownFn(f) { try { const src = f.replace(/^=/, ""); parse(src); return tokenize(src).some((t) => t[0] === "fn" && !FUNCS[t[1]]); } catch (e) { return true; } }
-  /** 모든 탭의 수식 칸 v 를 계산값으로 - 바뀐 칸 수.
-   *  opt.keep(탭, 칸, raw) 가 참인 수식 칸은 다시 계산하지 않고 저장된 v 를 그대로 쓴다(엑셀 수동 계산 - 고친 칸만 · 시트 계산 Shift+F9 - 다른 탭은 그대로) */
-  function recalc(doc, opt) {
-    KEPT = null;  // 문서가 바뀐다 - 남긴 계산기는 낡았다(아래 retain)
-    const c = new Calc(doc); let changed = 0; const noTables = !(doc.sheets || []).some((s) => s.tables && s.tables.length);
-    c.keep = (opt && opt.keep) || null;
-    for (const sh of doc.sheets || []) for (const [k, raw] of Object.entries(sh.cells || {})) {
-      if (!raw || typeof raw !== "object" || !raw.f) continue;
+  /** 수식 칸 v 쓰기(전체 길 · 부분 길 같은 루프) - 모든 수식 칸 c.cell(부분 길이면 memo 에 다 있다) → 옛 값 유지 규칙 → raw.v. 바뀐 칸 수. F = 부분 길이 모아 둔 수식 칸(문서 순서 그대로 - 없으면 여기서 모은다) */
+  function writeBack(doc, c, F) {
+    let changed = 0; const noTables = !(doc.sheets || []).some((s) => s.tables && s.tables.length);
+    if (!F) { F = []; for (const sh of doc.sheets || []) for (const [k, raw] of Object.entries(sh.cells || {})) if (raw && typeof raw === "object" && raw.f) F.push(sh, k, raw); }
+    for (let i = 0; i < F.length; i += 3) {
+      const sh = F[i], k = F[i + 1], raw = F[i + 2];
       if (c.keep && c.keep(sh, k, raw)) continue;
-      let v = c.cell(sh, k); if (c.pend.has(sh.id + "!" + k)) continue;  // VBA 결과를 기다리는 칸 - 지금 값을 그대로(결과가 오면 다시 계산)
+      let v = c.cell(sh, k); if (c.pend.size && c.pend.has(sh.id + "!" + k)) continue;  // VBA 결과를 기다리는 칸 - 지금 값을 그대로(결과가 오면 다시 계산)
       v = v instanceof FErr ? v.code : v;
       if (v === "#NAME?" && raw.v != null && raw.v !== "#NAME?" && (unknownFn(raw.f) || unknownName(raw.f, c, sh))) continue;  // 매크로(VBA) 사용자 함수·정의를 모르는 이름 - 엑셀이 마지막에 계산한 값을 그대로
       if (v === "#REF!" && noTables && raw.f.includes("[") && raw.v != null && raw.v !== "#REF!") continue;  // 표 정의 없이 가져온 옛 문서의 구조적 참조 - 엑셀 값을 그대로
       if (raw.v !== v) { raw.v = v; changed++; }
     }
-    const st = { shape: 0 }, n = syncSpill(doc, c, st);
-    if (opt && opt.retain && !c.keep && !c.pend.size && !c.cyc && !c.rolls && !c.odd && !st.shape) KEPT = { doc, c };
+    return changed;
+  }
+  /** 모든 탭의 수식 칸 v 를 계산값으로 - 바뀐 칸 수.
+   *  opt.keep(탭, 칸, raw) 가 참인 수식 칸은 다시 계산하지 않고 저장된 v 를 그대로 쓴다(엑셀 수동 계산 - 고친 칸만 · 시트 계산 Shift+F9 - 다른 탭은 그대로)
+   *  opt.retain(화면) - 끝난 계산기를 남기고(조건부 서식 · 조각 계산), 의존 기록을 남겨 다음 recalc 는 바뀐 칸에 기대는 수식만 다시 계산한다(부분 길 - incRecalc).
+   *  부분 길은 언제나 전체 재계산과 같은 결과여야 한다 - 조금이라도 의심스러우면 전체로 떨어진다(API.incStat.why). API.incOff = 부분 길 끄개(남긴 상태도 건드리지 않는다) */
+  function recalc(doc, opt) {
+    KEPT = null;  // 문서가 바뀐다 - 남긴 계산기는 낡았다(아래 retain)
+    const t0 = clock(), keep = (opt && opt.keep) || null, retain = !!(opt && opt.retain), off = !!API.incOff;
+    let why = off ? "incOff" : keep ? "keep" : !retain ? "retain 아님" : !INCST ? "앞 계산: " + INCWHY : null;
+    if (!why) {
+      const ref = API.incVerify ? JSON.parse(JSON.stringify(doc)) : null;  // 검증 모드(시험 전용) - 계산 전 사본을 전체 계산해 견준다
+      const r = incRecalc(doc, INCST, t0);
+      if (typeof r === "number") { if (ref) incCheck(doc, ref, r); return r; }
+      why = r;
+    }
+    if (!off) INCST = null;
+    const rec = retain && !keep && !off, c = new Calc(doc);
+    c.keep = keep; if (rec) c.drec = new DepIx();
+    const ix = c.drec, changed = writeBack(doc, c), st = { shape: 0 }, n = syncSpill(doc, c, st);
+    c.drec = null; c.dtop = null;  // 기록은 recalc 안에서만(조건부 서식 · 조각 계산은 적지 않는다)
+    const clean = retain && !keep && !c.pend.size && !c.cyc && !c.rolls && !c.odd && !st.shape;
+    if (clean) KEPT = { doc, c };
+    if (rec) {
+      if (!clean) INCWHY = c.pend.size ? "VBA 대기" : c.cyc ? "순환" : c.rolls ? "미리 계산 되돌림" : c.odd ? "계산 순서" : "넘친 칸 모양";
+      else { const I = incState(doc, c, ix); if (I.hmax > HCAP) INCWHY = "사슬 깊음 " + I.hmax; else INCST = I; }
+    } else if (!off) INCWHY = keep ? "keep" : "retain 아님";
+    API.incStat = { path: "full", why, d: null, ms: clock() - t0 };
     return changed + n;
+  }
+  // ---- 부분 재계산(recalc retain) - 깨끗하게 끝난 전체 재계산(남김 조건 그대로)의 계산기 · 의존 색인 · 입력 서명 · 구조 서명을 남긴다(INCST - forget 은 건드리지 않는다 · setVba · 다른 recalc 는 버린다).
+  // 다음 recalc 는 서명으로 바뀐 칸을 찾고(문서 객체가 달라도 - 실행 취소) 그 칸을 읽는 수식과 그 추이적 폐포만 다시 계산한 뒤, 전체 길과 같은 쓰기 루프를 돈다.
+  // 입력 서명(칸 키 → 서명): 수식 = FSig(수식 글 · da · sp) · 넘친 칸 = SSig(기준 칸) · 값 없는 칸(서식만 · null) = 표지(없는 칸과 값이 같다 - 키는 탭 크기에 든다) · 상수 = 값 그대로(=== 로 형까지).
+  // 비교는 칸 raw 와 필드끼리(sigSame) - 수식 글을 이어 붙인 새 글을 만들지 않는다(같은 문서 객체면 글 비교도 같은 글 하나)
+  const SIG_N = "\u0000N", SIG_E = "\u0000E";
+  class FSig { constructor(raw) { this.f = raw.f; this.da = !!raw.da; this.sp = raw.sp || null; } }
+  class SSig { constructor(raw) { this.sp = raw.sp; } }
+  const clock = () => (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now());
+  function sigOf(raw) {
+    if (raw === undefined || raw === null) return SIG_N;
+    if (typeof raw !== "object") return typeof raw === "string" && raw.charCodeAt(0) === 0 ? "\u0000C" + raw : raw;
+    if (raw.f) return new FSig(raw);
+    if (raw.sp) return new SSig(raw);
+    const v = raw.v;
+    if (v === undefined || v === null) return SIG_E;
+    return typeof v === "string" && v.charCodeAt(0) === 0 ? "\u0000C" + v : v;
+  }
+  /** 옛 서명 o 와 지금 칸 raw 가 같은가 */
+  function sigSame(o, raw) {
+    if (o instanceof FSig) return !!raw && typeof raw === "object" && !!raw.f && raw.f === o.f && !!raw.da === o.da && (raw.sp || null) === o.sp;
+    if (o instanceof SSig) return !!raw && typeof raw === "object" && !raw.f && !!raw.sp && raw.sp === o.sp;
+    if (raw && typeof raw === "object" && (raw.f || raw.sp)) return false;
+    return sigOf(raw) === o;
+  }
+  const sigF = (s) => s instanceof FSig;
+  const sigSp = (s) => s instanceof SSig || (s instanceof FSig && !!s.sp);
+  /** 넘칠 수 있는 기준 칸인가(동적 배열 · da · INDEX · XLOOKUP - Calc.anchorList 와 같은 판정) */
+  const rawAnchor = (raw) => !!raw.da || pcFlags(String(raw.f).replace(/^=/, "")).dyn || pcFlags(String(raw.f).replace(/^=/, "")).soft;
+  const sigAnchor = (s) => s instanceof FSig && rawAnchor(s);
+  /** 값으로 견줄 것 - 값 없는 칸 · 없는 칸은 같다(서명 객체는 바뀐 칸에서만 견주므로 늘 다름) */
+  const sigV = (s) => (s === undefined || s === SIG_N || s === SIG_E ? undefined : s);
+  /** 계산이 읽는 문서 수준 설정 - 탭(id · 이름 · 순서 · 탭 이름 정의 · 표 · 숨긴 행 · 필터로 가린 행) · 문서 이름 정의 */
+  const structSig = (doc) => JSON.stringify([(doc.sheets || []).map((s) => [s.id, s.name, s.names || null, s.tables || null, s.hiddenRows || null, s.filter ? s.filter.rows || null : null]), doc.names || null]);
+  function dimScan(cells) { let rr = 0, cc = 0; for (const k of Object.keys(cells || {})) { const p = parseRef(k); if (p) { rr = Math.max(rr, p[0] + 1); cc = Math.max(cc, p[1] + 1); } } return [rr, cc]; }
+  /** 탭 크기에 기대는 수식이 있는 탭은 크기를 남긴다(다음 비교) */
+  function dimKeep(doc, I) { for (const sh of doc.sheets || []) { const m = I.ix.Dm.get(sh.id); if (m && m.size && !I.dims.has(sh.id)) I.dims.set(sh.id, dimScan(sh.cells)); } }
+  function incState(doc, c, ix) {
+    const sig = new Map(); let nf = 0;
+    for (const sh of doc.sheets || []) { const m = new Map(), cells = sh.cells || {}; for (const k of Object.keys(cells)) { const s = sigOf(cells[k]); m.set(k, s); if (sigF(s)) nf++; } sig.set(sh.id, m); }
+    let hmax = 0; for (const h of ix.H.values()) if (h > hmax) hmax = h;
+    const I = { c, ix, sig, nf, hmax, dims: new Map(c.dims), struct: structSig(doc) };
+    dimKeep(doc, I);
+    return I;
+  }
+  // 의존 사슬 높이 상한 - 이보다 깊으면 전체 계산 자체가 계산 순서에 따라 스택 넘침(#VALUE! · #NAME?)을 낼 수 있어(실측: 일정표 꼴 수식 사슬 약 310 칸에서 넘침)
+  // 부분 길(다른 순서 · 얕은 재귀)과 같은 결과를 보장할 수 없다 - 부분 길을 쓰지 않는다. 실제 일정표 최대 39
+  const HCAP = 100;
+  let INCST = null, INCWHY = "처음";
+  /** 부분 길 - 성공하면 바뀐 칸 수(전체 길과 같은 뜻), 전체로 떨어지면 그 까닭(글). 문서는 쓰기 루프 앞에서는 건드리지 않는다 */
+  function incRecalc(doc, I, t0) {
+    const c = I.c, ix = I.ix, sheets = doc.sheets || [];
+    if (structSig(doc) !== I.struct) return "구조";
+    ix.flush();
+    // 1) 바뀐 칸 - [탭 id, 칸, 옛 서명, 새 서명(없어지면 undefined)]
+    const ch = [], nd = new Map(), redo = new Set(), F = [], keyCh = new Set(), fCh = new Set(); let spN = 0;
+    for (const sh of sheets) {
+      const M = I.sig.get(sh.id), cells = sh.cells || {}, d0 = I.dims.get(sh.id), dm = d0 ? [d0[0], d0[1]] : null; let seen = 0;
+      if (!M) return "구조";
+      if (dm) nd.set(sh.id, dm);
+      const ks = Object.keys(cells);
+      for (let j = 0; j < ks.length; j++) {
+        const k = ks[j], raw = cells[k], o = M.get(k);
+        if (raw && typeof raw === "object") { if (raw.sp) spN++; if (raw.f) F.push(sh, k, raw); }
+        if (o === undefined) { const s = sigOf(raw); ch.push([sh.id, k, undefined, s]); keyCh.add(sh.id); if (sigF(s)) fCh.add(sh.id); if (dm) { const p = parseRef(k); if (p) { dm[0] = Math.max(dm[0], p[0] + 1); dm[1] = Math.max(dm[1], p[1] + 1); } } }
+        else { seen++; if (!sigSame(o, raw)) { const s = sigOf(raw); ch.push([sh.id, k, o, s]); if (sigF(o) || sigF(s)) fCh.add(sh.id); } }
+      }
+      if (seen !== M.size) for (const [k, o] of M) if (!(k in cells)) { ch.push([sh.id, k, o, undefined]); keyCh.add(sh.id); if (sigF(o)) fCh.add(sh.id); if (dm) { const p = parseRef(k); if (p && (p[0] + 1 >= d0[0] || p[1] + 1 >= d0[1])) redo.add(sh.id); } }
+    }
+    const byId = new Map(sheets.map((s) => [s.id, s])), t1 = clock();
+    for (const sid of redo) nd.set(sid, dimScan(byId.get(sid).cells));
+    const dimCh = []; for (const [sid, d] of nd) { const o = I.dims.get(sid); if (o[0] !== d[0] || o[1] !== d[1]) dimCh.push(sid); }
+    for (const [, , o, s] of ch) if (sigSp(o) || sigSp(s)) return "넘친 칸";
+    // 2) 없어진 수식 칸 · 더럽힘 집합 D(바뀐 수식 칸 + 바뀐 칸을 읽는 수식 + 크기가 바뀐 탭의 크기 의존 + 늘 다시 계산 → 추이적 폐포)
+    const gone = [], D = new Set(), Q = []; let ops = 0, nf = I.nf;
+    for (const [sid, k, o, s] of ch) { const was = sigF(o), now = sigF(s); if (was && !now) gone.push(sid + "!" + k); nf += (now ? 1 : 0) - (was ? 1 : 0); }
+    for (const id of gone) { const e = c.extent.get(id); if (e && e[0] * e[1] > 1) return "넘침 기준 칸"; ix.drop(id); }
+    const hit = (id) => { if (!D.has(id)) { D.add(id); Q.push(id); } };
+    for (const [sid, k, o, s] of ch) {
+      if (sigF(s)) hit(sid + "!" + k);
+      if (sigV(o) !== sigV(s)) { const p = parseRef(k); if (p) { ops += ix.look(ix.sx(sid), p[0], p[1], hit); if (sigAnchor(o) || sigAnchor(s)) ops += ix.anch(ix.sx(sid), p[0], p[1], hit); } }
+    }
+    for (const sid of dimCh) { const m = ix.Dm.get(sid); if (m) for (const id of m) hit(id); }
+    for (const id of ix.W) hit(id);
+    const lim = Math.max(256, Math.floor(nf * 0.3));
+    while (Q.length) {
+      if (D.size > lim) return "D 큼";
+      if (ops > 4e6) return "조회 많음";
+      const id = Q.pop(), i = id.lastIndexOf("!"), sid = id.slice(0, i), k = id.slice(i + 1), p = parseRef(k);
+      if (!p) continue;
+      ops += ix.look(ix.sx(sid), p[0], p[1], hit);
+      const sh = byId.get(sid), raw = sh && (sh.cells || {})[k];
+      if (raw && typeof raw === "object" && raw.f && rawAnchor(raw)) ops += ix.anch(ix.sx(sid), p[0], p[1], hit);
+    }
+    if (D.size > lim) return "D 큼";
+    const t2 = clock();
+    // 3) 넘침이 있는 기준 칸이 다시 계산되면(모양이 바뀔 수 있다) 전체
+    for (const id of D) { const e = c.extent.get(id); if (e && e[0] * e[1] > 1) return "넘침 기준 칸"; }
+    // 4) D 를 기억에서 지우고 문서에 묶인 기억을 비운 뒤 다시 계산(문서 순서로 - memo 에 없는 수식 칸 모두)
+    for (const id of D) { c.memo.delete(id); c.extent.delete(id); c.links.delete(id); c.pend.delete(id); ix.drop(id); }
+    for (const id of gone) { c.memo.delete(id); c.extent.delete(id); c.links.delete(id); c.pend.delete(id); ix.H.delete(id); }
+    // 탭 크기 기억은 키가 그대로인 탭만 · 넘칠 수 있는 칸 목록은 같은 문서 객체에서 수식 칸이 그대로인 탭만 남긴다(칸 순서 n 이 문서 객체의 키 순서라 새 객체면 버린다)
+    for (const sid of [...c.dims.keys()]) if (keyCh.has(sid) || !byId.has(sid)) c.dims.delete(sid);
+    if (c.doc !== doc) c.anchors.clear(); else for (const sid of [...c.anchors.keys()]) if (fCh.has(sid) || !byId.has(sid)) c.anchors.delete(sid);
+    c.doc = doc; c.sheets = sheets; c.keep = null;
+    c.todo.clear(); c.hols.clear(); c.skip.clear(); c.names.clear(); c.trail.length = 0;
+    c.busy.clear(); c.at.length = 0; c.ids.length = 0; c.scope = []; c.naming.clear(); c.depth = 0; c.dfr.length = 0; c.dtop = null;
+    c.cyc = 0; c.rolls = 0; c.odd = 0; c.spn = 0;
+    c.drec = ix;
+    let miss = 0;
+    try {
+      for (let i = 0; i < F.length; i += 3) { const sh = F[i], k = F[i + 1], id = sh.id + "!" + k; if (!c.memo.has(id)) { if (!D.has(id)) miss++; c.cell(sh, k); } }
+    } finally { c.drec = null; c.dtop = null; }
+    for (const id of D) if ((ix.H.get(id) || 0) > HCAP) return "사슬 깊음";
+    if (c.cyc) return "순환"; if (c.rolls) return "미리 계산 되돌림"; if (c.odd) return "계산 순서"; if (c.pend.size) return "VBA 대기"; if (c.spn) return "넘침 생김"; if (miss) return "기억 빠짐";
+    for (const [, a, sid, k] of c.spill.values()) { const s = byId.get(sid), raw = s && (s.cells || {})[k]; if (!raw || typeof raw !== "object" || raw.sp !== a) return "넘친 칸 어긋남"; }
+    if (spN !== c.spill.size) return "넘친 칸 어긋남";
+    // 5) 전체 길과 같은 쓰기 루프 · 넘친 칸 맞추기(memo 에 다 있다 - 계산은 일어나지 않는다). 넘친 칸도 넘침도 없으면 syncSpill 이 할 일이 없다(건너뜀 - 결과 같음)
+    const t3 = clock(), changed = writeBack(doc, c, F), st = { shape: 0 }, n = c.spill.size || spN ? syncSpill(doc, c, st) : 0;
+    if (st.shape) return "넘친 칸 모양";  // 앞의 검사로 일어나지 않는다 - 일어나면 상태를 버리고 곧바로 전체 재계산
+    // 6) 서명 갱신 · 다시 남기기
+    for (const [sid, k, , s] of ch) { const M = I.sig.get(sid); if (s === undefined) M.delete(k); else M.set(k, s); }
+    I.nf = nf; for (const [sid, d] of nd) I.dims.set(sid, d);
+    dimKeep(doc, I);
+    KEPT = { doc, c };
+    const t4 = clock();
+    API.incStat = { path: "inc", why: null, d: D.size, changed: ch.length, ms: t4 - t0, t: { sig: t1 - t0, dirty: t2 - t1, calc: t3 - t2, write: t4 - t3 } };
+    return changed + n;
+  }
+  /** 검증 모드(API.incVerify - 시험 · 시나리오 전용) - 계산 전 사본을 새 계산기로 전체 계산해 모든 칸(v · sp)과 반환값을 견준다. 다르면 예외(칸 · 두 값 · 그 칸의 의존 기록) */
+  function incCheck(doc, ref, r) {
+    const c = new Calc(ref), n = writeBack(ref, c) + syncSpill(ref, c, { shape: 0 }), bad = [];
+    (doc.sheets || []).forEach((sh, i) => {
+      const a = sh.cells || {}, b = (ref.sheets[i] || {}).cells || {};
+      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) bad.push([sh.id + "!" + k, a[k], b[k]]);
+    });
+    if (!bad.length && n === r) return;
+    const ix = INCST && INCST.ix, dec = (k) => { const c0 = k % 32768, q = (k - c0) / 32768, r0 = q % 16777216, s = (q - r0) / 16777216; return [...ix.S].find((e) => e[1] === s)[0] + "!" + colName(c0) + (r0 + 1); };
+    const deps = (id) => { const f = ix && ix.F.get(id); return f ? { p: ptsOf(f.a).slice(0, 40).map(dec), r: f.e.map((e) => [e.s, e.r1, e.c1, e.r2, e.c2]), d: f.d, w: f.w } : null; };
+    throw new Error("부분 재계산 검증 실패 - " + JSON.stringify({ n: [r, n], cells: bad.slice(0, 5).map(([id, x, y]) => ({ id, 부분: x, 전체: y, 의존: deps(id) })) }));
   }
   // ---- 끝난 계산기 남기기(recalc opt.retain) - 조건부 서식 판정(condEval) · 수식 조각 계산(evaluator)이 같은 문서면 새 계산기 대신 이것으로(칸 값 기억 memo 에 모든 수식 칸 값이 있다 - 다시 계산하지 않는다).
   // 새 계산기와 값이 같을 때만 남긴다: 저장값을 쓰는 칸(keep) · VBA 결과 대기(pend) · 순환(cyc) · 미리 계산 되돌림(rolls) · 계산 순서에 기대는 것(odd) · 넘친 칸의 모양이 바뀜(shape -
@@ -1759,6 +2024,7 @@
   /** VBA 사용자 함수 - compiled = NexaVBA.compile(문서 macros.modules), lib = NexaVBA. WorksheetFunction.X 는 이 계산기 함수로 */
   function setVba(compiled, lib) {
     KEPT = null;  // 사용자 함수가 바뀌면 남긴 계산기의 값이 새 계산기와 다를 수 있다
+    INCST = null;  // 부분 재계산 상태도(사용자 함수 칸은 늘 다시 계산하지만 함수 목록 · 본문이 바뀌면 모르는 함수였던 칸도 달라진다)
     if (!compiled) { API.vba = null; return; }
     API.vba = { has: compiled.has, call: compiled.call, lib, ctx: null };
     if (compiled.runtime) compiled.runtime.host.sheetFn = sheetFn(lib, () => API.vba.ctx);
@@ -1999,6 +2265,6 @@
   }
   const blank =() => { const sh = { id: "", name: "", cells: {} }; return { c: new Calc({ sheets: [sh] }), sh }; };
   const VOLATILE = ["NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT"];  // 휘발성 함수(엑셀 - 계산할 때마다 다시) 가운데 여기 있는 것. CELL · INFO 는 아직 없다
-  const API = { recalc, forget, retained: () => (KEPT ? KEPT.c : null), cell, link, evalText, evaluator, condEval, shiftRefs, cfOld: false, cfShifted: (src, dr, dc) => { const t = cfTemplate(src); return t ? cfTree(t, dr, dc) : undefined; }, CF_ICON_N, setVba, sheetFn, vba: null, parse, tokenize, formatValue, parseNumberText, FUNCS: Object.keys(FUNCS), VOLATILE, FErr };
+  const API = { recalc, forget, retained: () => (KEPT ? KEPT.c : null), cell, link, evalText, evaluator, condEval, shiftRefs, cfOld: false, cfShifted: (src, dr, dc) => { const t = cfTemplate(src); return t ? cfTree(t, dr, dc) : undefined; }, CF_ICON_N, setVba, sheetFn, vba: null, incOff: false, incVerify: false, incStat: null, incInfo: () => INCST, parse, tokenize, formatValue, parseNumberText, FUNCS: Object.keys(FUNCS), VOLATILE, FErr };
   if (typeof module === "object" && module.exports) module.exports = API; else root.NexaCalc = API;
 })(typeof window !== "undefined" ? window : globalThis);

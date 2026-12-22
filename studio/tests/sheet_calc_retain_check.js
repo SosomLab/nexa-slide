@@ -132,6 +132,8 @@ function same(doc) {
   eq("다른 문서 객체면 남긴 계산기를 쓰지 않는다(그 문서 값으로 판정 · 계산)", [cb, ca, eb], [0, 1, 0]);
   a.sheets[0].cells.A1 = 0; C.forget();  // 화면: 고치기 직전 prepDrop → forget
   eq("forget 뒤에는 새 계산기(바뀐 문서 값으로)", [C.retained(), C.condEval(a.sheets[0], a.sheets[0].conds, { doc: a }).size, enc(C.evaluator(a)("t01", "C1", "=B1"))], [null, 0, 0]);
+  C.recalc(a, { retain: true });  // forget 은 조건부 서식 · 조각 계산용 계산기만 버린다 - 부분 재계산 상태는 다음 recalc 까지 남는다
+  eq("forget 뒤 recalc - 부분 길(바뀐 칸만) · 계산기를 다시 남기고 그 값이 바뀐 문서 값", [C.incStat && C.incStat.path, !!C.retained(), C.condEval(a.sheets[0], a.sheets[0].conds, { doc: a }).size, enc(C.evaluator(a)("t01", "C1", "=B1"))], ["inc", true, 0, 0]);
   eq("doc 없이 부른 condEval 은 남긴 계산기를 쓰지 않는다", (() => { const d = mk(); C.recalc(d, { retain: true }); d.sheets[0].cells.A1 = 0; return C.condEval(d.sheets[0], d.sheets[0].conds, {}).size; })(), 0);
   C.forget();
 }
