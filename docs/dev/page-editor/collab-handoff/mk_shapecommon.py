@@ -2,7 +2,8 @@
 # ① 넣기 패널 '기본' 도형 다섯 = 공용 NexaShape.kindList("slide") - 사각형(rect = 각진 · radius 없음) · 둥근 사각형(round = radius r-m) · 타원 · 선(새로) · 화살표
 # ② 서식 줄 ↻ ▾ = NexaShape.rotItems - 머리 '회전 N°' · '회전 0/90/180/270°' · '오른쪽으로 15°' · '왼쪽으로 15°'(옛 '90°' · '+15°' · '−15°' 없음) · 여럿 고르면 요소마다 ±15
 # ③ 위치 조정 ✥ ▾(한 개 · 여럿) = NexaShape.orderItems 네 항목(맨 앞으로 · 앞으로 가져오기 · 뒤로 보내기 · 맨 뒤로 + 단축키) · 실제 순서 변화 · 실행 취소
-# ④ 그림 효과 고르기 = 공용 EFFECT_LIST 차례(없음 · 둥근 모서리 · 원 · 부드러운 가장자리) + 슬라이드 고유 액자 · 빛 · 세기 칸 이름 '효과 세기'(옛 '원형' · '수준' 없음)
+# ④ 그림 효과 고르기 = 공용 EFFECT_LIST 차례(없음 · 둥근 모서리 · 원 · 부드러운 가장자리) + 액자 · 빛 · 세기 칸 이름 '효과 세기'(옛 '원형' · '수준' 없음)
+#   - 서식 줄은 select[data-f=effect] 그대로 · 속성 탭은 0.26.63 부터 그림 단추(.seg[data-k=effect] button[data-v] · 이름 = title · 값 여섯 같음)
 # ⑤ 도형 속성 · 서식 줄 칸 이름 '모양'(옛 '종류' · '도형 종류') · 목록 = kindList("slide","preset") 68종(갈래 6 - NexaShape.PRESET_CATS)
 # ⑥ 페이지 개체 · 시트 도형 오른쪽 클릭 순서 항목에 단축키(span.k) · 실제 순서 변화 · 실행 취소
 # ⑦ 영어(?lang=en) - ↻ ▾ 회전 항목 · 위치 조정 순서 항목 번역 · 끝에 ?lang=ko 로 되돌린다(언어는 localStorage 에 남는다)
@@ -97,9 +98,9 @@ return a.indexOf('e1')===p+1&&J(ids())===J(i0)||J({i0,a,end:ids()});"""),
     dict(name="⑤ r1 + r2 여럿 → 위치 조정 ✥ ▾ 에도 같은 네 항목 · 단축키 · 차례(전에는 맨 앞 · 맨 뒤 둘뿐) · '맨 앞으로' → 끝 둘 = r1 · r2(서로 차례 유지) · 실행 취소",
          js=SL0 + r"""await SEL('r1','r2'); const i0=ids(); const op=await ftbOpen('pos'); const g=ordGot(), ix=ordIdx(), L=labs(); const b=byLab('맨 앞으로'); if(!b) return J({op,L}); b.click(); await w(450); const a=ids(); await undo();
 return op&&J(g)===J(ORD)&&inOrder(ix)&&!L.includes('맨 앞으로 가져오기')&&J(a.slice(-2))===J(['r1','r2'])&&J(ids())===J(i0)||J({op,g,ix,L,a,end:ids()});"""),
-    dict(name="⑥ 그림 im1 → 서식 줄 · 속성 효과 고르기 = 없음 · 둥근 모서리 · 원 · 부드러운 가장자리 · 액자 · 빛 차례(공용 EFFECT_LIST 앞 넷 · 옛 '원형' 없음)",
-         js=SL0 + r"""await SEL('im1'); const f=await until(()=>q('#ftb select[data-f="effect"]'),4000), p=await until(()=>q('#tab-props select[data-k="effect"]'),4000);
-const o=(s)=>s?[...s.options].map(x=>[x.value,x.textContent.trim()]):null; const fo=o(f), po=o(p);
+    dict(name="⑥ 그림 im1 → 서식 줄 효과 고르기 · 속성 효과 그림 단추(.seg[data-k=effect] button[data-v] · 이름 = title - 0.26.63 공용 effectRow) = 없음 · 둥근 모서리 · 원 · 부드러운 가장자리 · 액자 · 빛 차례(공용 EFFECT_LIST 앞 넷 · 옛 '원형' 없음)",
+         js=SL0 + r"""await SEL('im1'); const f=await until(()=>q('#ftb select[data-f="effect"]'),4000), p=await until(()=>q('#tab-props .seg[data-k="effect"] button[data-v]'),4000);
+const o=(s)=>s?[...s.options].map(x=>[x.value,x.textContent.trim()]):null; const fo=o(f), po=p?qa('#tab-props .seg[data-k="effect"] button[data-v]').map(b=>[b.dataset.v,b.title]):null;
 const want=[['','없음'],['round','둥근 모서리'],['circle','원'],['softEdge','부드러운 가장자리'],['frame','액자(흰 테두리·그림자)'],['glow','빛(글로우)']];
 const pre=NexaShape.EFFECT_LIST.map(x=>[x[0],x[1]]);
 return J(fo)===J(want)&&J(po)===J(want)&&J(pre)===J(want.slice(0,4))&&!J(fo).includes('원형')||J({fo,po,pre});"""),
