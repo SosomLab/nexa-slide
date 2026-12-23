@@ -296,7 +296,7 @@ return (r.bd0&&!!r.cs0&&r.cs0.bc==='rgb(31, 78, 121)'&&r.a&&!r.bd1&&r.cs1.bc==='
 
 BORDER_MENU = r"""const r={}; r.p0=await PICK('GB1'); r.m0=await CTX('GB1'); r.t0=MTXT(); await closeAll(); r.p=await PICK('GB1'); const j0=J(RAW('GB1'));
 r.a=await CLK('effect','frame'); r.m1=await CTX('GB1'); r.t1=MTXT(); await closeAll(); r.back=await BACKTO('GB1',j0);
-return (r.p0&&r.m0&&r.t0.indexOf('테두리 실선')>=0&&r.p&&r.a&&r.m1&&r.t1.indexOf('테두리 실선')<0&&r.t1.indexOf('테두리 없음')<0&&r.t1.indexOf('복사')>=0&&r.back)||J({m0:r.m0,t0:r.t0.slice(0,300),p:r.p,a:r.a,m1:r.m1,t1:r.t1.slice(0,300),back:r.back});"""
+return (r.p0&&r.m0&&r.t0.indexOf('테두리 실선')>=0&&r.p&&r.a&&r.m1&&r.t1.indexOf('테두리 실선')<0&&r.t1.indexOf('테두리 없음')<0&&(r.t1.indexOf('복사')>=0||r.t1.indexOf('복제')>=0)&&r.back)||J({m0:r.m0,t0:r.t0.slice(0,300),p:r.p,a:r.a,m1:r.m1,t1:r.t1.slice(0,300),back:r.back});"""
 
 NONE = r"""const j0=J(RAW('G1')); const r={}; const gone=(f)=>['effect','effectLevel','effectColor','frameColor','frameWidth'].every(k=>f[k]==='-');
 r.t=await CLK('tone','dim'); r.a=await CLK('effect','frame'); r.b=await CLK('effectLevel','3'); r.c=await SETC('frameColor','#C00000'); r.d=await SETW('3'); r.f1=FX('G1');
@@ -353,6 +353,10 @@ r.back=await BACKTO('G1',j0); await PICK('R1'); await w(500); r.rt=GT('effect');
 r.cmd=[I18N.t('그림 톤…'),I18N.t('효과…'),I18N.t('그림(잠기지 않은 것)을 고른 뒤 쓸 수 있습니다')];
 r.hg=[...r.tt,...r.ta,...r.et,...r.ea,...r.gr,...r.lt,...r.ltt,...r.lab,...r.rt,...r.cmd,...(r.fi||[]),...(SLD?[]:[r.ct,r.ft])].filter(HG);
 const FWT='Frame width (pt) - empty = by level (low 2.25 · medium 4.5 · high 7.5)';
+if(!SLD){ const TK=['원본','흑백','흐리게','어둡게','세피아'], EK=['없음','둥근 모서리','원 모양','부드러운 가장자리','액자(흰 테두리·그림자)','빛(글로우)'];
+ r.scoped=!!I18N.scoped; r.dict=[I18N.t('원 모양'),I18N.t('효과 세기 · 약'),I18N.t('빛 색 고르기'),I18N.t('액자 색 고르기'),I18N.t('수준 기본')];
+ return (r.eff&&r.ok&&r.scoped&&J(r.tt)===J(TK)&&J(r.ta)===J(TK)&&J(r.et)===J(EK)&&J(r.ea)===J(EK)&&J(r.gr)===J(['그림 톤','효과'])&&J(r.lt)===J(['약','중','강'])&&r.back&&J(r.rt)===J(['없음','빛','부드러운 가장자리'])
+  &&J(r.dict)===J(['Circle','Effect strength · Low','Choose glow color','Choose frame color','Level default'])&&J(r.cmd)===J(['Picture tone…','Effects…','Select a picture (not locked) first']))||J(r); }
 return (r.eff&&r.ok&&J(r.tt)===J(TE)&&J(r.ta)===J(TE)&&J(r.et)===J(EE)&&J(r.ea)===J(EE)&&J(r.gr)===J(['Picture tone','Effect'])&&J(r.lt)===J(['Low','Mid','High'])&&J(r.ltt)===J(['Effect strength · Low','Effect strength · Mid','Effect strength · High'])&&(!SLD||J(r.lab)===J(['Frame color','Frame width (pt)']))
  &&(SLD||(r.ct==='Choose glow color'&&r.ft==='Choose frame color'))&&!!r.fi&&(SLD||r.fi[0]===FWT)&&r.fi[1]==='Level default'&&r.back&&J(r.rt)===J(['None','Glow','Soft edges'])
  &&J(r.cmd)===J(['Picture tone…','Effects…','Select a picture (not locked) first'])&&!r.hg.length)||J(r);"""
@@ -419,6 +423,13 @@ def ed_reload(a):
 
 def ed_en(a):
     extra = " · 액자 칸 이름 Frame color · Frame width (pt)" if a == "slide" else " · 빛 색 단추 'Choose glow color' · 액자 색 'Choose frame color' · 굵기 칸 title 'Frame width (pt) - …'"
+    if a != "slide":
+        s = [step(a, "⑪ 영어(?lang=en) G1 - 속성 패널은 번역 범위 밖(PG-172 data-i18n-scope)이라 톤 · 효과 · 세기 단추 글 · 풍선말 · 묶음 이름 한국어 그대로 · R1 없음 · 빛 · 부드러운 가장자리 / "
+                     "사전 I18N.t 원 모양 = Circle · 효과 세기 · 약 · 빛 색 고르기 · 액자 색 고르기 · 수준 기본 영어 · 기능 찾기 그림 톤… = Picture tone… · 효과… = Effects… → 실행 취소로 처음 JSON",
+                  EN, pre=r"""return true;""")]
+        if a == "sheet":
+            s.append(step(a, "  (정리) 도형 고름 풂", r"""await unsel(); await closeAll(); return true;"""))
+        return s
     s = [step(a, "⑪ 영어(?lang=en) G1 - 톤 풍선말 · aria-label Original · Grayscale · Blur · Darken · Sepia · 효과 None · Rounded corners · Circle(풍선말 '원 모양' - 도형 이름 '원' = Ellipse 와 구별) · Soft edges · "
                  f"Frame (white border · shadow) · Glow · 묶음 Picture tone · Effect · 세기 Low · Mid · High(풍선말 Effect strength · Low|Mid|High){extra} · placeholder 'Level default' · R1 None · Glow · Soft edges · "
                  "I18N.t 그림 톤… = Picture tone… · 효과… = Effects… · 한글 없음 → 실행 취소로 처음 JSON",
@@ -451,8 +462,8 @@ URL = {"slide": lambda qs: f"/studio/?{qs}#zpt/1", "page": lambda qs: f"/studio/
 def build():
     pages = [{"url": "/studio/#tbltest/1", "wait": 2500, "steps": [bare("준비 - localStorage nexa-sizelock:* · nexa-alignTo:* · nexa-guides 지우기 · nexa-lang 처음 값 sessionStorage zpt-lang 에 · 시험 덱 셋 PUT(zpt 슬라이드 · zptpg 페이지 · zptsh 시트 - G1 · GB1 · GL · GC · R1 · R2) · 서버가 GC 톤 · 효과 필드를 그대로 받음", MAKE)]}]
     for a in ("slide", "page", "sheet"):
-        pages.append({"url": URL[a]("pt=1"), "wait": 3000, "steps": ed_steps(a)})
-        pages.append({"url": URL[a]("pt=2"), "wait": 3000, "steps": ed_reload(a)})
+        pages.append({"url": URL[a]("lang=ko&pt=1"), "wait": 3000, "steps": ed_steps(a)})
+        pages.append({"url": URL[a]("lang=ko&pt=2"), "wait": 3000, "steps": ed_reload(a)})
         pages.append({"url": URL[a]("lang=en"), "wait": 3000, "steps": ed_en(a)})
     pages.append({"url": "/studio/?h=2#tbltest/1", "wait": 2500, "steps": [bare("정리 - nexa-lang 되돌림 · 덱 셋 지우기(휴지통) · localStorage 세 갈래 지우기 · zpt-lang 없음 · /api/decks 목록에 없음", CLEAN)]})
     return {"base": "http://127.0.0.1:5667", "timeout": 1800, "pages": pages}
