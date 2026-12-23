@@ -716,6 +716,9 @@ class Reader:
                 rot = 0
             if rot:
                 o["rot"] = rot
+            for fk in ("flipH", "flipV"):  # 좌우 · 상하 뒤집기(0.26.59 - 슬라이드와 같은 필드 · 선의 기울기 flip 과 따로)
+                if xf is not None and xf.get(fk) in ("1", "true"):
+                    o[fk] = True
             if o["shape"] == "round":
                 gd = geom.find(f"{A}avLst/{A}gd") if geom is not None else None
                 m = re.fullmatch(r"val (\d+)", gd.get("fmla", "")) if gd is not None else None
@@ -879,6 +882,9 @@ class Reader:
             rot = 0
         if rot:
             o["rot"] = rot
+        for fk in ("flipH", "flipV"):  # 좌우 · 상하 뒤집기(0.26.59 - 도형과 같은 필드)
+            if xf is not None and xf.get(fk) in ("1", "true"):
+                o[fk] = True
         if an.find(f".//{A}effectLst/{A}outerShdw") is not None:
             o["shadow"] = True
         amt = an.find(f".//{A}blip/{A}alphaModFix")  # 그림 투명도

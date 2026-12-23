@@ -26,7 +26,10 @@
 //   NexaShape.sizeRows(o, opt) · bindSize(host) → 속성 패널의 크기 묶음(가로 🔗 세로 · 그림은 배율 · 원본 크기 · 원래 크기 - 세 편집기 같은 꼴 · 0.26.56)
 //   NexaShape.orderRow(opt) · orderCan(on) · orderIcon(how) → 배치 순서 그림 단추 4개(맨 앞 · 앞 · 뒤 · 맨 뒤 - 메뉴 orderItems 와 같은 그림 · 문구 · 단축키)
 //   NexaShape.alignRow(opt) · alignMenu(opt) · alignCommands(opt) · alignIcon(how) · alignTo(ed) → 맞춤 6 + 간격 같게 2(속성 패널 · 메뉴 '맞춤 ›' · 기능 찾기 - 0.26.57 · 계산은 NexaObjects.alignPlan)
-//   NexaShape.menu(o, a)              → 개체 오른쪽 메뉴의 항목(두 화면 같은 순서 - 아래 menu 주석)
+//   NexaShape.lockBtn(on, opt) · lockPanel(host, on) · lockItem · lockExtra · lockCommand → 개체 잠금(locked: true - 패널 머리 자물쇠 · 칸 끄기 · 메뉴 '잠금 / 잠금 풀기' · 기능 찾기 - 0.26.58)
+//   NexaShape.rotRow(o, opt) · flipIcon(k) · flipItems(f) · flipCommands(opt) · rotItems(now, abs, rel, flip) → 회전 · 뒤집기 한 줄(회전(°) + 좌우 ⇋ · 상하 ⇅ 단추 · 메뉴 회전 묶음 · 기능 찾기 - 0.26.59 · 필드 flipH · flipV = 슬라이드와 같다)
+//   NexaShape.lwPt(px) · lwPx(pt, old) → 선 굵기 px ↔ pt(슬라이드 저장 px · 패널 pt - 같은 pt 를 다시 고르면 old 그대로) · seriesRow · seriesColors → 차트 '계열 색' 칸 · colors 배열(0.26.58)
+//   NexaShape.menu(o, a)              → 개체 오른쪽 메뉴의 항목(두 화면 같은 순서 - 아래 menu 주석 · a.lock() = 잠금 토글 항목 · a.locked = 잠김)
 //   NexaShape.bind(host, a)           → host 안의 칸을 연결. a = { target(el) → 도형 id | null · get(id) → 도형 · set(id, fn) 저장(fn(도형) → 새 도형) · color(c) → CSS 색 · groups(key) → 색 창의 테마 색 묶음
   //       · 색 칸(채움 fill · 선 색 lc · 테두리 색 bc) 끝 = 분리형 색 단추(왼쪽 [data-ns-last] 마지막 색 바로 · 오른쪽 [data-ns-more] 색 창 + 투명도 줄 - 고른 "#RRGGBBAA" 는 색 → 투명도 칸 순서로 한 번에 저장)
   //       · shapeGroups: 도형 바꾸기(shape 칸 - select) 무리 [[이름…], …] - 없으면 SWAP_GROUPS }
@@ -103,6 +106,9 @@
   const lineOf = (o) => (o.line === null ? null : o.line || {});
   /** 그림 테두리를 줄 수 있는 개체인가 - 그림(도형이 아니다: shape 필드도 type "shape" 도 없다. 슬라이드 어댑터 toShape 는 그림(액자 효과가 아닌 것)만 shape 를 빼고 넘긴다) */
   const canBorder = (o) => !!o && !o.shape && o.type !== "shape";
+  /** 회전 · 뒤집기를 할 수 있는 개체(공용 모형 - 페이지 · 시트 개체 · 슬라이드는 toShape 뒤) - 있음 · 잠기지 않음 · 선 · 화살표 아님 · 차트 아님(0.26.59).
+   *  패널 회전 · 뒤집기 칸 · 메뉴 회전 묶음 · 기능 찾기 · 회전 손잡이가 모두 이 판정으로 대상을 고른다(여럿 중 잠긴 것 · 선은 건너뛴다) */
+  const canTurn = (o) => !!o && !o.locked && !isLine(o) && o.type !== "chart";
   /** 그림 테두리 { c, w, dash } | null(없음) */
   const borderOf = (o) => (o && o.border && typeof o.border === "object" ? o.border : null);
   const r1 = (v) => Math.round(v * 10) / 10;
@@ -182,7 +188,12 @@
       return y;
     }
     if (key === "lw") { const v = +value; if (!isFinite(v)) return o; return setLine((l) => { l.w = Math.max(0, Math.min(20, Math.round(v * 100) / 100)); }); }
-    if (key === "rot") { const v = +value; if (lined || !isFinite(v)) return o; const r = ((Math.round(v * 10) / 10) % 360 + 360) % 360; if (r) y.rot = r; else delete y.rot; return y; }
+    if (key === "rot") { const v = +value; if (!canTurn(o) || !isFinite(v)) return o; const r = ((Math.round(v * 10) / 10) % 360 + 360) % 360; if (r) y.rot = r; else delete y.rot; return y; }
+    if (key === "flipH" || key === "flipV") {  // 좌우 · 상하 뒤집기(0.26.59 - 닫힌 도형 · 글 상자 · 그림 · 슬라이드와 같은 필드) - "toggle" = 지금의 반대 · "1" = 켬 · 그 밖 = 끔(키 삭제) · 선 · 화살표는 그대로(기울기는 flip)
+      if (!canTurn(o)) return o;
+      if (value === "toggle" ? !o[key] : value === "1" || value === true) y[key] = true; else delete y[key];
+      return y;
+    }
     if (key === "radius") {
       const v = +value; if (!isFinite(v) || !(o.shape === "rect" || o.shape === "round")) return o;
       y.radius = Math.max(0, Math.min(r1(Math.min(+o.w || 0, +o.h || 0) / 2), r1(v))); return y;
@@ -381,6 +392,7 @@
     it.push({ h: a.title });
     if (a.dup) it.push({ label: "복제", key: "Ctrl+D", act: a.dup });
     if (a.del) it.push({ label: a.delLabel || "지우기", key: "Del", act: a.del });
+    if (a.lock) it.push(lockItem(!!a.locked, a.lock));  // 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 자리 · 잠겨 있어도 켜진 채)
     if (a.order) it.push("-", ...orderItems(a.order));
     if (a.align) it.push(a.align);  // 맞춤 ›(NexaShape.alignMenu - 세 화면 같은 묶음 · 순서 바로 뒤)
     if (shape && !lined) it.push("-", { label: "채움 없음", on: !o.fill && !o.fillOther, act: set("fill", "") }, { label: "채움 - 흰색", on: same(base6(o.fill), "#ffffff"), act: set("fill", "#ffffff") },
@@ -396,9 +408,10 @@
       it.push("-", ...[["none", "테두리 없음"], ["solid", "테두리 실선"], ["dash", "테두리 긴 점선"], ["dot", "테두리 점선"]].map(([v, l]) => ({ label: l, on: bk === v, act: set("bdash", v) })));
     }
     const rotOn = a.rotate !== false && !lined, shOn = (a.shadow === undefined ? a.rotate !== false : !!a.shadow) && !lined;
-    if (rotOn) { const now = +o.rot || 0; it.push("-", ...rotItems(now, (r) => set("rot", r)(), (d) => set("rot", now + d)())); }
+    if (rotOn) { const now = +o.rot || 0; it.push("-", ...rotItems(now, (r) => set("rot", r)(), (d) => set("rot", now + d)(), a.flip === false ? null : { h: !!o.flipH, v: !!o.flipV, act: (k) => set("flip" + k, "toggle")() })); }  // 뒤집기 = 고른 것마다 제자리에서(a.set 이 고른 것 모두에)
     if (shOn) { if (!rotOn) it.push("-"); it.push({ label: "그림자", on: !!o.shadow, act: set("shadow", o.shadow ? "" : "1") }); }  // 켜고 끄기만(값은 속성 칸)
-    if (a.locked) for (const x of it) if (x && x.act && x.act !== a.dup && x.act !== a.del) x.disabled = true;  // 잠긴 개체 - 순서·채움·선·회전·그림자는 못 바꾼다(복제는 된다)
+    if (a.locked) for (const x of it) if (x && x.act && x.act !== a.dup && x.act !== a.del && x.act !== a.lock) x.disabled = true;  // 잠긴 개체 - 순서·채움·선·회전·그림자는 못 바꾼다(복제 · 잠금 풀기는 된다)
+    if (a.locked && a.align) a.align.disabled = true;  // 맞춤 › 묶음도(잠긴 것은 맞추지 않는다)
     if (a.extra && a.extra.length) it.push("-", ...a.extra);
     if (a.props) it.push("-", { label: "속성…", act: a.props });
     return it;
@@ -495,6 +508,67 @@
     for (const b of box.querySelectorAll("button[data-nal-how]")) { const a = ALIGNS.find((x) => x[0] === b.dataset.nalHow); if (!a) continue; const why = alignWhyOf(n, a[0], ao); b.disabled = !!why; b.title = why ? `${a[1]} - ${why}` : a[1]; }
   }, true);
 
+  // ---------------------------------------------------------------- 개체 잠금(0.26.58 - 세 편집기 같은 필드 locked: true · 같은 단추 · 같은 메뉴 항목 · 같은 기능 찾기)
+  //   잠긴 개체: 고르기 · 복사 · 복제는 된다 / 옮기기 · 크기 · 회전 · 지우기 · 잘라내기 · 순서 · 맞춤 · 속성 칸 고치기는 막는다(슬라이드 el.locked 와 같은 규칙).
+  //   필드가 없으면 안 잠김(기존 문서 그대로) · 내보내기에는 나가지 않는다(필드만 저장). 시트 칸 보호의 unlock 과는 다른 것(개체 필드)
+  const LOCK_TIP = "잠금 - 옮기기·크기·지우기를 막음";
+  /** 자물쇠 그림(16px · 인라인 SVG · currentColor) - on = 닫힌 자물쇠(속이 찬 몸통) · off = 고리가 열린 자물쇠 */
+  function lockIcon(on) {
+    const arc = on ? "M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" : "M5.2 7V5.2a2.8 2.8 0 0 1 5.4-1";
+    return `<svg class="nx-lock-i" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="${arc}" fill="none" style="stroke:currentColor" stroke-width="1.5" stroke-linecap="round"/>`
+      + `<rect x="3" y="7" width="10" height="7.5" rx="1.6" style="fill:${on ? "currentColor" : "none"};stroke:currentColor" stroke-width="1.5"/></svg>`;
+  }
+  /** 속성 패널 머리(종류 · 이름 줄) 오른쪽의 자물쇠 토글 단추 - 눌림 = 잠김(aria-pressed) · 선택자 [data-nx-lockb] · opt: attr(더할 화면 속성 글) · title */
+  function lockBtn(on, opt = {}) {
+    return `<button type="button" class="nx-lockb${on ? " on" : ""}" data-nx-lockb="1"${opt.attr ? " " + opt.attr : ""} title="${esc(opt.title || LOCK_TIP)}" aria-label="잠금" aria-pressed="${on ? "true" : "false"}">${lockIcon(!!on)}</button>`;
+  }
+  /** 메뉴 항목(잠금 / 잠금 풀기) - NexaShape.menu 의 a.lock 이 지우기 바로 뒤에 넣는다 */
+  const lockItem = (on, act) => ({ svg: lockIcon(!on), label: on ? "잠금 풀기" : "잠금", act });
+  /** 잠긴 개체의 속성 칸을 끈다 - host 안의 input · select · textarea · button 가운데 자물쇠 단추([data-nx-lockb]) · 복사([data-copy]) · [data-nx-keep] 만 남긴다. 끈 수 */
+  function lockPanel(host, on) {
+    if (!host || !host.querySelectorAll) return 0;
+    if (host.classList) host.classList.toggle("nx-lockedp", !!on);  // 다시 쓰는 판(슬라이드 서식 줄)은 풀릴 때 표시도 지운다
+    if (!on) return 0;
+    let n = 0;
+    for (const c of host.querySelectorAll("input, select, textarea, button")) {
+      if (c.matches && c.matches("[data-nx-lockb], [data-copy], [data-nx-keep]")) continue;
+      if (!c.disabled) { c.disabled = true; n++; }
+    }
+    return n;
+  }
+  /** 화면 고유 메뉴 항목(a.extra)을 잠긴 개체에 맞춘다 - 바꾸는 항목은 끄고 keep: true(요청 메모 · 새 탭에서 열기 등)만 그대로 */
+  const lockExtra = (items, on) => (on ? (items || []).map((x) => (x && typeof x === "object" && !x.h && (x.act || x.sub) && !x.keep ? { ...x, disabled: true } : x)) : items || []);
+  /** 기능 찾기 등록(id lock - 이름은 지금 상태로 '잠금' | '잠금 풀기') - opt: n(고른 개체 수) · on(모두 잠김) · run() · group */
+  function lockCommand(opt = {}) {
+    const n = opt.n || 0;
+    return { id: "lock", label: opt.on ? "잠금 풀기" : "잠금", group: opt.group || "개체", kw: "lock unlock 잠금 잠그기 고정 풀기 잠금 풀기", disabled: !n, why: n ? "" : "개체를 고른 뒤 쓸 수 있습니다", run: () => opt.run && opt.run() };
+  }
+
+  // ---------------------------------------------------------------- 선 굵기 단위(0.26.58 - 슬라이드는 px 로 저장하고 패널에는 pt 로 보인다 · 페이지 · 시트는 pt 저장)
+  /** px → pt(소수 둘째 자리) */
+  const lwPt = (px) => Math.round(+px * 0.75 * 100) / 100;
+  /** pt → px(소수 둘째 자리) - old(지금 저장 값 px)를 주면 그 값이 같은 pt 로 보이는 한 old 를 그대로(1.5px = 1.13pt → 다시 1.13pt 를 골라도 1.5px · 왕복 오차 없음) */
+  function lwPx(pt, old) {
+    const p = +pt; if (!isFinite(p)) return old;
+    if (typeof old === "number" && isFinite(old) && lwPt(old) === Math.round(p * 100) / 100) return old;
+    return Math.round((p / 0.75) * 100) / 100;
+  }
+
+  // ---------------------------------------------------------------- 차트 계열 색(0.26.58 - 슬라이드 · 시트 차트 속성의 '계열 색' 칸 · 같은 꼴 · 이름표 · 같은 데이터 규칙 colors[i])
+  /** 계열 색 칸(.pp 의 이름표 + 단추 묶음) - items = 계열마다 그 화면의 색 단추 HTML · opt.reset = '기본 색으로' 단추 HTML(있으면 끝에) · 하나도 없으면 "" */
+  function seriesRow(items, opt = {}) {
+    if (!items || !items.length) return "";
+    return `<label>${esc(opt.label || "계열 색")}</label><div class="nx-ser">${items.join("")}${opt.reset || ""}</div>`;
+  }
+  /** 계열 색을 바꾼 새 colors 배열(순수) - i 번째를 v 로(빈 값 = 기본 색 - 그 자리를 비운다) · 모자란 앞자리는 pad(j)(기본 "" = 기본 색) · 끝의 빈 자리는 줄이고 모두 비면 null(필드 삭제) */
+  function seriesColors(colors, i, v, pad) {
+    const c = Array.isArray(colors) ? colors.slice() : [], at = Math.max(0, i | 0);
+    while (c.length < at) c.push(pad ? pad(c.length) : "");
+    c[at] = v || "";
+    while (c.length && !c[c.length - 1]) c.pop();
+    return c.length ? c : null;
+  }
+
   /** 비율 고정 기억(문서에 저장하지 않는다 - 이 브라우저 · 편집기별 · 개체 종류별). 기본 = 그림 켬 · 도형 · 글 상자 · 차트 끔(Excel 과 같다) */
   const LOCK_LS = "nexa-sizelock:";
   function lockOn(ed, kind) {
@@ -564,24 +638,52 @@
   }
   /** 회전 항목(세 화면 같은 문구 · 차례 - 개체 메뉴 · 슬라이드 서식 줄 ↻ ▾) - 머리 '회전 N°' → 0 · 90 · 180 · 270° → 오른쪽 · 왼쪽으로 15°.
    *  abs(도) = 그 각도로 · rel(±15) = 지금에서 더하기(여럿을 고른 화면은 요소마다 더할 수 있게 따로 받는다). 각도는 시계 방향 · 중심 기준 */
-  function rotItems(now, abs, rel) {
+  function rotItems(now, abs, rel, flip) {
     return [{ h: "회전 " + now + "°" }, ...[0, 90, 180, 270].map((r) => ({ label: "회전 " + r + "°", on: now === r, act: () => abs(r) })),
-      { label: "오른쪽으로 15°", act: () => rel(15) }, { label: "왼쪽으로 15°", act: () => rel(-15) }];
+      { label: "오른쪽으로 15°", act: () => rel(15) }, { label: "왼쪽으로 15°", act: () => rel(-15) }, ...(flip ? ["-", ...flipItems(flip)] : [])];
+  }
+  // ---------------------------------------------------------------- 회전 · 뒤집기 한 줄(0.26.59 - 세 편집기 같은 꼴 · 자리 = 순서 · 맞춤 아래)
+  /** 뒤집기 [축, 이름] - H = 좌우(flipH) · V = 상하(flipV) - 슬라이드 · 페이지 · 시트 같은 필드 · 문구 */
+  const FLIPS = [["H", "좌우 뒤집기"], ["V", "상하 뒤집기"]];
+  /** 뒤집기 그림(16px · 인라인 SVG · currentColor) - 가운데 점선 축 + 양쪽 삼각형(한쪽은 강조색 = 뒤집힌 쪽) */
+  function flipIcon(k) {
+    const body = k === "V"
+      ? '<path d="M2 8.5h13" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 1.5"/><path d="M8.5 1.5l5 5h-10z" style="fill:var(--card,#fff);stroke:currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M8.5 15.5l5-5h-10z" style="fill:var(--p,#A91F24);stroke:currentColor" stroke-width="1.2" stroke-linejoin="round"/>'
+      : '<path d="M8.5 2v13" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 1.5"/><path d="M1.5 8.5l5-5v10z" style="fill:var(--card,#fff);stroke:currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M15.5 8.5l-5-5v10z" style="fill:var(--p,#A91F24);stroke:currentColor" stroke-width="1.2" stroke-linejoin="round"/>';
+    return `<svg class="nx-fl-i" viewBox="0 0 17 17" width="16" height="16" aria-hidden="true" focusable="false">${body}</svg>`;
+  }
+  /** 메뉴 뒤집기 항목 - f = { h, v(지금 켜짐) · act(k: "H" | "V") } */
+  const flipItems = (f) => FLIPS.map(([k, label]) => ({ svg: flipIcon(k), label, on: !!f[k.toLowerCase()], act: () => f.act(k) }));
+  /** 회전 · 뒤집기 한 줄 - 회전(°) 숫자 칸 + 좌우 · 상하 뒤집기 아이콘 단추(켜짐 = .on · aria-pressed). 닫힌 도형 · 글 상자 · 그림(선 · 화살표 · 차트는 부르지 않는다).
+   *  opt: rot(숫자 칸에 더할 속성 글 · 기본 data-ns="rot" - 슬라이드 data-k="rot" · 페이지 그림 data-pn="rot") · flip(k → 단추 속성 글 · 기본 data-ns="flipH|V" data-v="toggle" - 슬라이드 data-flip="H|V") ·
+   *       mixed(회전이 섞임 - 빈 값 · placeholder 섞임) · title(숫자 칸 풍선말) · label(이름표 - 기본 "회전(°)") · bare(이름표 없이 칸 묶음만) · noFlip(뒤집기 단추 없이) · disabled(대상 없음 - 칸 · 단추를 끈다) */
+  /** 기능 찾기 항목 - 좌우 뒤집기 · 상하 뒤집기(세 편집기 같은 id · 이름 · 낱말) · opt: n(뒤집을 수 있는 고른 개체 수 - 잠긴 것 · 선 · 표 · 차트 뺌) · run(k: "H" | "V") · group */
+  function flipCommands(opt = {}) {
+    const n = opt.n || 0, kw = { H: "flip horizontal mirror 좌우 뒤집기 대칭 반전", V: "flip vertical mirror 상하 뒤집기 대칭 반전" };
+    return FLIPS.map(([k, label]) => ({ id: "flip" + k, label, group: opt.group || "개체", kw: kw[k], disabled: !n, why: n ? "" : "뒤집을 수 있는 개체(도형 · 글 상자 · 그림 - 잠기지 않은 것)를 고른 뒤 쓸 수 있습니다", run: () => opt.run && opt.run(k) }));
+  }
+  function rotRow(o, opt = {}) {
+    const ra = opt.rot || 'data-ns="rot"', fa = opt.flip || ((k) => `data-ns="flip${k}" data-v="toggle"`), x = o || {}, off = opt.disabled ? " disabled" : "";  // disabled = 회전 · 뒤집기할 대상이 없다(고른 것이 모두 잠김 · 선 등 - canTurn)
+    const inp = `<input type="number" ${ra}${off} step="1" value="${opt.mixed ? "" : esc(+x.rot || 0)}"${opt.mixed ? ' placeholder="섞임" data-mixed="rot"' : ""} title="${esc(opt.title || "시계 방향, 가운데 기준")}" style="width:64px">`;
+    const btn = ([k, label]) => { const on = !!x["flip" + k]; return `<button type="button" class="nx-ord-b nx-flip-b${on ? " on" : ""}" ${fa(k)}${off} title="${esc(label)}" aria-label="${esc(label)}" aria-pressed="${on ? "true" : "false"}">${flipIcon(k)}</button>`; };
+    const box = `<div class="nx-rotrow" role="group" aria-label="회전 · 뒤집기">${inp}${opt.noFlip ? "" : `<span class="nx-ord">${FLIPS.map(btn).join("")}</span>`}</div>`;
+    return opt.bare ? box : `<label>${esc(opt.label || "회전(°)")}</label>${box}`;
   }
 
   /** host 안의 칸 연결 - 단추(data-ns + data-v)는 누를 때, 숫자 칸 · 글 칸(data-ns)은 값이 바뀔 때(change), [색…](data-ns-more)은 공용 색 고르기 창 */
   function bind(host, a) {
-    const run = (el, key, value) => { const id = a.target(el); if (id == null) return; a.set(id, (o) => (key === "shape" ? swapShape(o, value, a.shapeGroups) : apply(o, key, value))); };  // 도형 바꾸기는 부르는 쪽 무리로
+    const held = (id) => !!(a.locked && a.locked(id));  // a.locked(id) → true 면 잠긴 개체 - 칸을 눌러도 고치지 않는다(0.26.58 · 패널은 칸을 꺼 두지만 다른 길로 와도)
+    const run =(el, key, value) => { const id = a.target(el); if (id == null || held(id)) return; a.set(id, (o) => (key === "shape" ? swapShape(o, value, a.shapeGroups) : apply(o, key, value))); };  // 도형 바꾸기는 부르는 쪽 무리로
     const css = a.color || ((c) => c);
     /** 색 + 투명도를 한 번에(실행 취소 한 단계) - 채움 · 선 · 테두리: 색 부분은 fill · lc · bc 로(투명도를 남기는 규칙 그대로) 넣은 뒤 투명도 칸(falpha · lalpha · balpha)을 고른 값으로 */
     const runColor = (el, key, v) => {
       const ak = ALPHA_OF[key]; if (!v || !ak) return run(el, key, v || "");
-      const id = a.target(el); if (id == null) return;
+      const id = a.target(el); if (id == null || held(id)) return;
       a.set(id, (o) => apply(apply(o, key, base6(v)), ak, HEX.test(v) ? alphaPct(v) : 0));
     };
     /** 선 모양({w(pt), dash})을 한 번에(실행 취소 한 단계) - 굵기는 화면 단위로(px 화면은 pt ÷ 0.75) */
     const runLine = (el, v, unit) => {
-      const id = a.target(el); if (id == null || !v) return;
+      const id = a.target(el); if (id == null || !v || held(id)) return;
       const w = unit === "px" ? Math.round((+v.w / 0.75) * 100) / 100 : +v.w;
       a.set(id, (o) => { let y = o; if (v.dash) y = apply(y, "dash", v.dash); if (+v.w > 0) y = apply(y, "lw", w); return y; });
     };
@@ -628,6 +730,6 @@
     }, true);
   }
 
-  root.NexaShape = { KINDS, PRESET_CATS, presetCats, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, EFFECT_LIST, orderItems, rotItems, swapShape,
-    ORDERS, orderIcon, orderRow, orderCan, ALIGNS, alignIcon, alignRow, alignItems, alignMenu, alignCommands, alignTo, setAlignTo, ALIGN_TO_LS, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
+  root.NexaShape = { KINDS, PRESET_CATS, presetCats, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, EFFECT_LIST, orderItems, rotItems, FLIPS, flipIcon, flipItems, flipCommands, rotRow, canTurn, swapShape,
+    ORDERS, orderIcon, orderRow, orderCan, ALIGNS, alignIcon, alignRow, alignItems, alignMenu, alignCommands, alignTo, setAlignTo, ALIGN_TO_LS, LOCK_TIP, lockIcon, lockBtn, lockItem, lockPanel, lockExtra, lockCommand, lwPt, lwPx, seriesRow, seriesColors, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);

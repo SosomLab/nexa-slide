@@ -803,6 +803,8 @@
   const fillLabel = (v) => !v ? "없음" : typeof v === "object" ? "그라데이션·투명도 (요소 JSON 에서 고침)" : v;
   // 서식 줄 - 요소 종류마다 자주 쓰는 설정을 바로 고친다(속성 탭과 같은 값). 종류별 "종류" 선택 → 글자 → 면·테두리/종류별 설정 → 공통(링크·그림자·회전) → 복제·삭제·잠금·위치·메모
   const ROTATABLE = (x) => !isLine(x) && !["table", "plan-table", "table-obj", "bullets", "code", "plan"].includes(x.type);
+  /** 회전 · 뒤집기 대상(0.26.59) - 돌릴 수 있는 종류이고 잠기지 않은 요소. 패널 회전 칸 · ⇋⇅ 단추 · 서식 줄 ↻ ▾ · 오른쪽 메뉴 · 기능 찾기가 모두 이 판정(여럿 중 잠긴 것 · 선 · 표는 건너뛴다) */
+  const TURNABLE = (x) => ROTATABLE(x) && !x.locked;
   const hasShadow = (x) => hasFill(x) || x.type === "image";
   // 서식 복사(🖌) - 요소 종류마다 "서식"으로 치는 키. 복사한 뒤 다른 요소를 클릭하면 같은 종류의 키만 옮긴다(없는 값은 지움). Ctrl+Shift+C / Ctrl+Shift+V 도 같다
   const STYLE_KEYS = (x) => {
@@ -934,24 +936,24 @@
     if (t === "group") h += `${vsep}<button class="ib" data-f="ungroup" title="묶음 풀기 (Ctrl+Shift+G) - 자식 ${(el.children || []).length}개를 낱개로">⧈ 풀기</button>`;
     if (isLine(el)) {
       h += sw("color", "━", "선 색", el.color, "on-surface") + `
-        <input class="num" type="number" min="0.5" max="20" step="0.5" data-f="width" value="${el.width || 2}" title="두께(px)">
+        <input class="num" type="number" min="0.25" max="15" step="0.25" data-f="width" value="${NexaShape.lwPt(el.width || 2)}" title="두께(pt)">
         <button class="ib" data-f="head" title="화살 머리 - 누를 때마다 바뀜">${{ none: "-", end: "→", start: "←", both: "↔" }[el.head || (el.type === "arrow" ? "end" : "none")]}</button>
         <button class="ib" data-f="dash" title="선 모양 - 누를 때마다 바뀜">${{ solid: "실선", dash: "파선", dot: "점선" }[el.dash || "solid"] || "기타"}</button>` + lsw();
     }
     if (t === "code") h += `${vsep}<button class="ib" data-f="lang" title="코드 언어 - ${el.lang ? esc(langLabel(Render.langOf(el))) : "지정 안 함(SQL 색)"}">${el.lang ? esc(langLabel(Render.langOf(el))) : "언어"} ▾</button><button class="ib${el.lineNo === false ? "" : " on"}" data-f="lineno" title="줄 번호">#</button><button class="ib" data-f="copy" title="코드를 클립보드에 복사">📋</button>`;
     // 공통 - 링크(선 제외) · 그림자(면이 있는 것·그림) · 회전·뒤집기
     if (!isLine(el) || hasShadow(el) || ROTATABLE(el)) h += vsep;
-    h += `<button class="ib${S.fmt ? " on" : ""}" data-f="fmtcopy" title="서식 복사 - 누른 뒤 적용할 요소를 클릭 (Ctrl+Shift+C 복사 · Ctrl+Shift+V 적용 · 두 번 클릭 = 여러 요소에 계속)">🖌</button>`;
+    h += `<button class="ib${S.fmt ? " on" : ""}" data-f="fmtcopy" data-nx-keep="1" title="서식 복사 - 누른 뒤 적용할 요소를 클릭 (Ctrl+Shift+C 복사 · Ctrl+Shift+V 적용 · 두 번 클릭 = 여러 요소에 계속)">🖌</button>`;
     if (!isLine(el)) h += `<button class="ib${el.link ? " on" : ""}" data-f="link" title="링크 - ${esc(el.link || "없음")} (발표 화면에서 누르면 이동 · PPTX 도 같음)">🔗</button>`;
     if (hasShadow(el)) h += `<button class="ib${el.shadow ? " on" : ""}" data-f="shadow" title="그림자">◱</button>`;
     if (ROTATABLE(el)) h += `<button class="ib${el.rot || el.flipH || el.flipV ? " on" : ""}" data-f="rot" title="회전·뒤집기 - 지금 ${el.rot || 0}°${el.flipH ? " · 좌우" : ""}${el.flipV ? " · 상하" : ""}">↻ ▾</button>`;
-    h += `${vsep}<button class="ib" data-f="dup" title="복제 (Ctrl+D)">⧉</button>
+    h += `${vsep}<button class="ib" data-f="dup" data-nx-keep="1" title="복제 (Ctrl+D)">⧉</button>
       <button class="ib" data-f="del" title="삭제 (Delete)" ${lk ? "disabled" : ""}>🗑</button>
-      <button class="ib${lk ? " on" : ""}" data-f="lock" title="잠금 - 끌기·삭제 막기">🔒</button>
+      <button class="ib${lk ? " on" : ""}" data-f="lock" data-nx-keep="1" title="${esc(NexaShape.LOCK_TIP)}" aria-pressed="${lk ? "true" : "false"}">${NexaShape.lockIcon(lk)}</button>
       <button class="ib" data-f="pos" title="위치 조정 - 정렬·순서·크기·좌표">✥ ▾</button>
-      <span class="vsep"></span><button class="ib" data-f="memo" title="${isMulti() ? `이 요소 ${selIds().length}개에 요청 메모(세션에 보냄)` : "이 요소에 요청 메모(세션에 보냄)"}">💬</button>`;
+      <span class="vsep"></span><button class="ib" data-f="memo" data-nx-keep="1" title="${isMulti() ? `이 요소 ${selIds().length}개에 요청 메모(세션에 보냄)` : "이 요소에 요청 메모(세션에 보냄)"}">💬</button>`;
     if (isMulti()) h = `<span class="multi-n" title="Shift/Ctrl+클릭으로 더하거나 빼기 · 빈 곳을 끌어 범위 선택 · Esc 해제. 서식은 그 속성이 있는 요소에만 적용">${selIds().length}개 선택</span><span class="vsep"></span>` + h;
-    F.innerHTML = h; ftbPrio(F); F.classList.add("show");
+    F.innerHTML = h; ftbPrio(F); NexaShape.lockPanel(F, selEls().every((x) => x.locked)); F.classList.add("show");  // 모두 잠김 - 바꾸는 단추를 끈다(속성 패널 · 메뉴와 같은 규칙 · 0.26.58)
   }
   // 선택한 요소 모두에 같은 변경 - ok(요소)가 거짓인 요소는 건너뛴다(그 속성이 없는 종류). 서식 줄·위치 조정·속성 탭이 쓴다
   // 글꼴 고르기 - 역할 3개(세트의 본문 · 제목 · 고정폭) + 구분 + 글꼴 이름(공용 NexaFormat.fontNames · fontOptions - 시트 · 페이지와 같은 목록).
@@ -976,8 +978,10 @@
     o.face = f; if (o !== x) delete x.face;
   }
   const FONT_PICK_TYPES = (x) => TEXTY.has(x.type) || x.type === "table" || x.type === "table-obj" || x.type === "bullets";
+  /** 바꿀 대상 = 고른 요소 가운데 잠기지 않은 것(+ ok 판정) - mutate(서식 줄 · 메뉴) · 속성 패널 칸(data-k) · 묶음 단추(.seg)가 모두 이 함수로(여럿 중 일부만 잠겨도 잠긴 것은 건너뛴다 · 0.26.59). 잠금 토글은 예외(toggleLock) */
+  const editEls = (ok) => selEls().filter((x) => !x.locked && (!ok || ok(x)));
   function mutate(fn, ok) {
-    const els = selEls().filter((x) => !ok || ok(x)); if (!els.length) return;
+    const els = editEls(ok); if (!els.length) return;  // 바꿀 대상 = 고른 것 중 잠기지 않은 것(editEls · 0.26.59 - 서식 줄 단추 · 색 · 메뉴가 모두 이 길)
     snapshot(); for (const el of els) { fn(el); if (isLine(el)) Object.assign(el, Render.lineBox(el)); } afterChange();
   }
   const hasFill = (x) => ["rect", "ellipse", "pill", "text", "plan", "shape"].includes(x.type);
@@ -1095,7 +1099,7 @@
       if (f === "rsize") { richSize(t.value); return; }  // 글 편집 중 - 고른 글자 크기
       if (f === "size") mutate((x) => { x.size = +t.value > 0 ? Math.max(6, Math.min(400, ptPx(+t.value))) : defSize(x); }, (x) => SIZED.has(x.type));  // 칸은 pt · 저장은 px(전과 같은 형식)
       if (f === "csize") { const v = parseFloat(t.value); cellApply("size", v > 0 ? ptPx(v) : null); }  // 셀 크기(pt → px) - 빈 값 = 표 기본
-      if (f === "width") { mutate((x) => { x.width = +t.value || 2; }, isLine); if (window.NexaColor && +t.value > 0) NexaColor.lineMerge({ w: +(+t.value * 0.75).toFixed(2) }); }  // 굵기(px) - 마지막 선 모양(pt)에도
+      if (f === "width") { mutate((x) => { x.width = +t.value > 0 ? NexaShape.lwPx(+t.value, x.width) : 2; }, isLine); if (window.NexaColor && +t.value > 0) NexaColor.lineMerge({ w: +t.value }); }  // 굵기 칸은 pt · 저장은 px(lwPx - 같은 pt 면 옛 값 그대로) · 마지막 선 모양(pt)에도
       if (f === "font" && t.value) mutate((x) => setFontPick(x, t.value), FONT_PICK_TYPES);
       if (f === "cfont" && t.value) cellFont(t.value);
       if (f === "shape" || f === "chart" || f === "icon" || f === "effect") mutate((x) => setProp(x, f, t.value), same);
@@ -1164,10 +1168,9 @@
     if (f === "link") openMenu(t, [{ h: "링크 - https://… · #3(슬라이드 번호) · #s07(슬라이드 id)" }, { html: `<div style="display:flex;gap:6px;padding:4px 10px"><input type="text" data-lk="1" value="${esc(el.link || "")}" placeholder="https://… · #3 · #s07" style="width:240px;border:1px solid var(--line);border-radius:6px;padding:4px 6px"><button class="chip sm primary" data-lapply="1">적용</button></div>`,
       bind: (n) => { const i = n.querySelector("[data-lk]"); n.querySelector("[data-lapply]").onclick = () => { const v = i.value; closeMenu(); mutate((x) => setProp(x, "link", v), (x) => !isLine(x)); }; i.addEventListener("keydown", (ev) => { if (ev.key === "Enter") n.querySelector("[data-lapply]").click(); ev.stopPropagation(); }); setTimeout(() => i.focus(), 20); } },
       "-", { label: "링크 지우기", disabled: !el.link, act: () => mutate((x) => { delete x.link; }, (x) => !isLine(x)) }]);
-    if (f === "rot") openMenu(t, [  // 회전 항목 = 공용(NexaShape.rotItems - 개체 오른쪽 메뉴 · 페이지 · 시트와 같은 문구 · 차례) · 뒤집기는 슬라이드 고유(flipH · flipV 저장 형식)
-      ...NexaShape.rotItems(+el.rot || 0, (v) => mutate((x) => setProp(x, "rot", v), ROTATABLE), (d) => mutate((x) => setProp(x, "rot", (((+x.rot || 0) + d) % 360 + 360) % 360), ROTATABLE)), "-",
-      { icon: "⇋", label: "좌우 뒤집기", on: !!el.flipH, act: () => mutate((x) => { if (x.flipH) delete x.flipH; else x.flipH = true; }, ROTATABLE) },
-      { icon: "⇅", label: "상하 뒤집기", on: !!el.flipV, act: () => mutate((x) => { if (x.flipV) delete x.flipV; else x.flipV = true; }, ROTATABLE) },
+    if (f === "rot") openMenu(t, [  // 회전 · 뒤집기 항목 = 공용(NexaShape.rotItems - 개체 오른쪽 메뉴 · 페이지 · 시트와 같은 문구 · 차례 · 그림) · 뒤집기 = 고른 요소마다 제자리에서
+      ...NexaShape.rotItems(+el.rot || 0, (v) => mutate((x) => setProp(x, "rot", v), TURNABLE), (d) => mutate((x) => setProp(x, "rot", (((+x.rot || 0) + d) % 360 + 360) % 360), TURNABLE),
+        { h: !!el.flipH, v: !!el.flipV, act: (k) => mutate((x) => { if (x["flip" + k]) delete x["flip" + k]; else x["flip" + k] = true; }, TURNABLE) }),
     ]);
     // 투명도 줄 - 채움 · 테두리 · 선 색만(글자색에는 없다 - 고른 요소에 글자 요소가 섞이면 끈다)
     if (f === "color") { const cs = selEls().filter(hasColor), lineOnly = cs.length > 0 && cs.every(isLine); palette(t, el.color, false, (c) => mutate((x) => { x.color = c; }, hasColor), lineOnly); }
@@ -1187,12 +1190,12 @@
     if (f === "dash") { const o = ["solid", "dash", "dot"], v = o[(o.indexOf(el.dash || "solid") + 1) % 3]; mutate((x) => { x.dash = v; }, isLine); if (window.NexaColor) NexaColor.lineMerge({ dash: v }); }
     if (f === "lstyle" && window.NexaColor) {  // 선 모양 분리형 - 왼쪽 = 마지막 굵기 · 모양(선 · 테두리 있는 도형 모두) · 오른쪽 = 목록(고른 한 가지만 걸고 마지막 설정에 합친다)
       const put = (v) => mutate((x) => {
-        const px = +v.w > 0 ? Math.round((+v.w / 0.75) * 100) / 100 : 0;
-        if (isLine(x)) { if (px) x.width = px; if (v.dash) x.dash = v.dash; return; }
-        if (px) x.strokeWidth = px; if (v.dash) { if (v.dash === "solid") delete x.strokeDash; else x.strokeDash = v.dash; }
+        const px = (old) => (+v.w > 0 ? NexaShape.lwPx(+v.w, old) : 0);  // pt → px(같은 pt 면 옛 값 그대로)
+        if (isLine(x)) { const w = px(x.width); if (w) x.width = w; if (v.dash) x.dash = v.dash; return; }
+        { const w = px(x.strokeWidth); if (w) x.strokeWidth = w; } if (v.dash) { if (v.dash === "solid") delete x.strokeDash; else x.strokeDash = v.dash; }
       }, (x) => isLine(x) || (hasStroke(x) && !!x.stroke));
       if (NexaColor.isMain(t)) put(NexaColor.lastPick("lstyle", { w: 1, dash: "solid" }));
-      else NexaColor.openLine(t, isLine(el) ? { w: +((el.width || 2) * 0.75).toFixed(2), dash: el.dash || "solid" } : { w: +((el.strokeWidth || 1) * 0.75).toFixed(2), dash: el.strokeDash || "solid" }, (part) => { NexaColor.lineMerge(part); put(part); });
+      else NexaColor.openLine(t, isLine(el) ? { w: NexaShape.lwPt(el.width || 2), dash: el.dash || "solid" } : { w: NexaShape.lwPt(el.strokeWidth || 1), dash: el.strokeDash || "solid" }, (part) => { NexaColor.lineMerge(part); put(part); });
     }
     if (f === "cbdlast" && window.NexaColor) {  // 셀 테두리 분리형의 왼쪽 - 마지막 테두리(변 · 굵기 · 모양 · 색)를 고른 셀에 그대로(PPT 테두리 단추처럼)
       cellBorderPick(NexaColor.lastPick("tborder", NexaColor.TB_DEF));
@@ -1202,11 +1205,17 @@
     if (f === "lang") langMenu(t);
     if (f === "dup") dupEl();
     if (f === "del") delEl();
-    if (f === "lock") { const on = !el.locked; mutate((x) => { if (on) x.locked = true; else delete x.locked; }); }
+    if (f === "lock") toggleLock();
     if (f === "pos") posMenu(t);
     if (f === "memo") openMemo({ element: el.id, elements: selIds() });
   }
 
+  /** 잠금 켜고 끄기 - 고른 요소 모두 · 주 선택의 반대로(서식 줄 🔒 · 속성 패널 자물쇠 · 메뉴 · 기능 찾기가 같이 쓴다 · 실행 취소 한 단계) */
+  function toggleLock() {
+    const el = selEl(); if (!el) return;
+    const on = !el.locked, els = selEls(); snapshot(); for (const x of els) { if (on) x.locked = true; else delete x.locked; } afterChange();  // 잠금 토글은 잠긴 것도 대상(mutate = editEls 는 잠긴 것을 빼므로 따로)
+    toast(on ? "잠갔습니다 - 옮기기·크기·지우기를 막습니다" : "잠금을 풀었습니다");
+  }
   // ---------------------------------------------------------------- 오른쪽 클릭 메뉴
   function ctxMenu(e) {
     if (S.mode !== "edit") return;
@@ -1249,9 +1258,9 @@
     ];
     const shaped = (x) => hasFill(x) || isLine(x);  // 채움·선 항목을 내는 종류(상자 · 원 · 칩 · 글자 · 도형 · 선 · 화살표)
     const objItems = NexaShape.menu(toShape(el), {
-      title: isMulti() ? `요소 ${n}개` : `${word} ${el.id}`, kind: selEls().every(shaped) ? "shape" : "image", rotate: selEls().every(ROTATABLE), unit: "px",
+      title: isMulti() ? `요소 ${n}개` : `${word} ${el.id}`, kind: selEls().every(shaped) ? "shape" : "image", rotate: selEls().some(TURNABLE),  // 회전 · 뒤집기 묶음 = 대상이 하나라도 있으면(잠긴 것 · 선 · 표는 set · fromShape · 공용 canTurn 이 건너뛴다)
       set: (fn) => mutate((x) => fromShape(x, fn(toShape(x))), (x) => !x.locked),  // 고른 요소 모두에(잠긴 것은 빼고)
-      dup: () => dupEl(), del: lk ? null : () => delEl(), order: zorder, align: NexaShape.alignMenu(slideAlign()), extra, locked: lk,
+      dup: () => dupEl(), del: lk ? null : () => delEl(), order: zorder, align: NexaShape.alignMenu(slideAlign()), extra, locked: lk, lock: () => toggleLock(),  // 잠금 / 잠금 풀기(0.26.58 - 페이지 · 시트와 같은 자리)
       props: () => switchTab("props"),  // 속성… = 옆 패널 속성 탭(페이지 · 시트 개체 메뉴와 같은 끝 항목 · 패널을 접었으면 편다)
     });
     // 표 칸 메뉴(DR-P29) - 처음 화면은 표 항목(넣기 · 지우기 · 합치기 · 글)과 묶음(고르기 › · 칸 › · 모양 ›)뿐, 개체 공용 항목(복제 · 순서 · 채움 · 선 · 복사 · 서식 …)은 '표 ›' 묶음으로.
@@ -1264,14 +1273,16 @@
     return [...tblItems, { label: "표", sub: objItems }, ...(cmtItem ? ["-", cmtItem] : [])];
   }
   /** 슬라이드 요소 → 공용 도형 모형(nexa-shape.js 의 { shape, w, h, fill, line{c,w,dash} | null, rot, shadow }) - 메뉴·속성이 세 화면에서 같은 규칙을 쓰게 하는 어댑터.
-   *  테두리: 슬라이드는 stroke 가 없으면 "선 없음"(공용의 line: null) · 굵기는 px(strokeWidth) · 선·화살표는 color · width · dash */
+   *  테두리: 슬라이드는 stroke 가 없으면 "선 없음"(공용의 line: null) · 선·화살표는 color · width · dash.
+   *  굵기: 저장은 px(strokeWidth · width) 그대로 · 공용 모형에는 pt 로(NexaShape.lwPt - 세 편집기 같은 '굵기(pt)' 칸 · 0.26.58). fromShape 가 바뀐 것만 px 로 되돌린다(lwPx - 같은 pt 면 옛 px 그대로) */
   function toShape(x) {
     const b = boxOf(x), o = { shape: isLine(x) ? x.type : x.type === "ellipse" ? "ellipse" : "rect", w: b.w, h: b.h };
-    if (isLine(x)) { o.line = {}; if (x.color) o.line.c = x.color; if (x.width !== undefined) o.line.w = x.width; if (x.dash && x.dash !== "solid") o.line.dash = x.dash; return o; }
+    if (isLine(x)) { o.line = {}; if (x.color) o.line.c = x.color; if (x.width !== undefined) o.line.w = NexaShape.lwPt(x.width); if (x.dash && x.dash !== "solid") o.line.dash = x.dash; return o; }
     if (typeof x.fill === "string" && x.fill) o.fill = x.fill; else if (x.fill && NexaShape.gradOf(x.fill) && Object.keys(x.fill).length === 1) o.fill = x.fill;  // 그라데이션 - 공용 칸이 고친다(페이지 · 시트와 같은 표기)
     else if (x.fill) { o.fillOther = true; o.fill = "\u0001other"; }  // 자리 표시 값 - '없음'을 고르면 바뀐 것으로 잡혀 그라데이션이 지워진다(그대로면 손대지 않음)  // 그라데이션 등 - 메뉴가 '채움 없음'으로 보이지 않게
-    if (x.stroke) { o.line = { c: x.stroke }; if (x.strokeWidth !== undefined) o.line.w = x.strokeWidth; if (x.strokeDash && x.strokeDash !== "solid") o.line.dash = x.strokeDash; } else o.line = null;
+    if (x.stroke) { o.line = { c: x.stroke }; if (x.strokeWidth !== undefined) o.line.w = NexaShape.lwPt(x.strokeWidth); if (x.strokeDash && x.strokeDash !== "solid") o.line.dash = x.strokeDash; } else o.line = null;
     if (+x.rot) o.rot = +x.rot;
+    for (const k of ["flipH", "flipV"]) if (x[k]) o[k] = true;  // 뒤집기(공용 메뉴 회전 묶음의 좌우 · 상하 뒤집기 - 0.26.59)
     if (x.shadow) o.shadow = x.shadow && typeof x.shadow === "object" ? { ...x.shadow } : true;  // 그림자 - 값 객체({blur, dx, dy, color, alpha})는 그대로 넘긴다(공용 칸이 값을 고친다)
     if (imgBorderable(x)) { delete o.shape; if (NexaShape.borderOf(x)) o.border = x.border; }  // 그림 테두리 - 공용 모형의 그림(shape 없음 = NexaShape.canBorder)으로 넘긴다(페이지 · 시트 그림과 같은 칸 · 메뉴). 액자 그림은 도형 모형 그대로(테두리 없음 - 액자가 이긴다)
     return o;
@@ -1306,15 +1317,16 @@
     const o = toShape(x), same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
     if (isLine(x)) {
       const l = y.line || {};
-      if (!same(o.line, y.line)) { if (l.c) x.color = l.c; else delete x.color; if (l.w !== undefined) x.width = l.w; else delete x.width; if (l.dash) x.dash = l.dash; else delete x.dash; }
+      if (!same(o.line, y.line)) { if (l.c) x.color = l.c; else delete x.color; if (l.w !== undefined) x.width = NexaShape.lwPx(l.w, x.width); else delete x.width; if (l.dash) x.dash = l.dash; else delete x.dash; }
       return x;
     }
     if (!same(o.fill, y.fill) && hasFill(x)) { if (y.fill) x.fill = y.fill; else delete x.fill; }
     if (((o.line === null) !== (y.line === null) || !same(o.line, y.line)) && hasStroke(x)) {  // 선 없음(null) ↔ 기본 실선(필드 없음)도 바뀐 것으로
       if (y.line === null) { delete x.stroke; delete x.strokeWidth; delete x.strokeDash; }
-      else { const l = y.line || {}; x.stroke = l.c || "#333333"; if (l.w !== undefined) x.strokeWidth = l.w; else delete x.strokeWidth; if (l.dash) x.strokeDash = l.dash; else delete x.strokeDash; }
+      else { const l = y.line || {}; x.stroke = l.c || "#333333"; if (l.w !== undefined) x.strokeWidth = NexaShape.lwPx(l.w, x.strokeWidth); else delete x.strokeWidth; if (l.dash) x.strokeDash = l.dash; else delete x.strokeDash; }
     }
     if (!same(o.rot, y.rot) && ROTATABLE(x)) { if (y.rot) x.rot = y.rot; else delete x.rot; }
+    for (const k of ["flipH", "flipV"]) if (!!o[k] !== !!y[k] && ROTATABLE(x)) { if (y[k]) x[k] = true; else delete x[k]; }  // 뒤집기 - 바뀐 것만(고른 요소마다 제자리에서 켜고 끈다)
     if (!same(o.shadow, y.shadow) && hasShadow(x)) { if (y.shadow) x.shadow = typeof y.shadow === "object" ? { ...y.shadow } : true; else delete x.shadow; }  // 공용 apply 가 켜기('있음')로는 값 객체를 덮지 않는다
     if (!same(o.border, y.border) && imgBorderable(x)) { if (y.border) x.border = y.border; else delete x.border; }  // 그림 테두리(bdash · bc · bw · balpha)
     return x;
@@ -1548,7 +1560,7 @@
         <div class="hint">요소를 누르면 위 서식 줄과 여기서 고칠 수 있다. 색은 토큰 이름으로 고른다(색의 의미 유지).</div></div>${list}`;
       return;
     }
-    let h = `<div class="sec"><div class="elhead"><span class="ty">${esc(TYPE_KO[el.type] || el.type)}</span><span class="id">${esc(el.id)}</span><label class="switch" title="잠금 - 끌기·삭제 막기"><input type="checkbox" data-k="locked" ${el.locked ? "checked" : ""}><span class="track"></span>잠금</label></div>`;
+    let h = `<div class="sec"><div class="elhead"><span class="ty">${esc(TYPE_KO[el.type] || el.type)}</span><span class="id">${esc(el.id)}</span>${NexaShape.lockBtn(!!el.locked)}</div>`;  // 잠금 = 공용 자물쇠 단추(0.26.58 - 세 편집기 같은 자리 · 꼴 · 전의 스위치 data-k="locked" 대신)
     if (isMulti()) { const n = selIds().length, same = selEls().filter((x) => x.type === el.type).length;
       h += `<div class="hint multi-hint"><b>${n}개 선택</b> - 아래 값은 주 선택(${esc(el.id)}) 기준(같은 종류끼리 값이 다른 칸은 '섞임'). 고치면 같은 종류 ${same}개에 함께 적용(위치·크기는 선이 아닌 모든 요소, 잠금은 전체, 글자 내용은 주 선택만).</div>`; }
     // 위치·크기의 '섞임' - 이 칸이 함께 고치는 대상끼리(x y w h = 선이 아닌 모든 고른 요소 · 선의 x1… = 같은 종류) 값이 다르면 빈 칸(placeholder 섞임 - 빈 값은 저장하지 않는다)
@@ -1562,7 +1574,7 @@
     const alRow = NexaShape.alignRow({ ...slideAlign(), attr: (k) => `data-alg="${k}"` });  // 맞춤 6 + 간격 같게 2 = 공용 줄(0.26.57 · 하나 = 슬라이드 기준 · 둘 이상 = 묶음 기준 · data-alg 선택자 그대로 · 실행 = alignDo)
     h += `<h3>위치·크기 <span class="hint">px · 슬라이드 1280×720</span></h3>${grid(isLine(el) ? ["x1", "y1", "x2", "y2"] : ["x", "y"])}
       <div class="pp" style="margin-top:6px">${szRows}${NexaShape.orderRow({ attr: (how) => `data-z="${how}"`, can: zCan })}${alRow}</div>
-      ${!isLine(el) && !["table", "plan-table", "table-obj", "bullets", "code", "plan"].includes(el.type) ? `<div class="row" style="margin-top:6px"><label>회전(°)</label><input type="number" step="1" data-k="rot" value="${mixedBy((x) => +x.rot || 0) ? "" : el.rot || 0}"${mixedBy((x) => +x.rot || 0) ? ' placeholder="섞임" data-mixed="rot"' : ""} title="시계 방향, 중심 기준 - PPT 와 같다" style="width:70px"><button class="chip sm${el.flipH ? " on" : ""}" data-flip="H" title="좌우 뒤집기">⇋ 좌우</button><button class="chip sm${el.flipV ? " on" : ""}" data-flip="V" title="상하 뒤집기">⇅ 상하</button></div>` : ""}</div>`;
+      ${!isLine(el) && !["table", "plan-table", "table-obj", "bullets", "code", "plan"].includes(el.type) ? `<div class="row" style="margin-top:6px"><label>회전(°)</label>${NexaShape.rotRow(el, { bare: true, rot: 'data-k="rot"', flip: (k) => `data-flip="${k}"`, mixed: ((p) => p.length > 1 && p.some((x) => (+x.rot || 0) !== (+p[0].rot || 0)))(editEls(TURNABLE)), disabled: !selEls().some(TURNABLE), title: "시계 방향, 중심 기준 - PPT 와 같다" })}</div>` : ""}</div>`;  // 회전 · 뒤집기 한 줄 = 공용(NexaShape.rotRow - 세 편집기 같은 꼴 · 선택자 data-k="rot" · data-flip 그대로)
     if (TEXTY.has(el.type)) {
       h += `${el.type === "text" ? `<div class="row" style="margin:0 0 6px"><button class="chip sm" data-conv="bullets" title="줄마다 항목인 글머리 목록으로 바꿉니다(앞에 공백 두 칸 = 하위 항목, 글 앞의 번호·기호는 자동 감지)">≡ 글머리 목록으로 바꾸기</button></div>` : ""}<div class="sec"><h3>글자 <span class="hint" style="cursor:help" title="인라인 표기(겹쳐 쓸 수 있다): **굵게** · ==강조== · [[토큰|색]] · __밑줄__ · *기울임* · ~~취소~~ · ^{위}_{아래} · [[bg:토큰|형광]] · [[link:url|글]]·[[link:#3|글]] · {page}">**굵게** · ==강조== · [[토큰|색]] … ⓘ</span></h3><textarea data-k="text" style="min-height:70px;font-family:var(--font);font-size:13px">${esc(el.text || "")}</textarea>
         <div class="row"><label>크기</label>${szNum("size", el)}${mixedBy(boldOf) ? mixTag("bold") : ""}<span class="seg" data-k="bold" style="margin-left:auto"><button data-v="0" class="${boldOf(el) || mixedBy(boldOf) ? "" : "on"}">보통</button><button data-v="1" class="${boldOf(el) && !mixedBy(boldOf) ? "on" : ""}" style="font-weight:700">굵게</button></span></div>
@@ -1577,7 +1589,7 @@
       const sh = toShape(el), nsNo = ["rot", "radius", ...(hasStroke(el) ? [] : ["line"])];  // 선(테두리) 투명도 칸도 보인다(페이지 · 시트와 같다 - 테두리 색이 테마 색 이름이면 공용 칸이 스스로 숨긴다 · 색 창의 투명도 줄로 고른다)
       // 여러 개의 '섞임' - 공용 모형으로 옮긴 값끼리 견준다(잠긴 요소는 공용 칸이 고치지 않으니 뺀다 · 주 선택이 잠겼으면 판정 없음)
       const nsMixed = el.locked ? [] : NexaShape.mixedOf(mixPeers().filter((x) => !x.locked).map(toShape));  // 공용 판정(페이지 · 시트와 같은 것)
-      h += `<div class="sec"><h3>면·테두리</h3><div class="pp" data-nsp="1">${NexaShape.rows(sh, { unit: "px", lwUnit: "px", no: [...nsNo, "shadow"], mixed: nsMixed })}
+      h += `<div class="sec"><h3>면·테두리</h3><div class="pp" data-nsp="1">${NexaShape.rows(sh, { unit: "px", lw0: 0.75, no: [...nsNo, "shadow"], mixed: nsMixed })}
         ${el.type !== "ellipse" && el.type !== "pill" && el.type !== "shape" ? `<label>모서리</label><select data-k="radius"${mixedKey(el, "radius") ? ' data-mixed="radius"' : ""}>${mixedKey(el, "radius") ? MIX_OPT : ""}${["", "r-s", "r-m", "r-l", "r-full"].map((r) => `<option value="${r}"${(el.radius || "") === r && !mixedKey(el, "radius") ? " selected" : ""}>${r || "없음"}</option>`).join("")}${typeof el.radius === "number" && !mixedKey(el, "radius") ? `<option selected value="${el.radius}">${el.radius}px</option>` : ""}</select>` : ""}
         ${NexaShape.rows(sh, { unit: "px", only: ["shadow"], mixed: nsMixed })}</div>
         ${el.type !== "plan" ? `<div class="row"><label>효과</label>${seg("", "effect", { effect: el.effect === "glow" || el.effect === "softEdge" ? el.effect : "" }, [["", "없음"], ["glow", "빛"], ["softEdge", "부드러운 가장자리"]], "").replace('<div class="row">', '<span class="row" style="margin:0">').replace(/<\/div>$/, "</span>")}${el.effect === "glow" || el.effect === "softEdge" ? seg("", "effectLevel", { effectLevel: String(el.effectLevel || 2) }, [["1", "약"], ["2", "중"], ["3", "강"]], "2").replace('<div class="row">', '<span class="row" style="margin:0 0 0 6px">').replace(/<\/div>$/, "</span>") : ""}</div>${el.effect === "glow" ? colorRow("빛 색", "effectColor", el, true) : ""}` : ""}</div>`;
@@ -1595,18 +1607,19 @@
         ${el.chart === "combo" ? `<div class="row"><label>선 계열</label><input type="text" data-k="lineSeries" value="${esc(Array.isArray(el.lineSeries) ? el.lineSeries.join(", ") : el.lineSeries == null ? "" : el.lineSeries)}" placeholder="계열 이름 또는 번호(0부터), 쉼표로 - 비우면 마지막 계열" title="선으로 그릴 계열 - 나머지는 막대"></div>
         ${seg("보조 축", "secondaryAxis", { secondaryAxis: el.secondaryAxis ? "on" : "off" }, [["off", "없음"], ["on", "선은 오른쪽 축"]], "off")}
         ${el.secondaryAxis ? `<div class="row"><label>보조 제목</label><input type="text" data-k="axisTitle2" value="${esc(el.axisTitle2 || "")}" placeholder="(없음)"></div><div class="row"><label>보조 형식</label><input type="text" data-k="numFmt2" value="${esc(el.numFmt2 || "")}" placeholder="0% · #,##0"></div>${num("보조 축 최댓값", "axisMax2", el)}` : ""}` : ""}
-        <div class="hint">색은 \`colors\` (요소 JSON, 색 토큰 또는 #hex 목록). 빈 값·글자는 없는 값. 데이터는 종류가 바뀌어도 그대로.</div></div>`;
+        <div class="pp" style="margin-top:6px">${chartSerRow(el)}</div>
+        <div class="hint">빈 값·글자는 없는 값. 데이터는 종류가 바뀌어도 그대로.</div></div>`;
     if (el.type === "icon") h += `<div class="sec"><h3>아이콘</h3><div class="row"><label>종류</label><select data-k="icon">${Render.iconNames().map(([k, ko]) => `<option value="${k}"${el.icon === k ? " selected" : ""}>${ko}</option>`).join("")}</select></div>${colorRow("아이콘 색", "fill", el)}${colorRow("대비 색", "color", el)}<div class="hint">정사각형으로 그려진다(짧은 변 기준). PPTX 는 자유형 도형이라 PowerPoint 에서 색·크기를 고칠 수 있다.</div></div>`;
     if (el.type === "group") h += `<div class="sec"><h3>묶음 (${(el.children || []).length}개)</h3><div class="row"><button class="chip sm" data-act="ungroup" title="자식을 낱개로 되돌립니다 (Ctrl+Shift+G)">묶음 풀기</button><span class="hint" style="margin:0">${(el.children || []).map((c) => TYPE_KO[c.type] || c.type).join(" · ")}</span></div><div class="hint">자식은 묶음 상자 기준 좌표. 크기를 바꾸면 자식 위치·크기가 비율로 따라간다. 두 번 클릭 편집은 풀어서.</div></div>`;
     // 그림 - 모양(테두리) → 그림(효과 · 자르기 · 투명도) → 그림자 → 대체 텍스트 → 톤(슬라이드 고유). 자르기 · 투명도 · 대체 텍스트는 공용 칸(NexaShape.imageRows - 페이지 · 시트와 같은 이름표 · 같은 값 · 어댑터 toImgModel)
     if (el.type === "image") { const im = toImgModel(el); h += `<div class="sec"><h3>그림</h3><div class="row"><label>경로</label><input type="text" data-k="src" value="${esc(el.src)}"></div>
         ${imgBorderable(el) ? `<div class="pp" data-nsp="1">${NexaShape.rows(im, { kind: "image", only: ["border"] })}</div>` : ""}
-        <div class="row"><label>효과</label><select data-k="effect" title="프레임 효과 - 원본 파일은 그대로 두고 속성으로만 적용(PPTX 도 같은 효과)">${EFFECTS.map(([k, l]) => `<option value="${k}"${(el.effect || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select>${el.effect ? seg("효과 세기", "effectLevel", { effectLevel: String(el.effectLevel || 2) }, [["1", "약"], ["2", "중"], ["3", "강"]], "2").replace('<div class="row">', '<span class="row" style="margin:0 0 0 6px">').replace(/<\/div>$/, "</span>") : ""}</div>${el.effect === "frame" ? `${colorRow("테두리 색", "frameColor", el, true)}<div class="row"><label>테두리 px</label><input type="number" min="1" max="40" step="1" data-k="frameWidth" value="${el.frameWidth == null ? "" : el.frameWidth}" placeholder="수준 기본" title="액자 두께 - 비우면 수준(약 3·중 6·강 10)" style="width:70px"></div>` : ""}
+        <div class="row"><label>효과</label><select data-k="effect" title="프레임 효과 - 원본 파일은 그대로 두고 속성으로만 적용(PPTX 도 같은 효과)">${EFFECTS.map(([k, l]) => `<option value="${k}"${(el.effect || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select>${el.effect ? seg("효과 세기", "effectLevel", { effectLevel: String(el.effectLevel || 2) }, [["1", "약"], ["2", "중"], ["3", "강"]], "2").replace('<div class="row">', '<span class="row" style="margin:0 0 0 6px">').replace(/<\/div>$/, "</span>") : ""}</div>${el.effect === "frame" ? `${colorRow("테두리 색", "frameColor", el, true)}<div class="row"><label>테두리(pt)</label><input type="number" min="0.75" max="30" step="0.25" data-k="frameWidth" data-lwpt="1" value="${el.frameWidth == null ? "" : NexaShape.lwPt(el.frameWidth)}" placeholder="수준 기본" title="액자 두께(pt) - 비우면 수준(약 2.25·중 4.5·강 7.5)" style="width:70px"></div>` : ""}
         <div class="pp" data-nsp="1">${NexaShape.rows(im, { kind: "image", only: ["crop", "opacity"] })}${NexaShape.rows(im, { kind: "image", only: ["shadow"] })}${NexaShape.rows(im, { kind: "image", only: ["alt"] }).replace('placeholder="그림 설명(대체 텍스트)"', 'placeholder="그림을 설명하는 한 문장(접근성 · PPTX 대체 텍스트)"')}</div>
         ${seg("톤", "tone", el, [["", "원본"], ["gray", "흑백"], ["blur", "흐리게"], ["dim", "어둡게"], ["sepia", "세피아"]], "")}
         <div class="row"><button class="chip sm" data-imgpick="1" title="새 그림 파일을 올려 이 자리에 바꿔 넣습니다(폭 유지, 높이는 비율로)">그림 바꾸기</button>${el.mermaid != null ? `<button class="chip sm" data-mermaid="1" title="mermaid 코드를 고쳐 다시 그립니다(폭 유지)">다이어그램 코드 수정</button>` : ""}<span class="hint" style="margin:0">assetRoot 기준 경로 · 모서리 핸들은 비율 유지</span></div></div>`; }
     // 선·화살표 - 선 종류 · 선 색 · 굵기는 공용 칸(페이지·시트의 선과 같은 이름 · 순서 · 컨트롤). 머리는 슬라이드 고유 칸(선에도 있다)이라 뒤에 - 공용 머리 칸(head)은 no 로 뺀다
-    if (isLine(el)) h += `<div class="sec"><h3>선</h3><div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { unit: "px", lwUnit: "px", lw0: 2, no: ["head", ...(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(el.color || "") ? [] : ["lalpha"])] })}</div>
+    if (isLine(el)) h += `<div class="sec"><h3>선</h3><div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { unit: "px", lw0: 1.5, no: ["head", ...(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(el.color || "") ? [] : ["lalpha"])] })}</div>
         ${seg("머리", "head", el, [["none", "없음"], ["end", "끝"], ["start", "시작"], ["both", "양쪽"]], el.type === "arrow" ? "end" : "none")}${el.type === "curve" ? "" : lineMoreRows(el)}</div>`;
     if (el.type === "code") { const lk = Render.langOf(el), ln = el.lineNo !== false; h += `<div class="sec"><h3>코드</h3>${fontInfoHtml(el)}<textarea data-k="text" style="min-height:160px">${esc(el.text || "")}</textarea>
         <div class="row"><label>언어</label><label class="switch" style="margin:0 8px 0 0" title="캔버스 코드 블록 오른쪽 위 언어 이름표 표시 여부(편집 화면에만, 모든 코드 블록 공통)"><input type="checkbox" data-langtag="1"${LS.get("langTag", "1") === "1" ? " checked" : ""}><span class="track"></span></label>
@@ -1662,6 +1675,7 @@
       <details class="sec" style="padding:8px 12px"><summary class="hint" style="cursor:pointer;margin:0">요소 JSON (고급)</summary><textarea id="elJson" style="min-height:120px;margin-top:8px">${esc(JSON.stringify(el, null, 1))}</textarea>
       <div class="row"><button class="chip sm" id="applyJson">JSON 적용</button></div></details>`;
     P.innerHTML = h + list;
+    NexaShape.lockPanel(P, selEls().every((x) => x.locked));  // 모두 잠겼으면 칸을 끈다 - 자물쇠 단추 · 복사만(0.26.58 · 요소 목록은 그대로 고를 수 있다)
   }
   // 코드 언어 목록(code_langs.json) - 이름 · 별칭으로 찾는다
   const langLabel = (k) => (S.langs && S.langs[k] ? S.langs[k].label : k);
@@ -1766,9 +1780,10 @@
     if (t.dataset.k) {  // 다중 선택이면 공통 속성으로 - 같은 종류 요소 모두(위치·크기·잠금은 선이 아닌 모든 요소). 글자 내용은 주 선택만
       const k = t.dataset.k, v = t.type === "checkbox" ? t.checked : t.dataset.pt && +t.value > 0 ? ptPx(+t.value) : t.value;  // data-pt = 공용 크기 칸(pt) → 저장은 px
       const geo = ["x", "y", "w", "h"].includes(k), all = k === "locked";
-      const targets = k === "text" ? [el] : selEls().filter((x) => x === el || all || (geo ? !isLine(x) && !isLine(el) : x.type === el.type));
+      const targets = (k === "text" ? [el] : selEls()).filter((x) => all || !x.locked).filter((x) => (k === "rot" ? TURNABLE(x) : x === el || all || (geo ? !isLine(x) && !isLine(el) : x.type === el.type)));  // 회전 = 종류와 무관하게 돌릴 수 있는 것 모두(TURNABLE - 서식 줄 ↻ · 메뉴 · ⇋⇅ 와 같은 대상 · 0.26.59)
       const keep = (k === "w" || k === "h") && +v > 0 && t.closest(".nx-sz") && t.closest(".nx-sz").querySelector(".nx-lock input:checked");  // 크기 묶음 🔗 비율 고정 - 요소마다 지금 비율로 다른 쪽도(한 번에 · 실행 취소 한 단계)
-      targets.forEach((x) => { const n = keep && NexaShape.lockedSize({ w: x.w, h: x.h }, k, +v, { digits: 0, min: 1 }); if (n) { setProp(x, "w", n.w); setProp(x, "h", n.h); } else setProp(x, k, v); });
+      const lwv = (x) => (t.dataset.lwpt && v !== "" && +v > 0 ? NexaShape.lwPx(+v, typeof x[k] === "number" ? x[k] : undefined) : v);  // data-lwpt = 굵기 칸(pt) → 저장은 px(요소마다 - 같은 pt 면 옛 값 그대로 · 0.26.58)
+      targets.forEach((x) => { const n = keep && NexaShape.lockedSize({ w: x.w, h: x.h }, k, +v, { digits: 0, min: 1 }); if (n) { setProp(x, "w", n.w); setProp(x, "h", n.h); } else setProp(x, k, lwv(x)); });
     }
     else if (t.dataset.list) {
       if (t.dataset.list === "show") { const sh = textToShow(t.value); if (sh.length) el.show = sh; else delete el.show; }
@@ -2421,6 +2436,14 @@
   function onPropClick(e) {
     const b = e.target.closest("button, [data-sel]"); if (!b) return;
     const el = selEl(), s = slide();
+    if (b.dataset.nxLockb && el) { toggleLock(); return; }  // 자물쇠 단추(패널 머리 오른쪽)
+    if (b.dataset.sercolor != null && el && el.type === "chart" && window.NexaColor) {  // 차트 계열 색 - 그 계열만(빈 값 = 기본 색 · 실행 취소 한 단계)
+      const i = +b.dataset.sercolor, id = el.id;
+      NexaColor.open(b, { value: b.dataset.now || "", groups: (S.tokens && S.tokens.groups) || {}, color: (c) => Render.color(c), allowNone: true, noneLabel: "기본 색",
+        onPick: (v) => { const x = elById(id); if (!x || x.locked) return; const c = NexaShape.seriesColors(x.colors, i, v || ""); if (JSON.stringify(c) === JSON.stringify(x.colors || null)) return; snapshot(); if (c) x.colors = c; else delete x.colors; afterChange(); } });
+      return;
+    }
+    if (b.dataset.sercolorReset && el && el.type === "chart") { if (!el.colors || el.locked) return; snapshot(); delete el.colors; afterChange(); return; }  // 계열 색 모두 기본으로
     if (b.dataset.bgimg) { slideBgImage(); return; }
     if (b.dataset.bgkind) {  // 배경 종류 - 단색 ← 그라데이션의 첫 색(그림이면 기본) · 그라데이션 ← 지금 단색에서 primary 로 · 그림 = 파일 고르기
       const k = b.dataset.bgkind, cur = Render.bgSpec(s.bg).kind, kind = cur === "image" || cur === "gradient" ? cur : "solid";
@@ -2451,7 +2474,7 @@
     if (b.dataset.lineno && el) { const on = b.dataset.lineno === "1"; mutate((x) => { if (on) delete x.lineNo; else x.lineNo = false; }, (x) => x.type === "code"); return; }
     if (b.dataset.copy === "code" && el) { copyText(el.text || ""); return; }
     const sg = b.closest(".seg");
-    if (sg && el) { snapshot(); selEls().filter((x) => x === el || x.type === el.type).forEach((x) => setProp(x, sg.dataset.k, b.dataset.v)); afterChange(); return; }
+    if (sg && el) { const ts = editEls((x) => x === el || x.type === el.type); if (!ts.length) return; snapshot(); ts.forEach((x) => setProp(x, sg.dataset.k, b.dataset.v)); afterChange(); return; }  // 묶음 단추 - 잠긴 것은 건너뛴다(editEls)
     if (b.dataset.z && el) { zorder(b.dataset.z); return; }
     if (b.dataset.alg && el) { alignDo(b.dataset.alg); return; }  // 맞춤 줄(공용 alignRow) - 여럿 고름 맞춤은 위치 조정 메뉴의 alignSel 과 같은 결과(토글을 켜면 슬라이드 기준)
     if (b.dataset.nxs === "natural" && el) { imageNatural(el); return; }  // 크기 묶음의 [원래 크기] = 메뉴의 '원래 크기'(배율 100%)
@@ -2459,7 +2482,7 @@
     if (b.dataset.conv && el) { snapshot(); convertEl(el, b.dataset.conv); afterChange(); return; }
     if (b.dataset.imgpick && el && el.type === "image") { imagePick(el); return; }
     if (b.dataset.mermaid && el && el.type === "image") { mermaidDialog(el); return; }
-    if (b.dataset.flip && el) { snapshot(); const k = "flip" + b.dataset.flip; selEls().forEach((x) => { if (x[k]) delete x[k]; else x[k] = true; }); afterChange(); return; }
+    if (b.dataset.flip && el) { const k = "flip" + b.dataset.flip; mutate((x) => { if (x[k]) delete x[k]; else x[k] = true; }, TURNABLE); return; }  // 뒤집기 - 고른 것마다 제자리에서 · 잠긴 것 · 선 · 표는 건너뛴다(TURNABLE · 대상이 없으면 바꾸지 않는다)
     if (b.dataset.tblop && el && isTbl(el)) { snapshot(); tableOp(el, b.dataset.tblop); afterChange(); return; }
     if (b.id === "applyJson" && el) {
       try {
@@ -3400,6 +3423,17 @@
       series: pie ? [{ name: "비중", values: [35, 25, 25, 15] }] : kind === "combo" ? [{ name: "매출", values: [120, 150, 110, 180] }, { name: "성장률", values: [0.05, 0.25, -0.27, 0.64] }] : [{ name: "계열 1", values: [120, 150, 110, 180] }, { name: "계열 2", values: [80, 95, 130, 140] }], labels: pie,
       ...(kind === "combo" ? { lineSeries: ["성장률"], secondaryAxis: true, numFmt2: "0%" } : {}) };  // 콤보 기본 = 마지막 계열을 보조 축의 선으로
   }
+  /** 차트 기본 계열 색 - render.js CHART_PALETTE 와 같은 값(칸의 견본 표시용 · 저장하지 않는다 - nexa_props_check 가 대조) */
+  const CHART_PAL = ["primary", "#4C7A9E", "#E0A458", "#7BAE7F", "#B57BA6", "#8C8C8C", "#D97B66", "#5FA8A3"];
+  /** 차트 '계열 색' 칸(0.26.58 - 시트 차트와 같은 꼴 · 이름표 · 공용 NexaShape.seriesRow) - 계열(원형 · 도넛 = 범주)마다 색 단추 하나(12개까지 · 시트와 같다).
+   *  값 = colors[i](테마 색 이름 또는 #hex - render.js chartColor 가 읽는 그대로 · 빈 자리 = 기본 팔레트) · 고르기 = 공용 색 창(속성 칸 [색…] 과 같은 테마 색 + 표준 색 + 직접) */
+  function chartSerRow(el) {
+    let d = null; try { d = Render.chartData(el); } catch (e) { d = null; }
+    const pie = el.chart === "pie" || el.chart === "doughnut", names = d ? (pie ? d.cats : d.series.map((x) => x.name)) : [], cs = Array.isArray(el.colors) ? el.colors : [];
+    const items = names.slice(0, 12).map((nm, i) => { const c = typeof cs[i] === "string" ? cs[i] : "", shown = Render.color(c || CHART_PAL[i % CHART_PAL.length]) || "#888888";
+      return `<button type="button" class="nx-ser-b" data-sercolor="${i}" data-now="${esc(c)}" title="${esc(nm)}" aria-label="${esc(nm)}"><i style="background:${esc(shown)}"></i></button>`; });
+    return NexaShape.seriesRow(items, { reset: cs.some(Boolean) ? `<button type="button" class="chip sm" data-sercolor-reset="1" title="계열 색을 모두 기본 색(팔레트)으로">기본 색으로</button>` : "" });
+  }
   const chartToText = (el) => ["범주 | " + (el.series || []).map((s) => s.name || "").join(" | "), ...(el.categories || []).map((c, i) => [c, ...(el.series || []).map((s) => (s.values || [])[i] == null ? "" : (s.values || [])[i])].join(" | "))].join("\n");
   function textToChart(t, el) {  // 첫 줄 = "범주 | 계열 이름…", 다음 줄들 = "범주 | 값…" (빈 값 = 없음)
     const rows = t.split("\n").map((l) => splitCells(l).map((x) => x.trim())).filter((r) => r.some(Boolean));
@@ -3696,7 +3730,9 @@
       { id: "memo", label: "이 슬라이드에 요청 메모", kw: "memo request 요청 메모 ai", run: () => openMemo({ element: null }) },
       { id: "selAll", label: "모두 고르기", key: "Ctrl+A", kw: "select all 전체 선택", disabled: !edit, why: WHY_EDIT, run: () => { if (slide()) setSelection(slide().elements.filter((x) => !x.locked).map((x) => x.id)); } },
       { id: "fwd", label: "앞으로", key: "Ctrl+]", kw: "z order forward 순서", disabled: !el, why: WHY_EL, run: () => zorder("fwd") },
-      ...NexaShape.alignCommands(slideAlign()),  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 고른 것이 조건에 안 맞으면 흐리게 + 까닭)
+      ...NexaShape.alignCommands(slideAlign()),
+      NexaShape.lockCommand({ n: edit ? sel : 0, on: sel > 0 && selEls().every((x) => x.locked), run: () => toggleLock() }),
+      ...NexaShape.flipCommands({ n: edit ? selEls().filter(TURNABLE).length : 0, run: (k) => mutate((x) => { if (x["flip" + k]) delete x["flip" + k]; else x["flip" + k] = true; }, TURNABLE) }),  // 뒤집기(0.26.59 - 세 편집기 같은 id flipH · flipV · 고른 것마다 제자리에서) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 고른 것이 조건에 안 맞으면 흐리게 + 까닭)
       { id: "bwd", label: "뒤로", key: "Ctrl+[", kw: "z order backward 순서", disabled: !el, why: WHY_EL, run: () => zorder("bwd") },
       { id: "modeEdit", label: "편집 모드", key: "E", kw: "edit mode 편집", run: () => setMode("edit") },
       { id: "modePick", label: "선택 모드 (요청 메모)", key: "M", kw: "pick mode 선택 메모", run: () => setMode("pick") },

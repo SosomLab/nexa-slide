@@ -47,7 +47,9 @@
     if (!force && inBox && typingIn(a)) { P.pend = true; return; }  // 글 칸을 고치는 중 - 칸을 떠날 때 다시 그린다(단추 · 체크를 눌러 바뀐 값은 바로 - 전에는 단추에 남은 초점 때문에 '원래 크기' 뒤 배율 칸이 옛 값으로 남았다)
     P.pend = false;
     const fk = inBox && !typingIn(a) ? focusKey(a) : null;  // 누른 단추 · 체크 - 다시 그린 뒤 같은 것으로 초점을 돌려준다(키보드 사용자)
-    box.innerHTML = selDraws().length ? drawPropsHtml() : cellPropsHtml();
+    const ds = selDraws();
+    box.innerHTML = ds.length ? drawPropsHtml() : cellPropsHtml();
+    if (ds.length && ds.every(([, d]) => d.locked)) NexaShape.lockPanel(box.querySelector("[data-dsec]"), true);  // 잠긴 개체 - 자물쇠 단추만 남기고 칸을 끈다(0.26.58 · 세 편집기 같다)
     const pv = $("[data-p=prev]", box); if (pv) fmtPrev();
     if (fk) { const b = $(fk, box); if (b) b.focus({ preventScroll: true }); }
   }
@@ -109,9 +111,10 @@
     if (list.length > 1) {
       const same = (k) => (list.every(([, d]) => d[k] === list[0][1][k]) ? list[0][1][k] : "");
       const kw = (d) => ({ shape: "도형", chart: "차트" }[d.type] || "그림"), ws = new Set(list.map(([, d]) => kw(d))), word = ws.size > 1 ? "개체" : [...ws][0];
-      return `<div class="sec"><h3>${word} ${list.length}개</h3><div class="hint" style="margin-bottom:8px">${list.map(([id]) => `<code>${esc(id)}</code>`).join(" · ")}</div><div class="pp">
+      return `<div class="sec" data-dsec="1"><h3>${word} ${list.length}개${NexaShape.lockBtn(list.every(([, d]) => !!d.locked))}</h3><div class="hint" style="margin-bottom:8px">${list.map(([id]) => `<code>${esc(id)}</code>`).join(" · ")}</div><div class="pp">
           ${NexaShape.sizeRows({ w: same("w"), h: same("h") }, { unit: "px", ed: "sheet", lock: null, min: 8, attr: (k) => `data-d="${k}"`, mixed: ["w", "h"].filter((k) => same(k) === "") })}
           <label>순서</label>${ord}
+          ${((t) => NexaShape.rotRow(t[0] || list[0][1], { disabled: !t.length, mixed: t.length > 1 && t.some((d) => (+d.rot || 0) !== (+t[0].rot || 0)) }))(list.map(([, d]) => d).filter(NexaShape.canTurn))}
           ${shapeGroup(list) ? NexaShape.rows(list[0][1], { unit: "px", no: ["rot", "radius", "falpha", "lalpha"], mixed: NexaShape.mixedOf(list.map(([, d]) => d)) }) : ""}</div>
         <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="req">고른 ${list.length}개에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
     }
@@ -121,13 +124,14 @@
     // 크기 묶음 = 공용(NexaShape.sizeRows - 세 편집기 같은 꼴): 크기 가로 🔗 세로 · 크기 배율(%) · 원본 크기 [원래 크기]. 기준 = 자른 뒤 원래 크기(NexaObjects.naturalSize - '원래 크기' = 배율 100%) · 원본을 아직 모르면 '원본 크기 확인 중'
     const nat = natOf(id, d), failed = !nat && NAT.get(d.src || "") === "fail";
     // 칸 차례(세 편집기 같은 기준 - 0.26.56): 머리 → 위치 → 크기 묶음 → 순서 → 모양(테두리) → 그림(효과 · 자르기 · 투명도) → 그림자 → 대체 텍스트
-    return `<div class="sec"><h3>그림 <span class="hint">${esc(id)}</span></h3><img class="pthumb" src="${esc(x.assetUrl(d.src) || "")}" alt=""><div class="pp">
+    return `<div class="sec" data-dsec="1"><h3>그림 <span class="hint">${esc(id)}</span>${NexaShape.lockBtn(!!d.locked)}</h3><img class="pthumb" src="${esc(x.assetUrl(d.src) || "")}" alt=""><div class="pp">
         <label>이름(id)</label><input type="text" data-d="id" value="${esc(id)}" spellcheck="false" title="요청 대상 id - 탭 안에서 겹치지 않게">
         <label>파일</label><code title="${esc(d.src || "")}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.src || "")}</code>
         <label>고정 칸</label><input type="text" data-d="at" value="${esc(d.at || "A1")}" spellcheck="false" title="그림 왼쪽 위가 붙는 칸">
         <label>칸 안 위치</label><div class="two"><input type="number" data-d="dx" value="${esc(+d.dx || 0)}" title="가로 px"><span>,</span><input type="number" data-d="dy" value="${esc(+d.dy || 0)}" title="세로 px"></div>
         ${NexaShape.sizeRows({ w: +d.w || 120, h: +d.h || 60, crop: d.crop }, { unit: "px", ed: "sheet", kind: "image", lock: LOCK(d), min: 8, attr: (k) => `data-d="${k}"`, picture: true, nat, natFail: failed, naturalAttr: 'data-da="natural"' })}
         <label>순서</label>${ord}
+        ${NexaShape.rotRow(d, { disabled: !NexaShape.canTurn(d) })}
         ${NexaShape.rows(d, { kind: "image", only: ["border"] })}${NexaShape.rows(d, { kind: "image", only: ["effect", "crop", "opacity"] })}${NexaShape.rows(d, { kind: "image", only: ["shadow"] })}
         <label>대체 텍스트</label><input type="text" data-d="alt" value="${esc(d.alt || "")}" placeholder="그림 설명(엑셀 대체 텍스트)"></div>
       <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 그림에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
@@ -136,7 +140,7 @@
   function shapePropsHtml(id, d, ord) {
     const lined = d.shape === "line" || d.shape === "arrow";  // 선·화살표 - 채움 · 회전 · 모서리 · 그림자 · 글 없음(기울기는 크기와 뒤집기로)
     const sel = (k, list, now) => `<select data-d="${k}">${list.map(([v, l]) => `<option value="${v}"${v === now ? " selected" : ""}>${l}</option>`).join("")}</select>`;
-    return `<div class="sec"><h3>도형 <span class="hint">${esc(id)}</span></h3><div class="pp">
+    return `<div class="sec" data-dsec="1"><h3>도형 <span class="hint">${esc(id)}</span>${NexaShape.lockBtn(!!d.locked)}</h3><div class="pp">
         <label>이름(id)</label><input type="text" data-d="id" value="${esc(id)}" spellcheck="false" title="요청 대상 id - 탭 안에서 겹치지 않게">
         <label>모양</label>${sel("shape", NexaShape.kindList("sheet", lined ? "line" : "closed"), d.shape || "rect")}
         <label>고정 칸</label><input type="text" data-d="at" value="${esc(d.at || "A1")}" spellcheck="false" title="도형 왼쪽 위가 붙는 칸">
@@ -144,7 +148,7 @@
         ${NexaShape.sizeRows({ w: lined ? +d.w || 0 : +d.w || 120, h: lined ? +d.h || 0 : +d.h || 60 }, { unit: "px", ed: "sheet", kind: "shape", lock: lined ? null : LOCK(d), min: lined ? 0 : 8, label: lined ? "가로 × 세로" : "크기", attr: (k) => `data-d="${k}"` })}
         <label>순서</label>${ord}
         ${lined ? `<label>기울기</label><label style="color:inherit"><input type="checkbox" data-d="flip"${d.flip ? " checked" : ""}> 뒤집기(↗)</label>` : ""}
-        ${NexaShape.rows(d, { unit: "px" })}
+        ${lined ? "" : NexaShape.rotRow(d, { disabled: !NexaShape.canTurn(d) })}${NexaShape.rows(d, { unit: "px", no: ["rot"] })}
         ${lined ? "" : `<label>글</label><textarea data-d="text" rows="2" placeholder="도형 안의 글(가운데)">${esc(d.text || "")}</textarea>`}</div>
       <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 도형에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
   }
@@ -214,6 +218,7 @@
       const inp = b.parentNode.querySelector("input[type=color][data-p]"); if (!inp) return;
       return NexaColor.open(b, { value: inp.value, groups: N().colorGroups ? N().colorGroups() : {}, lastKey: { color: "text", fill: "cell" }[inp.dataset.p], noneLabel: inp.dataset.p === "color" ? "색 없음(기본)" : "없음", onPick: (v) => { if (!inp.isConnected) return; if (!v) return setPatch({ [inp.dataset.p]: undefined }); inp.value = v; inp.dispatchEvent(new Event("change", { bubbles: true })); inp.dispatchEvent(new Event("input", { bubbles: true })); } });
     }
+    if (b.dataset.nxLockb) return x.drawLock();  // 자물쇠 단추(패널 머리 오른쪽 - 고른 것 모두)
     if (b.dataset.z) return drawOrder(b.dataset.z);
     if (b.dataset.nal) return x.drawAlign(b.dataset.nal);  // 맞춤 줄 - 메뉴 '맞춤 ›' · 기능 찾기와 같은 함수
     if (b.dataset.da) return drawAct(b.dataset.da);
@@ -223,13 +228,14 @@
   function drawEdit(fn) {
     const x = X(), ids = new Set(N().S.drawSel || []);
     x.mutate(() => {
-      const sh = x.sheet(); (sh.drawings || []).forEach((d, i) => { const id = x.drawId(d, i); if (!ids.has(id)) return; if (!d.id) d.id = id; fn(d); });
+      const sh = x.sheet(); (sh.drawings || []).forEach((d, i) => { const id = x.drawId(d, i); if (!ids.has(id) || d.locked) return; if (!d.id) d.id = id; fn(d); });  // 잠긴 개체는 고치지 않는다(0.26.58)
       if (x.growDraws) x.growDraws(sh, ids);  // 크기 · 배율 · 고정 칸 · 칸 안 위치 · 원래 크기 · 자르기로 끝이 격자 밖이면 행 · 열을 늘린다(같은 실행 취소)
     });
   }
   function drawChange(k, t) {
     const x = X(), S = N().S;
-    if (k === "lock") return;  // 옵션 - 공용 NexaShape.bindSize(lockOnly)가 이 브라우저에 기억한다(패널을 다시 그려도 남는다 · 문서에는 저장하지 않는다)
+    if (k === "lock") return;
+    if (selDraws().length && selDraws().every(([, d]) => d.locked)) { x.toast("잠긴 개체입니다 - 잠금을 풀어야 고칠 수 있습니다"); return renderProps(true); }  // 칸은 꺼 두지만 다른 길로 와도  // 옵션 - 공용 NexaShape.bindSize(lockOnly)가 이 브라우저에 기억한다(패널을 다시 그려도 남는다 · 문서에는 저장하지 않는다)
     if (k === "psx" || k === "psy") {  // 배율(원본 대비 % - 자른 뒤 기준) → 크기. 비율 고정이면 두 쪽 같은 % · 아니면 바꾼 쪽만. 원본을 처음 알았으면 nw · nh 도 남긴다
       const [id, d] = selDraws()[0] || []; if (!d || t.value === "") return renderProps(true);
       const nat = natOf(id, d), base = nat && NexaObjects.naturalSize(nat.nw, nat.nh, d.crop);
@@ -264,7 +270,7 @@
     if (k === "dx" || k === "dy") return drawEdit((d) => { if (v) d[k] = v; else delete d[k]; });
   }
   function drawOrder(how) {
-    const x = X(), ids = new Set(N().S.drawSel || []); if (!ids.size) return;
+    const x = X(), ids = new Set([...(N().S.drawSel || [])].filter((id) => !x.drawLocked(id))); if (!ids.size) return;  // 잠긴 것은 빼고(슬라이드 · 페이지와 같다)
     // 계산은 공용(nexa-objects.js) - 바뀌는 것이 없으면(이미 맨 앞 · 맨 뒤) 아무것도 하지 않는다: 알림 · 실행 취소 단계 없음(페이지 개체와 같다)
     const ord = NexaObjects.reorder((x.sheet().drawings || []).map((d, i) => ids.has(x.drawId(d, i))), how); if (!ord) return;
     x.mutate(() => {
@@ -290,7 +296,7 @@
     if (a === "dup") {
       const sh = x.sheet(), have = new Set((sh.drawings || []).map(x.drawId)), out = [];
       x.mutate(() => {
-        for (const [id, d] of list) { let n = 2, nid = `${id}-${n}`; while (have.has(nid)) nid = `${id}-${++n}`; have.add(nid); const c = { ...x.clone(d), id: nid, dx: (+d.dx || 0) + 16, dy: (+d.dy || 0) + 16 }; sh.drawings.push(c); out.push(nid); }
+        for (const [id, d] of list) { let n = 2, nid = `${id}-${n}`; while (have.has(nid)) nid = `${id}-${++n}`; have.add(nid); const c = { ...x.clone(d), id: nid, dx: (+d.dx || 0) + 16, dy: (+d.dy || 0) + 16 }; delete c.locked; sh.drawings.push(c); out.push(nid); }
         if (x.growDraws) x.growDraws(sh, out);
       });
       S.drawSel = new Set(out); x.markDrawings(); x.toast(`그림 ${out.length}개를 복제했습니다`);
@@ -310,17 +316,18 @@
     const allShape = list.every(([, d]) => d.type === "shape"), anyShape = list.some(([, d]) => d.type === "shape"), d0 = list[0][1];
     const anyChart = list.some(([, d]) => d.type === "chart"), allChart = list.every(([, d]) => d.type === "chart");
     const word = allChart ? "차트" : anyChart ? "개체" : allShape ? "도형" : anyShape ? "그림·도형" : "그림";
-    const extra = [];
+    const extra = [], locked = list.every(([, d]) => !!d.locked);  // 모두 잠김 - 바꾸는 항목은 끈다(슬라이드 lk 와 같은 판정)
     if (allChart && window.NexaSheetChart) extra.push(...NexaSheetChart.menuExtra(d0, drawEdit));  // 차트 종류 › · 행/열 바꾸기
     if (one && d0.type === "shape" && NexaShape.isLine(d0)) extra.push({ label: "기울기 뒤집기(↗ ↘)", on: !!d0.flip, act: () => drawEdit((d) => { if (d.flip) delete d.flip; else d.flip = true; }) });
     if (!allShape && !allChart) extra.push({ label: "원래 크기", disabled: !one || d0.type === "shape" || d0.type === "chart", act: () => drawAct("natural") }, { label: "대체 텍스트…", disabled: !one || d0.type === "shape", act: () => drawAct("alt") });
     extra.push({ label: "이름(id) 바꾸기…", disabled: !one, act: () => drawAct("rename") },
-      { label: one ? `이 ${word}에 요청 메모` : `고른 ${list.length}개에 요청 메모`, act: () => drawAct("req") },
-      ...(src ? [{ label: "그림 새 탭에서 열기", act: () => window.open(src, "_blank") }] : []));
+      { label: one ? `이 ${word}에 요청 메모` : `고른 ${list.length}개에 요청 메모`, keep: true, act: () => drawAct("req") },
+      ...(src ? [{ label: "그림 새 탭에서 열기", keep: true, act: () => window.open(src, "_blank") }] : []));
     x.openMenu({ x: e.clientX, y: e.clientY }, NexaShape.menu(anyChart ? { shape: "chart" } : d0, {  // 차트가 섞이면 채움 · 선 · 테두리 · 그림자 항목 없이(차트 모양은 속성 패널) - 공용 메뉴는 shape 가 있으면 그림 테두리를 넣지 않는다
-      kind: allShape ? "shape" : "image", rotate: allShape, shadow: !anyChart, title: one ? `${word} ${list[0][0]}` : `${word} ${list.length}개`,
-      set: (fn) => drawEdit((d) => { if (d.type !== "shape" && !NexaShape.canBorder(d)) return; const n = fn(d); if (n === d) return; for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),  // 고른 도형 모두에 · 그림은 테두리 · 그림자 항목만(회전은 없다 - 공용 apply 가 못 고치는 값은 그대로 돌려준다)
-      dup: () => drawAct("dup"), del: () => drawAct("del"), delLabel: one ? "지우기" : `지우기 (${list.length}개)`, order: drawOrder, align: NexaShape.alignMenu(x.sheetAlignOpt()), extra,
+      kind: allShape ? "shape" : "image", rotate: !anyChart, shadow: !anyChart,  // 회전 = 도형 · 그림(0.26.59 - 차트가 섞이면 없음 · 선은 공용 메뉴가 뺀다) title: one ? `${word} ${list[0][0]}` : `${word} ${list.length}개`,
+      set: (fn) => drawEdit((d) => { if (d.type !== "shape" && !NexaShape.canBorder(d)) return; const n = fn(d); if (n === d) return; for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),  // 고른 도형 모두에 · 그림은 테두리 · 그림자 · 회전 항목(공용 apply 가 못 고치는 값은 그대로 돌려준다 - 선의 회전 등)
+      dup: () => drawAct("dup"), del: locked ? null : () => drawAct("del"), delLabel: one ? "지우기" : `지우기 (${list.length}개)`, order: drawOrder, align: NexaShape.alignMenu(x.sheetAlignOpt()), extra: NexaShape.lockExtra(extra, locked),
+      locked, lock: () => x.drawLock(),  // 잠금 / 잠금 풀기(0.26.58)
       props: () => { document.body.classList.remove("noside"); showTab("props"); },
     }));
   }
@@ -435,8 +442,9 @@
     pp.addEventListener("change", onPropsChange);
     // 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자)과 그림의 테두리 · 그림자 칸 - 칸과 규칙은 공용(nexa-shape.js - 페이지 도형 · 그림 개체와 같은 것). 여기는 저장만(고른 도형·그림 하나 · 실행 취소 한 단계)
     NexaShape.bind(pp, {
-      target: () => { const l = selDraws(); return (l.length === 1 && (l[0][1].type === "shape" || NexaShape.canBorder(l[0][1]))) || shapeGroup(l) ? l[0][0] : null; },  // 여럿 = 같은 무리 도형 - set(drawEdit)이 고른 것 모두에 적용
+      target: (el) => { const l = selDraws(); if (l.length > 1 && el && el.closest && el.closest(".nx-rotrow")) { const t = l.find(([, d]) => NexaShape.canTurn(d)); return t ? t[0] : null; } return (l.length === 1 && (l[0][1].type === "shape" || NexaShape.canBorder(l[0][1]))) || shapeGroup(l) ? l[0][0] : null; },  // 여럿 = 같은 무리 도형 - set(drawEdit)이 고른 것 모두에 적용  · 여럿 고름의 회전 · 뒤집기 줄(rotRow) = 고른 것 모두에(set = drawEdit 가 잠긴 것을 빼고 공용 apply 의 canTurn 이 선 · 차트를 뺀다 · 0.26.59)
       set: (id, fn) => drawEdit((d) => { const n = fn(d); for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),
+      locked: (id) => X().drawLocked(id),  // 잠긴 개체 - 공용 칸이 고치지 않는다(0.26.58)
       groups: (k) => (k === "shc" || !N().colorGroups ? {} : N().colorGroups()),  // 테마 색 묶음 = 시트 테마 팔레트를 #hex 로(공용 어댑터) · 채움 · 선 · 테두리 색 창은 투명도 줄까지(NexaShape.bind)
     });
     pp.addEventListener("click", onPropsClick);

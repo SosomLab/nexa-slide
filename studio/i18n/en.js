@@ -559,7 +559,7 @@
     "모아 두기": "Queue", "바로 보내기": "Send now",
     "모아 두기 (Enter) - 보내지 않고 적어 둔다. 여러 개를 모아 한꺼번에 보내면 한 번에 처리됩니다": "Queue (Enter) - note it without sending. Send several together and they are handled in one go",
     "바로 보내기 (Ctrl+Enter) - 이 요청 하나를 지금 세션에 전달": "Send now (Ctrl+Enter) - pass this one request to the session right away",
-    "글자·모양": "Text · appearance", "끌어서 회전(Shift = 15° 단위)": "Drag to rotate (Shift = 15° steps)",
+    "글자·모양": "Text · appearance", "끌어서 회전(Shift = 15° 단위)": "Drag to rotate (Shift = 15° steps)", "시계 방향, 가운데 기준": "Clockwise, around the center", "회전 · 뒤집기": "Rotate · flip", "뒤집을 수 있는 개체(도형 · 글 상자 · 그림 - 잠기지 않은 것)를 고른 뒤 쓸 수 있습니다": "Select an object that can be flipped (shape · text box · image - not locked) first",
     "새 덱 만들기 - 유형(슬라이드·시트·페이지)을 고른다": "New deck - choose a type (slides · sheet · page)",
     "덱 - 누르면 바뀐다 · 끌거나 휠로 좌우 이동 · 오른쪽 클릭: 제목·복제·시작 덱·삭제": "Decks - click to switch · drag or wheel to scroll · right-click: title · duplicate · start deck · delete",
     "서버가 AI(claude·codex)를 띄워 화면에서 보낸 요청을 처리합니다. 터미널 세션(Monitor)과 함께 쓸 수 없습니다.": "The server starts an AI (claude · codex) to handle requests sent from the editor. It cannot be used together with a terminal session (Monitor).",
@@ -727,6 +727,12 @@
     "개체 자리를 아직 재지 못했습니다 - 잠시 뒤 다시 하세요": "Object positions are not measured yet - try again in a moment",
     "그림 파일의 픽셀 크기 - 자르기가 있으면 남은 부분이 배율 100%": "Pixel size of the image file - with cropping, the remaining part is 100%",
     "켜면 가로 · 세로를 같은 비율로(배율은 두 칸이 같은 값) · 끄면 따로": "On = width and height keep the same ratio (both scale boxes share one value) · off = separately",
+    // ---- 0.26.58 개체 잠금(NexaShape.lockBtn · lockItem · lockCommand - 세 편집기 같은 글) · 슬라이드 굵기 pt · 차트 계열 색(NexaShape.seriesRow)
+    "잠금 - 옮기기·크기·지우기를 막음": "Lock - prevents moving, resizing and deleting", "잠금 풀기": "Unlock", "잠금을 풀었습니다": "Unlocked",
+    "잠갔습니다 - 옮기기·크기·지우기를 막습니다": "Locked - moving, resizing and deleting are blocked", "잠긴 개체입니다 - 잠금을 풀어야 고칠 수 있습니다": "This object is locked - unlock it to change it",
+    "개체를 고른 뒤 쓸 수 있습니다": "Select an object first", "두께(pt)": "Thickness (pt)", "테두리(pt)": "Border (pt)", "액자 두께(pt) - 비우면 수준(약 2.25·중 4.5·강 7.5)": "Frame thickness (pt) - empty = by level (low 2.25 · mid 4.5 · high 7.5)",
+    "계열 색": "Series colors", "기본 색": "Default color", "기본 색으로": "Default colors", "계열 색을 모두 기본 색(팔레트)으로": "Reset all series colors to the default palette",
+    "빈 값·글자는 없는 값. 데이터는 종류가 바뀌어도 그대로.": "Empty cells and text are missing values. Data stays when the chart type changes.",
     // ---- 시트 화면 배율(탭마다 - 오른쪽 아래 배율 표시 메뉴 · sheet.js zoomMenu)
     "선택 영역에 맞춤": "Fit selection", "사용자 지정…": "Custom…", "확대/축소": "Zoom", "확대/축소 비율(%) - 10~400": "Zoom (%) - 10 to 400",
     "10 ~ 400 사이의 수를 적으세요": "Enter a number from 10 to 400",
@@ -1043,5 +1049,21 @@
     [/^(\S+) 를 기준 (\d+)개로 정렬했습니다( \(첫 줄은 머리글\))?$/, (m, a, n, h) => `Sorted ${a} by ${n} level(s)${h ? " (first row is the header)" : ""}`, "whole"], [/^백분율 기준 - 낮은 값부터 (.+)% 에서 다음 아이콘$/, "Percent thresholds - next icon at $1% from the lowest value", "whole"],
     [/^이 칸에는 (.+)만 넣을 수 있습니다$/, "This cell only accepts $1", "whole"],
     [/^([\s\S]+)\n\n계속할까요\?$/, (m, a) => `${t(a)}\n\nContinue?`, "whole"],
+  );
+  // ---- 0.26.60 엑셀 가져오기 한도(5000행·200열) 옵션 - 새 문서 창(nexa-newdoc.js) · 시트 '자세히'(sheetnew.js) · 시작 페이지(home.html) · 열린 시트의 띠(sheet.js #importNotice)
+  Object.assign(en.dict, {
+    "큰 파일도 전부 가져오기": "Import large files in full",
+    "가져온 뒤 문서가 바뀌었습니다. 다시 가져오면 그 뒤에 고친 내용은 사라집니다(이전 판은 기록에 남습니다). 계속할까요?": "The document has changed since the import. Re-importing discards the changes made since then (the previous version stays in the history). Continue?",
+    "다시 가져오기": "Re-import",
+    "5,000행 · 200열을 넘는 칸까지 읽습니다. 가져오기와 편집이 느려질 수 있습니다": "Also reads cells beyond 5,000 rows · 200 columns. Importing and editing may be slower",
+    "5,000행 · 200열을 넘는 칸까지 같은 문서로 다시 가져옵니다(가져온 뒤 고치지 않았을 때만)": "Re-imports into the same document including cells beyond 5,000 rows · 200 columns (only if it has not been edited since the import)",
+    "다시 가져오는 중… 큰 파일은 몇 분 걸릴 수 있습니다": "Re-importing… large files can take a few minutes",
+    "큰 파일이라 5,000행 · 200열까지만 가져왔습니다": "This file is large - only 5,000 rows · 200 columns were imported",
+    "엑셀에서 가져올 때 5,000행 · 200열 한도로 잘린 시트를, 고치기 전에 다시 가져올 수 있습니다": "A sheet cut at the 5,000-row · 200-column import limit can be re-imported before it is edited",
+    "고친 것이 있어 다시 가져오지 않습니다 - 고친 것을 잃지 않도록(새 문서 창에서 '큰 파일도 전부 가져오기'를 켜고 새로 가져오세요)": "Not re-importing because there are edits - so they are not lost (turn on 'Import large files in full' in the New deck dialog and import again)",
+  });
+  en.patterns.push(
+    [/^칸 ([\d,]+)개 · ([\d,]+)행 × ([\d,]+)열 - 큰 문서라 느릴 수 있습니다$/, "$1 cells · $2 rows × $3 columns - large document, may be slow", "whole"],
+    [/^다시 가져오지 못했습니다: ([\s\S]+)$/, "Could not re-import: $1", "whole"],
   );
 })();

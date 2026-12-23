@@ -542,7 +542,6 @@ function part2() {
   t("같은 화면 붙여넣기 - 원본 사본으로 · 횟수 1, 2", JSON.stringify(logA.filter((x) => x[0] === "paste")) === JSON.stringify([["paste", ["e01", "e02"], 1], ["paste", ["e01", "e02"], 2]]) && p1.prevented && p2.prevented, logA);
   t("붙여넣기를 받으면 같은 단계의 다른 듣개도 막음(두 번 붙지 않게)", p1.immediate === true);
   t("붙인 것이 고른 것", JSON.stringify(a.selection()) === JSON.stringify(["e01-2", "e02-2"]), a.selection());
-
   // 화면 B = 페이지(다른 문서 - 모듈 변수 CLIP 은 같은 프로세스라 남아 있으므로 종류가 다른 것으로 가른다)
   const B = fakeDoc(), logB = [];
   const b = NexaObjects.attach({ layers: [B.layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast: (m) => logB.push("toast:" + m),
@@ -621,6 +620,16 @@ function part2() {
     f.select(["l1"]); const w = ev("copy"); F.fire("copy", w); console.error = keepErr;
     const rec = NexaClip.get();
     t("portable 이 던져도 text/plain · rec.data 는 남고 · 콘솔 '[clip] 공용 모형 실패'", w._m["text/plain"] === "선 글" && rec && Array.isArray(rec.data) && rec.data[0].id === "l1" && !rec.portable && errs.some((x) => x.includes("[clip] 공용 모형 실패")), [w._m, rec && rec.data, errs]);
+  }
+  // 0.26.59 - 새로 생긴 사본은 잠기지 않는다: 잠긴 개체(묶음 자식 · 시트 {id, d})를 복사 · 잘라 붙이면 화면이 받는 자료에 locked 없음(공용 pasteRec 의 unlocked - 세 편집기 같은 길)
+  {
+    const L = fakeDoc(), got = [];
+    const lk = NexaObjects.attach({ layers: [L.layer], el: () => null, rect: () => ({ x: 0, y: 0, w: 1, h: 1 }), scale: () => 1, hit: () => null, preview() {}, commit() {}, toast: () => {}, rules: (id) => ({ locked: id === "k1" }),
+      kind: "lk-test", copy: (ids) => ids.map((id) => ({ id, d: { type: "shape", shape: "rect", locked: true }, children: [{ id: "c", locked: true }] })), paste: (data, n) => { got.push(JSON.parse(JSON.stringify(data))); return data.map((x) => x.id + "-" + n); },
+      remove: () => {} });
+    lk.select(["k1", "k2"]);
+    const cc = L.fire("copy", ev("copy")); L.fire("paste", ev("paste", cc._m));
+    t("0.26.59 붙여넣기 사본 - 잠긴 개체를 복사해 붙이면 받는 자료에 locked 없음(묶음 자식까지) · 보관 원본은 그대로", got.length === 1 && got[0].length === 2 && !JSON.stringify(got[0]).includes("locked") && JSON.stringify(NexaClip.get().data).includes("locked"), got);
   }
   // 브라우저가 못 올리는 형식을 화면이 더한다(o.native - 슬라이드 표 → PowerPoint 고유 형식): 복사 직후 한 번(copy 이벤트가 끝난 뒤) · 그림을 더한 쓰기가 끝난 뒤 한 번 · 그 사이 다른 것을 복사했으면 부르지 않는다
   const E = fakeDoc(), logE = [];
