@@ -18,18 +18,22 @@ eq("자세히 창(sheetnew.js) - 같은 키 · 체크 · noLimit · 잘림 표�
   /sessionStorage\.setItem\(CUT_KEY, r\.data\.id\)/.test(SN), /CUT_KEY = "nexaImportCut"/.test(SN)], [true, true, true, true, true]);
 eq("열린 시트 - 띠 · 다시 가져오기 요청 · 다시 읽기 · 불러온 뒤 띄움", [/el\.id = "importNotice"/.test(SH), /action: "reimport", id: S\.id, noLimit: true/.test(SH), /location\.reload\(\)/.test(SH),
   /importCutNotice\(\);/.test(SH), /sessionStorage\.getItem\("nexaImportCut"\)/.test(SH)], [true, true, true, true, true]);
+eq("열린 시트 - changed 면 NexaDialog 로 묻고 force · 다른 409 만 단추 숨김", [/r\.data\.code === "changed"\) \{/.test(SH), /NexaDialog\.confirm\(REIMPORT_ASK/.test(SH), /await reimportFull\(true\)/.test(SH),
+  /noLimit: true, force: true \}/.test(SH), /r\.status === 409 && !\(r\.data && r\.data\.code === "changed"\)/.test(SH)], [true, true, true, true, true]);
+eq("서버 - code changed · force 는 해시 조건만 건너뜀 · 옛 표(ver 없음)는 모름", [/"code": "changed"/.test(SRV), /b\.get\("force"\) is not True and \(mark\.get\("ver"\) != IMPORT_MARK_VER/.test(SRV), /"code": out\.get\("code"\)/.test(SRV)], [true, true, true]);
 eq("열린 시트 - 띠가 번역 범위에(data-i18n-scope · #cmdpal, .inspanel 이 끝에 그대로)", /data-i18n-scope="[^"]*#importNotice[^"]*#cmdpal, \.inspanel"/.test(SHTML), true);
 eq("시작 페이지 - 체크 · 같은 키 · sheetFrom.noLimit", [/id="xlNoLimit"/.test(HOME), /"nexa-import-nolimit"/.test(HOME), /noLimit: true/.test(HOME), (HOME.match(/sheetFromBody\(\)/g) || []).length], [true, true, true, 2]);
 eq("허브 · init_workspace · sheet_import CLI 인자", [/"--sheet-import-no-limit"/.test(HUB), /"--sheet-import-no-limit"/.test(INIT), /\["--no-limit"\] if a\.sheet_import_no_limit/.test(INIT),
   /add_argument\("--no-limit"/.test(SI), /FULL_LIMITS if a\.no_limit else None/.test(SI)], [true, true, true, true, true]);
-eq("서버 - import 의 noLimit · reimport 동작 · 409 · 응답 cut/stats", [/no_limit = b\.get\("noLimit"\) is True/.test(SRV), /act == "reimport"/.test(SRV), /self\.err\(409, out\["refused"\]\)/.test(SRV),
+eq("서버 - import 의 noLimit · reimport 동작 · 409 · 응답 cut/stats", [/no_limit = b\.get\("noLimit"\) is True/.test(SRV), /act == "reimport"/.test(SRV), /"error": out\["refused"\], "code": out\.get\("code"\) or "refused"\}, 409\)/.test(SRV),
   /"cut": any\(t\.get\("cut"\) for t in stats\)/.test(SRV), /"stats": \{"tabs": tabs\}/.test(SRV), /src\.parent != d/.test(SRV)], [true, true, true, true, true, true]);
 eq("sheet_import - 기본 한도 그대로 · 전체 한도 · 상수 대신 인자", [/^MAX_ROWS, MAX_COLS = 5000, 200/m.test(SI), /^FULL_LIMITS = \(1048576, 16384\)/m.test(SI),
   (SI.match(/MAX_ROWS - 1|MAX_COLS - 1|\), MAX_COLS\)\)/g) || []).length], [true, true, 0]);
 eq("경고 앞부분이 옛 문구 그대로(\"{이름}: 5000행·200열을 넘는 칸\")", /f"\{tab\['name'\]\}: \{max_rows\}행·\{max_cols\}열을 넘는 칸 /.test(SI), true);
 
 // ---------------------------------------------------------------- 2. 가짜 문서로 공용 새 문서 창(NexaNewDoc.open)을 돌린다
-function world(ls0, responses) {
+function world(ls0, responses, answer) {
+  const asked = [];
   const store = new Map(Object.entries(ls0 || {})), ss = new Map(), reg = new Map(), calls = [];
   const mk = (tag, id) => {
     const L = {};
@@ -52,6 +56,7 @@ function world(ls0, responses) {
     document, console, localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) },
     sessionStorage: { getItem: (k) => (ss.has(k) ? ss.get(k) : null), setItem: (k, v) => ss.set(k, String(v)), removeItem: (k) => ss.delete(k) },
     FileReader: class { readAsDataURL() { setTimeout(() => { this.result = "data:x;base64,QUJD"; this.onload(); }, 0); } },
+    confirm: (t) => { asked.push(t); return !!answer; },
     NexaKinds: { list: () => [{ kind: "deck", icon: "▭", label: "슬라이드" }, { kind: "sheet", icon: "▦", label: "시트" }] }, setTimeout, Promise,
   };
   w.window = w; vm.createContext(w); vm.runInContext(ND, w, { filename: "nexa-newdoc.js" });
@@ -61,7 +66,7 @@ function world(ls0, responses) {
     if (m === "GET") return { ok: true, status: 200, data: [] };
     const r = responses.shift(); return r || { ok: false, status: 500, data: { error: "응답 없음" } };
   };
-  return { w, reg, store, ss, calls, api, $: (i) => reg.get(i) };
+  return { w, reg, store, ss, calls, api, asked, $: (i) => reg.get(i) };
 }
 const tick = () => new Promise((r) => setTimeout(r, 5));
 const CUT_RES = { ok: true, status: 200, data: { id: "abc", kind: "sheet", title: "큰", warnings: ["Sheet1: 5000행·200열을 넘는 칸 1,000개는 옮기지 않았다(원본 6,000행 × 250열)"], cut: true, noLimit: false,
@@ -107,7 +112,22 @@ const FULL_RES = { ok: true, status: 200, data: { id: "abc", kind: "sheet", titl
     await back.fire("change", { target: file });
     eq("끄고 가져오면 noLimit 을 보내지 않는다", W.calls.find((c) => c[2] && c[2].action === "import")[2].noLimit, undefined);
     await back.fire("click", { target: W.$("ndReimport") }); await tick();
+    eq("code 없는 409 는 묻지 않는다", W.asked.length, 0);
     eq("거절되면 까닭을 보이고 단추는 남는다", [/다시 가져오지 못했습니다: 가져온 뒤 문서를 고쳤다/.test(W.$("ndErr").innerHTML), W.$("ndReimport").hidden, W.$("ndReimport").disabled], [true, false, false]);
+  }
+  for (const yes of [true, false]) {  // 가져온 뒤 바뀜(409 code changed) → 확인 창 → 예면 force:true 로 다시 · 아니오면 그대로
+    const CH = { ok: false, status: 409, data: { error: "가져온 뒤 문서가 바뀌었다", code: "changed" } };
+    const W = world({}, [CUT_RES, CH, FULL_RES], yes);
+    W.w.NexaNewDoc.open({ api: W.api, kind: "sheet" });
+    await tick(); await tick();
+    const back = W.w.document.body.children[0];
+    const file = W.$("ndFile"); file.files = [{ name: "big.xlsx", size: 100 }];
+    await back.fire("change", { target: file });
+    await back.fire("click", { target: W.$("ndReimport") }); await tick(); await tick();
+    const re = W.calls.filter((c) => c[2] && c[2].action === "reimport").map((c) => c[2]);
+    eq(`changed → 확인 창(${yes ? "예" : "아니오"}) → ${yes ? "force:true 로 다시 · 단추 숨김" : "다시 보내지 않음 · 단추 남음"}`,
+      [W.asked.length, /가져온 뒤 문서가 바뀌었습니다/.test(W.asked[0] || ""), re, W.$("ndReimport").hidden],
+      [1, true, yes ? [{ action: "reimport", id: "abc", noLimit: true }, { action: "reimport", id: "abc", noLimit: true, force: true }] : [{ action: "reimport", id: "abc", noLimit: true }], yes]);
   }
   {  // 잘리지 않고 경고도 없고 작은 문서 → 바로 연다 · 슬라이드 종류에는 체크가 없다
     const W = world({}, [{ ok: true, status: 200, data: { id: "s1", kind: "sheet", warnings: [], cut: false, noLimit: false, stats: { tabs: [{ name: "A", rows: 10, cols: 3, cells: 30 }] } } }]);
@@ -141,7 +161,8 @@ const FULL_RES = { ok: true, status: 200, data: { id: "abc", kind: "sheet", titl
     const S = ["큰 파일도 전부 가져오기", "5,000행 · 200열을 넘는 칸까지 읽습니다. 가져오기와 편집이 느려질 수 있습니다", "제한 없이 다시 가져오기", "5,000행 · 200열을 넘는 칸까지 같은 문서로 다시 가져옵니다(가져온 뒤 고치지 않았을 때만)",
       "다시 가져오는 중… 큰 파일은 몇 분 걸릴 수 있습니다", "큰 파일이라 5,000행 · 200열까지만 가져왔습니다", "고친 것이 없을 때(저장 대기 중이면 못 한다)", "엑셀에서 가져올 때 5,000행 · 200열 한도로 잘린 시트를, 고치기 전에",
       "엑셀에서 가져올 때 5,000행 · 200열 한도로 잘린 시트를, 고치기 전에 다시 가져올 수 있습니다", "고친 것이 있어 다시 가져오지 않습니다 - 고친 것을 잃지 않도록(새 문서 창에서 '큰 파일도 전부 가져오기'를 켜고 새로 가져오세요)",
-      "칸 250,000개 · 5,000행 × 200열 - 큰 문서라 느릴 수 있습니다", "다시 가져오지 못했습니다: 409"];
+      "칸 250,000개 · 5,000행 × 200열 - 큰 문서라 느릴 수 있습니다", "다시 가져오지 못했습니다: 409",
+      "가져온 뒤 문서가 바뀌었습니다. 다시 가져오면 그 뒤에 고친 내용은 사라집니다(이전 판은 기록에 남습니다). 계속할까요?", "다시 가져오기"];
     eq("영어 사전 - 새 글이 모두 번역된다(빠진 것)", S.filter((s) => ko.test(T(s))), []);
     eq("큰 문서 한 줄 영어", T("칸 250,000개 · 5,000행 × 200열 - 큰 문서라 느릴 수 있습니다"), "250,000 cells · 5,000 rows × 200 columns - large document, may be slow");
     // 원문의 글이 사전 키와 글자 그대로 같은가(원문을 고치면 여기서 잡힌다)

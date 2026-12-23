@@ -1053,6 +1053,8 @@
   // ---- 0.26.60 엑셀 가져오기 한도(5000행·200열) 옵션 - 새 문서 창(nexa-newdoc.js) · 시트 '자세히'(sheetnew.js) · 시작 페이지(home.html) · 열린 시트의 띠(sheet.js #importNotice)
   Object.assign(en.dict, {
     "큰 파일도 전부 가져오기": "Import large files in full",
+    "가져온 뒤 문서가 바뀌었습니다. 다시 가져오면 그 뒤에 고친 내용은 사라집니다(이전 판은 기록에 남습니다). 계속할까요?": "The document has changed since the import. Re-importing discards the changes made since then (the previous version stays in the history). Continue?",
+    "다시 가져오기": "Re-import",
     "5,000행 · 200열을 넘는 칸까지 읽습니다. 가져오기와 편집이 느려질 수 있습니다": "Also reads cells beyond 5,000 rows · 200 columns. Importing and editing may be slower",
     "5,000행 · 200열을 넘는 칸까지 같은 문서로 다시 가져옵니다(가져온 뒤 고치지 않았을 때만)": "Re-imports into the same document including cells beyond 5,000 rows · 200 columns (only if it has not been edited since the import)",
     "다시 가져오는 중… 큰 파일은 몇 분 걸릴 수 있습니다": "Re-importing… large files can take a few minutes",

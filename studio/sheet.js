@@ -3525,22 +3525,29 @@
     if (!el) { el = document.createElement("div"); el.id = "importNotice"; el.setAttribute("role", "status"); const h = $("#engNotice") || $("header"); if (h) h.after(el); else document.body.prepend(el); }
     el.style.cssText = "margin:8px 12px 0;padding:8px 10px 8px 14px;border-radius:12px;background:#FFF1D6;color:#5A3B00;display:flex;align-items:center;gap:8px;flex-wrap:wrap";
     el.innerHTML = `<span id="importNoticeMsg">큰 파일이라 5,000행 · 200열까지만 가져왔습니다</span><span style="flex:1"></span><button type="button" class="chip sm primary" id="importNoticeGo">제한 없이 다시 가져오기</button><button type="button" class="chip sm" id="importNoticeClose" title="닫기">✕</button>`;
-    el.querySelector("#importNoticeGo").addEventListener("click", () => reimportFull());
+    el.querySelector("#importNoticeGo").addEventListener("click", () => reimportFull(false));
     el.querySelector("#importNoticeClose").addEventListener("click", () => { el.remove(); window.dispatchEvent(new Event("resize")); });
     window.dispatchEvent(new Event("resize"));
   }
-  async function reimportFull() {
+  const REIMPORT_ASK = "가져온 뒤 문서가 바뀌었습니다. 다시 가져오면 그 뒤에 고친 내용은 사라집니다(이전 판은 기록에 남습니다). 계속할까요?";
+  async function reimportFull(force) {
     if (!S.importCut) { toast(WHY_REIMP + " 다시 가져올 수 있습니다", 4000); return; }
     if (S.dirty || S.edit) { toast("고친 것이 있어 다시 가져오지 않습니다 - 고친 것을 잃지 않도록(새 문서 창에서 '큰 파일도 전부 가져오기'를 켜고 새로 가져오세요)", 6000); return; }
     const el = $("#importNotice"), msg = el && el.querySelector("#importNoticeMsg"), go = el && el.querySelector("#importNoticeGo");
     if (go) go.disabled = true;
     if (msg) msg.textContent = "다시 가져오는 중… 큰 파일은 몇 분 걸릴 수 있습니다"; else toast("다시 가져오는 중… 큰 파일은 몇 분 걸릴 수 있습니다", 4000);
-    const r = await api("POST", "/api/decks", { action: "reimport", id: S.id, noLimit: true });
+    const r = await api("POST", "/api/decks", force ? { action: "reimport", id: S.id, noLimit: true, force: true } : { action: "reimport", id: S.id, noLimit: true });
+    if (!force && r.status === 409 && r.data && r.data.code === "changed") {  // 가져온 뒤 바뀜(다시 계산 말고 다른 것) - 물어보고 예면 force 로 다시 · 띠 단추는 남긴다
+      if (msg) msg.textContent = "큰 파일이라 5,000행 · 200열까지만 가져왔습니다";
+      if (go) go.disabled = false;
+      if (await NexaDialog.confirm(REIMPORT_ASK, { title: "제한 없이 다시 가져오기", ok: "다시 가져오기" })) await reimportFull(true);
+      return;
+    }
     if (!r.ok || !r.data || !r.data.id) {
       const why = "다시 가져오지 못했습니다: " + ((r.data && r.data.error) || r.status);
       if (msg) msg.textContent = why; else toast(why, 6000);
       if (go) go.disabled = false;
-      if (r.status === 409) { S.importCut = false; if (go) go.hidden = true; try { sessionStorage.removeItem("nexaImportCut"); } catch (e) { /* 저장소 없음 */ } }
+      if (r.status === 409 && !(r.data && r.data.code === "changed")) { S.importCut = false; if (go) go.hidden = true; try { sessionStorage.removeItem("nexaImportCut"); } catch (e) { /* 저장소 없음 */ } }
       return;
     }
     try {
@@ -3633,7 +3640,7 @@
       { id: "xlsx", group: "문서", label: "엑셀 내보내기 (.xlsx)", kw: "export excel xlsx 내보내기 엑셀", run: () => exportXlsx() },
       { id: "csv", group: "문서", label: "CSV 내보내기 - 지금 탭(보이는 값)", kw: "export csv 내보내기", run: () => exportCsv("shown") },
       { id: "csvImport", group: "문서", label: "CSV · TSV 파일을 새 탭으로 가져오기…", kw: "import csv tsv 가져오기", run: () => importCsv() },
-      { id: "reimportFull", group: "문서", label: "제한 없이 다시 가져오기", kw: "reimport import excel xlsx no limit 엑셀 가져오기 다시 제한 한도 전부 큰 파일", disabled: () => !S.importCut || !!S.dirty, why: S.importCut ? "고친 것이 없을 때(저장 대기 중이면 못 한다)" : "엑셀에서 가져올 때 5,000행 · 200열 한도로 잘린 시트를, 고치기 전에", run: () => reimportFull() },
+      { id: "reimportFull", group: "문서", label: "제한 없이 다시 가져오기", kw: "reimport import excel xlsx no limit 엑셀 가져오기 다시 제한 한도 전부 큰 파일", disabled: () => !S.importCut || !!S.dirty, why: S.importCut ? "고친 것이 없을 때(저장 대기 중이면 못 한다)" : "엑셀에서 가져올 때 5,000행 · 200열 한도로 잘린 시트를, 고치기 전에", run: () => reimportFull(false) },
       { id: "vba", group: "문서", label: "VBA 코드 보기·고치기", kw: "vba macro 매크로 코드", disabled: () => !$("#vbaBtn") || $("#vbaBtn").hidden, why: WHY_VBA, run: () => vbaOpen() },
       // 보기
       { id: "grid", group: "보기", label: "눈금선 보이기/숨기기", kw: "gridlines 눈금선", run: x(() => { toggleGrid(); focusGrid(); }) },

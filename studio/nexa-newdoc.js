@@ -39,6 +39,9 @@
   // 엑셀 가져오기 '큰 파일도 전부 가져오기'(5000행·200열 한도 없이 - 0.26.60) - 고른 값을 기억하는 키(시트 '자세히' 창 sheetnew.js 도 같은 키)
   const NOLIMIT_KEY = "nexa-import-nolimit", CUT_KEY = "nexaImportCut";
   const lsGet = (k) => { try { return root.localStorage.getItem(k); } catch (e) { return null; } };
+  const REIMPORT_ASK = "가져온 뒤 문서가 바뀌었습니다. 다시 가져오면 그 뒤에 고친 내용은 사라집니다(이전 판은 기록에 남습니다). 계속할까요?";
+  /** 확인 창 - 편집기 공용(NexaDialog.confirm)이 있으면 그것 · 없으면 window.confirm */
+  const sure = (t) => (root.NexaDialog && root.NexaDialog.confirm ? root.NexaDialog.confirm(t, { title: "제한 없이 다시 가져오기", ok: "다시 가져오기" }) : Promise.resolve(!!root.confirm(t)));
   const lsSet = (k, v) => { try { root.localStorage.setItem(k, v); } catch (e) { /* 저장소 없음 - 이번 창에서만 */ } };
   /** 가져오기 응답의 크기(stats.tabs) → 큰 문서 안내 한 줄("" = 작다). 전체로 가져왔거나(noLimit) 칸 20만 개 이상 · 열 500 이상이면 */
   function bigLine(d) {
@@ -110,7 +113,7 @@
         else if (tp) { pick[kind] = tp.dataset.tpl; back.querySelectorAll(".nd-tpl[data-tpl]").forEach((x) => x.classList.toggle("on", x === tp)); }
         else if (e.target.id === "ndImport") q("#ndFile").click();
         else if (e.target.id === "ndMore") { end(null); root.NexaSheetNew.open().then((id) => resolve(id ? { id, kind: "sheet" } : null)); }
-        else if (e.target.id === "ndReimport") reimport();
+        else if (e.target.id === "ndReimport") reimport(false);
         else if (e.target.id === "ndCancel") end(null);
         else if (e.target.id === "ndOk") create();
       });
@@ -145,12 +148,17 @@
         try { if (d.cut) root.sessionStorage.setItem(CUT_KEY, d.id); else if (root.sessionStorage.getItem(CUT_KEY) === d.id) root.sessionStorage.removeItem(CUT_KEY); } catch (e) { /* 열린 시트의 띠만 안 뜬다 */ }
       }
       /** 제한 없이 다시 가져오기 - 방금 만든 문서(같은 id)를 서버가 out/import 의 원본으로 다시 만든다(가져온 뒤 고치지 않았을 때만 - 아니면 409 까닭) */
-      async function reimport() {
+      async function reimport(force) {
         const rb = q("#ndReimport"); if (!imported || !rb) return;
         rb.disabled = true; q("#ndOk").disabled = true;
         const keep = q("#ndErr").innerHTML; q("#ndErr").textContent = "다시 가져오는 중… 큰 파일은 몇 분 걸릴 수 있습니다";
-        const r = await api("POST", "/api/decks", { action: "reimport", id: imported.id, noLimit: true });
+        const r = await api("POST", "/api/decks", force ? { action: "reimport", id: imported.id, noLimit: true, force: true } : { action: "reimport", id: imported.id, noLimit: true });
         rb.disabled = false; q("#ndOk").disabled = false;
+        if (!force && r.status === 409 && r.data && r.data.code === "changed") {  // 가져온 뒤 바뀜 - 물어보고 예면 force 로 다시
+          q("#ndErr").innerHTML = keep;
+          if (await sure(REIMPORT_ASK)) await reimport(true);
+          return;
+        }
         if (!r.ok || !r.data || !r.data.id) { q("#ndErr").innerHTML = keep + `<br><span id="ndReErr">다시 가져오지 못했습니다: ${esc((r.data && r.data.error) || r.status)}</span>`; return; }
         Object.assign(imported, { warnings: r.data.warnings || [], cut: !!r.data.cut, noLimit: !!r.data.noLimit, stats: r.data.stats || null, decks: r.data.decks || imported.decks });
         showImported(); q("#ndOk").focus();
