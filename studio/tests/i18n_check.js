@@ -33,5 +33,11 @@ for (const [s, want] of [["글자색 - #ff0000", "Text color - #ff0000"], ["글�
   ["채우기 - 지금 없음 (색 고르기)", "Fill - now None (pick a color)"], ["글자 크기(pt) - 목록", "Font size (pt) - list"], ["글자 크기(pt) 목록", "Font size (pt) list"], ["최근 쓴 색", "Recent colors"]]) {
   const v = w.I18N.t(s); const ok = v === want; console.log(ok ? "  ok" : "  FAIL", s, "→", v); if (!ok) bad = 1;
 }
+// 0.26.61 개체 링크 풍선말 - 슬라이드 전용 '슬라이드 … 로 이동' 이 일반 개체 링크 패턴(페이지 #책갈피 · 시트 #탭!A1)에 가리지 않는다 · 열기 · 없는 대상 알림
+for (const [s, want] of [["Ctrl+클릭 = 슬라이드 #3 로 이동", "Ctrl+click = go to slide #3"], ["Ctrl+클릭 = #intro 로 이동", "Ctrl+click = go to #intro"], ["Ctrl+클릭 = #Sheet2!A1 로 이동", "Ctrl+click = go to #Sheet2!A1"],
+  ["Ctrl+클릭 = https://a.b 열기", "Ctrl+click = open https://a.b"], ["그런 슬라이드가 없습니다: #99", "No such slide: #99"], ["그런 탭 · 칸이 없습니다: #없는탭!A1", "No such tab or cell: #없는탭!A1"],
+  ["열 수 없는 링크: javascript:x", "Cannot open link: javascript:x"], ["열 수 없는 링크 주소: x · y", "Cannot open link address: x · y"]]) {
+  const v = w.I18N.t(s); const ok = v === want; console.log(ok ? "  ok" : "  FAIL", s, "→", v); if (!ok) bad = 1;
+}
 if (w.I18N.options().length < 3) bad = 1;
 process.exit(bad);
