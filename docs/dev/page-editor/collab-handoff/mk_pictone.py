@@ -10,9 +10,11 @@
 #      / 닫힌 도형 효과 단추 3(없음 · 빛 · 부드러운 가장자리) → 화면(슬라이드 .rs-box box-shadow · 마스크 / 페이지 · 시트 svg drop-shadow 둘 · 마스크)
 #   ③ 세기 약 · 중 · 강(1~3 · 처음 켜짐 = 중) · 원으로 바꾸면 세기 칸 없음(페이지 · 시트 effectLevel 삭제)   ④ 빛 색 effectColor(기본 #C8553D - 페이지 · 시트) · 기본 = 키 삭제
 #   ⑤ 액자 색 frameColor · 굵기 칸 pt → 저장 px(3pt = 4px) · 비우면 수준 기본(키 삭제)   ⑥ 액자면 테두리 칸(bdash) · 오른쪽 클릭 메뉴 '테두리 실선' 없음 · 화면 테두리 = 액자
-#   ⑦ 효과 없음 → 효과 필드 다섯 삭제(페이지 · 시트 - 슬라이드 setProp 은 effect 만 지운다: 코드) · 톤은 남음   ⑧ 잠긴 그림 → 단추 모두 disabled · 눌러도 그대로 · picTone · objEffect 꺼짐
+#   ⑦ 효과 없음 → 효과 필드 다섯 삭제(세 편집기 같음 - 공용 NexaShape.setFx · b5738a0) · 톤은 남음   ⑧ 잠긴 그림 → 단추 모두 disabled · 눌러도 그대로 · picTone · objEffect 꺼짐
 #   ⑨ 복사 · 붙여넣기(합성 ClipboardEvent) → 사본에 톤 · 효과 필드 같음   ⑩ 기능 찾기 Alt+Q '그림 톤' · picTone '그림 톤…' · objEffect '효과…' · 실행 → 칸에 초점 · 도형 = objEffect 만 · 잠긴 것 = 둘 다 꺼짐
 #   ⑪ 영어(?lang=en) 풍선말 · aria-label 영어   ⑫ 실행 취소 한 번 = 한 단계 · 저장 → /api/deck · 다시 열기에도 그대로
+# b5738a0 보완: 슬라이드도 setFx(원 = effectLevel 삭제 · 빛 아님 = effectColor 삭제 · 액자 아님 = frameColor · frameWidth 삭제 · 빛 색 '(없음)' = 키 삭제)
+#   · 효과 단추 원 풍선말 '원 모양'(영어 Circle) · 세기 단추 title '효과 세기 · 약|중|강' + aria-pressed(세 편집기) · 슬라이드 액자 칸 이름 '액자 색' · '액자 굵기(pt)'
 # 판정 = 상태 · DOM(getComputedStyle) · 저장 JSON(/api/deck/<id>) 대조(실패하면 J(판정 값)). 단계마다 끝에 실행 취소로 처음 JSON 으로 되돌린다(BACKTO - 다음 단계가 남은 필드를 물려받지 않게)
 # 실행: 나중에(5667 · testlock 이 빌 때) clipx_run.py pictone_test   ·   생성: python mk_pictone.py [--out <json>]
 import json
@@ -129,6 +131,7 @@ const BACKTO=async(id,j0)=>{ let k=0; while(J(RAW(id))!==j0&&k<16){ await UNDO()
 const BDR=()=>{ const h=HOST(); return !!h&&!!h.querySelector('[data-ns="bdash"]'); };
 const SETW=async(v)=>{ const i=FWI(); if(!i) return false; i.value=v; i.dispatchEvent(new Event('change',{bubbles:true})); await w(450); await REF(); return true; };
 const MTXT=()=>{ const m=q('.menu'); return m?m.textContent:''; };
+const LAB=(el)=>{ const rw=el&&el.closest?el.closest('.row'):null; const l=rw?rw.querySelector('label'):null; return l?l.textContent.trim():null; };
 """
 # 페이지 · 시트 공용 - 색 단추(data-ns-more) → 색 창(.menu.nx-color) 표준 견본 · '기본'(data-nc-none)
 NSCOLOR = r"""const GB=(k)=>{ const h=HOST(); if(!h) return []; const s=k==='tone'?'.nx-tone button[data-ns="tone"][data-v]':k==='effect'?'.nx-fx button[data-ns="effect"][data-v]':'button[data-ns="'+k+'"][data-v]'; return [...h.querySelectorAll(s)]; };
@@ -237,7 +240,7 @@ r.z=await CLK('tone',''); r.f=FX('G1'); r.on=GON('tone'); r.t1=TONEOK('G1'); r.c
 await PICK('R1'); r.r1=GB('tone').length;
 return (J(r.tv)===J(TV)&&J(r.tt)===J(TT)&&J(r.ta)===J(TT)&&r.grp==='그림 톤'&&J(r.on0)===J([''])&&J(r.pr0)===J([''])&&r.t0&&!r.bad.length&&r.z&&r.f.tone==='-'&&J(r.on)===J([''])&&r.t1&&r.back&&r.r1===0)||J(r);"""
 
-EFFECT_IMG = r"""const j0=J(RAW('G1')); const EV=['','round','circle','softEdge','frame','glow'], ET=['없음','둥근 모서리','원','부드러운 가장자리','액자(흰 테두리·그림자)','빛(글로우)'];
+EFFECT_IMG = r"""const j0=J(RAW('G1')); const EV=['','round','circle','softEdge','frame','glow'], ET=['없음','둥근 모서리','원 모양','부드러운 가장자리','액자(흰 테두리·그림자)','빛(글로우)'];
 const r={ev:GV('effect'), et:GT('effect'), grp:GRP('effect'), on0:GON('effect'), l0:GB('effectLevel').length, f0:FXOK('G1'), bad:[]};
 for(const e of EV.slice(1)){ const ok=await CLK('effect',e); const f=FX('G1'), on=GON('effect'), pr=GPR('effect'), ln=GB('effectLevel').length;
   if(!ok||f.effect!==e||f.tone!=='-'||J(on)!==J([e])||J(pr)!==J([e])||ln!==(LEV.includes(e)?3:0)||!FXOK('G1')) r.bad.push({e,ok,f,on,pr,ln,cs:CS(FXEL('G1'))}); }
@@ -252,16 +255,16 @@ r.g=await CLK('effect','glow'); r.fg=FX('R1'); r.sg=SHOK('R1'); r.cg=CS(SHEL('R1
 r.z=await CLK('effect',''); r.f=FX('R1'); r.s1=SHOK('R1'); r.back=await BACKTO('R1',j0);
 await PICK('R2'); r.r2=[GON('effect'),GON('effectLevel')]; r.s2=SHOK('R2');
 return (J(r.ev)===J(['','glow','softEdge'])&&J(r.et)===J(['없음','빛','부드러운 가장자리'])&&J(r.on0)===J([''])&&r.s0&&!r.bad.length&&r.l3&&r.fl.effectLevel===3&&r.sl
- &&r.g&&r.fg.effect==='glow'&&r.fg.effectLevel===3&&r.sg&&r.cb&&!r.fb&&!r.fw&&r.z&&r.f.effect==='-'&&(SLD||r.f.effectLevel==='-')&&r.s1&&r.back&&J(r.r2)===J([['glow'],['1']])&&r.s2)||J(r);"""
+ &&r.g&&r.fg.effect==='glow'&&r.fg.effectLevel===3&&r.sg&&r.cb&&!r.fb&&!r.fw&&r.z&&r.f.effect==='-'&&r.f.effectLevel==='-'&&r.f.effectColor==='-'&&r.s1&&r.back&&J(r.r2)===J([['glow'],['1']])&&r.s2)||J(r);"""
 
-LEVELS = r"""const j0=J(RAW('G1')); const r={bad:[]}; r.a=await CLK('effect','round'); r.on0=GON('effectLevel'); r.lt=GB('effectLevel').map(b=>b.textContent.trim());
-for(const v of ['1','3','2']){ const ok=await CLK('effectLevel',v); const f=FX('G1'), on=GON('effectLevel'); if(!ok||f.effectLevel!==+v||J(on)!==J([v])||!FXOK('G1')) r.bad.push({v,ok,f,on,cs:CS(FXEL('G1'))}); }
+LEVELS = r"""const j0=J(RAW('G1')); const r={bad:[]}; r.a=await CLK('effect','round'); r.on0=GON('effectLevel'); r.lt=GB('effectLevel').map(b=>b.textContent.trim()); r.ltt=GT('effectLevel'); r.pr0=GPR('effectLevel');
+for(const v of ['1','3','2']){ const ok=await CLK('effectLevel',v); const f=FX('G1'), on=GON('effectLevel'), pr=GPR('effectLevel'); if(!ok||f.effectLevel!==+v||J(on)!==J([v])||J(pr)!==J([v])||!FXOK('G1')) r.bad.push({v,ok,f,on,pr,cs:CS(FXEL('G1'))}); }
 r.b=await CLK('effectLevel','3'); r.c=await CLK('effect','softEdge'); r.fs=FX('G1'); r.ons=GON('effectLevel'); r.ss=FXOK('G1');
 r.d=await CLK('effect','glow'); r.fg=FX('G1'); r.sg=FXOK('G1');
 r.e=await CLK('effect','circle'); r.fc=FX('G1'); r.lc=GB('effectLevel').length; r.sc=FXOK('G1');
 r.back=await BACKTO('G1',j0);
-return (r.a&&J(r.on0)===J(['2'])&&J(r.lt)===J(['약','중','강'])&&!r.bad.length&&r.b&&r.c&&r.fs.effect==='softEdge'&&r.fs.effectLevel===3&&J(r.ons)===J(['3'])&&r.ss
- &&r.d&&r.fg.effectLevel===3&&r.sg&&r.e&&r.fc.effect==='circle'&&(SLD?r.fc.effectLevel===3:r.fc.effectLevel==='-')&&r.lc===0&&r.sc&&r.back)||J(r);"""
+return (r.a&&J(r.on0)===J(['2'])&&J(r.pr0)===J(['2'])&&J(r.lt)===J(['약','중','강'])&&J(r.ltt)===J(['효과 세기 · 약','효과 세기 · 중','효과 세기 · 강'])&&!r.bad.length&&r.b&&r.c&&r.fs.effect==='softEdge'&&r.fs.effectLevel===3&&J(r.ons)===J(['3'])&&r.ss
+ &&r.d&&r.fg.effectLevel===3&&r.sg&&r.e&&r.fc.effect==='circle'&&r.fc.effectLevel==='-'&&r.lc===0&&r.sc&&r.back)||J(r);"""
 
 GLOW = r"""const j0=J(RAW('G1')); const r={}; r.a=await CLK('effect','glow'); r.cb=!!CBTN('effectColor'); r.ct=SLD?'-':(CBTN('effectColor')||{}).title; r.fb=!!CBTN('frameColor'); r.s0=FXOK('G1'); r.cs0=CS(FXEL('G1'));
 r.b=await SETC('effectColor','#C00000'); r.f1=FX('G1'); r.s1=FXOK('G1'); r.cs1=CS(FXEL('G1'));
@@ -271,19 +274,19 @@ r.d=await SETC('effectColor','#C00000'); r.e=await CLK('effect','round'); r.f4=F
 r.back=await BACKTO('G1',j0);
 return (r.a&&r.cb&&(SLD||r.ct==='빛 색 고르기')&&!r.fb&&r.s0&&(SLD||r.cs0.bs.indexOf('rgba(200, 85, 61, 0.6) 0px 0px 16px 8px')>=0)
  &&r.b===true&&lc(r.f1.effectColor)==='#c00000'&&r.s1&&r.cs1.bs.indexOf('rgba(192, 0, 0, 0.6)')>=0&&r.l&&r.f2.effectLevel===1&&lc(r.f2.effectColor)==='#c00000'&&r.s2
- &&r.c===true&&(SLD?(r.f3.effectColor==='-'||r.f3.effectColor===''):r.f3.effectColor==='-')&&r.s3&&r.d===true&&r.e&&r.f4.effect==='round'&&(SLD||r.f4.effectColor==='-')&&r.back)||J(r);"""
+ &&r.c===true&&r.f3.effectColor==='-'&&r.s3&&r.d===true&&r.e&&r.f4.effect==='round'&&r.f4.effectColor==='-'&&r.back)||J(r);"""
 
 FRAME = r"""const j0=J(RAW('G1')); const r={}; r.a=await CLK('effect','frame'); r.cb=!!CBTN('frameColor'); r.ec=!!CBTN('effectColor'); const fi=FWI(); r.fi=fi?[fi.value,fi.placeholder,fi.min,fi.max,fi.step]:null; r.ft=SLD?'-':(CBTN('frameColor')||{}).title;
-r.s0=FXOK('G1'); r.cs0=CS(FXEL('G1'));
+r.lab=SLD?[LAB(CSEL('frameColor')),LAB(FWI())]:'-'; r.s0=FXOK('G1'); r.cs0=CS(FXEL('G1'));
 r.b=await SETC('frameColor','#C00000'); r.f1=FX('G1'); r.s1=FXOK('G1'); r.cs1=CS(FXEL('G1'));
 r.c=await SETW('3'); r.f2=FX('G1'); r.s2=FXOK('G1'); r.cs2=CS(FXEL('G1')); r.fv=FWI()?FWI().value:null;
 r.d=await CLK('effectLevel','3'); r.cs3=CS(FXEL('G1'));
 r.e=await SETW(''); r.f4=FX('G1'); r.cs4=CS(FXEL('G1')); r.s4=FXOK('G1');
 r.g=await SETW('4.5'); r.f5=FX('G1'); r.h=await CLK('effect','glow'); r.f6=FX('G1');
 r.back=await BACKTO('G1',j0);
-return (r.a&&r.cb&&!r.ec&&!!r.fi&&r.fi[0]===''&&r.fi[1]==='수준 기본'&&J(r.fi.slice(2))===J(['0.75','30','0.25'])&&(SLD||r.ft==='액자 색 고르기')&&r.s0&&r.cs0.bw==='6px'&&r.cs0.bc==='rgb(255, 255, 255)'
+return (r.a&&r.cb&&!r.ec&&!!r.fi&&r.fi[0]===''&&r.fi[1]==='수준 기본'&&J(r.fi.slice(2))===J(['0.75','30','0.25'])&&(SLD||r.ft==='액자 색 고르기')&&(!SLD||J(r.lab)===J(['액자 색','액자 굵기(pt)']))&&r.s0&&r.cs0.bw==='6px'&&r.cs0.bc==='rgb(255, 255, 255)'
  &&r.b===true&&lc(r.f1.frameColor)==='#c00000'&&r.s1&&r.cs1.bc==='rgb(192, 0, 0)'&&r.c&&r.f2.frameWidth===4&&r.s2&&r.cs2.bw==='4px'&&r.fv==='3'&&r.d&&r.cs3.bw==='4px'
- &&r.e&&r.f4.frameWidth==='-'&&r.cs4.bw==='10px'&&r.s4&&r.g&&r.f5.frameWidth===6&&r.h&&r.f6.effect==='glow'&&(SLD||(r.f6.frameColor==='-'&&r.f6.frameWidth==='-'))&&r.back)||J(r);"""
+ &&r.e&&r.f4.frameWidth==='-'&&r.cs4.bw==='10px'&&r.s4&&r.g&&r.f5.frameWidth===6&&r.h&&r.f6.effect==='glow'&&r.f6.frameColor==='-'&&r.f6.frameWidth==='-'&&r.back)||J(r);"""
 
 BORDER = r"""const j0=J(RAW('GB1')); const r={bd0:BDR(), cs0:CS(FXEL('GB1'))};
 r.a=await CLK('effect','frame'); r.bd1=BDR(); r.cs1=CS(FXEL('GB1')); r.keep=!!RAW('GB1').border;
@@ -301,8 +304,8 @@ r.e=await CLK('effect',''); r.f2=FX('G1'); r.on=GON('effect'); r.lv=GB('effectLe
 r.g=await CLK('effect','glow'); r.h=await SETC('effectColor','#C00000'); r.f3=FX('G1'); r.i=await CLK('effect',''); r.f4=FX('G1'); r.s4=[TONEOK('G1'),FXOK('G1')];
 r.back=await BACKTO('G1',j0);
 return (r.t&&r.a&&r.b&&r.c===true&&r.d&&r.f1.effect==='frame'&&r.f1.effectLevel===3&&lc(r.f1.frameColor)==='#c00000'&&r.f1.frameWidth===4
- &&r.e&&r.f2.effect==='-'&&(SLD||gone(r.f2))&&r.f2.tone==='dim'&&J(r.on)===J([''])&&r.lv===0&&r.s2.every(Boolean)
- &&r.g&&r.h===true&&lc(r.f3.effectColor)==='#c00000'&&r.i&&r.f4.effect==='-'&&(SLD||gone(r.f4))&&r.f4.tone==='dim'&&r.s4.every(Boolean)&&r.back)||J(r);"""
+ &&r.e&&r.f2.effect==='-'&&gone(r.f2)&&r.f2.tone==='dim'&&J(r.on)===J([''])&&r.lv===0&&r.s2.every(Boolean)
+ &&r.g&&r.h===true&&lc(r.f3.effectColor)==='#c00000'&&r.i&&r.f4.effect==='-'&&gone(r.f4)&&r.f4.tone==='dim'&&r.s4.every(Boolean)&&r.back)||J(r);"""
 
 LOCKED_PRE = r"""const ok=await PICK('GL'); return (ok&&RAW('GL').locked===true)||J({ok, lk:RAW('GL')&&RAW('GL').locked});"""
 LOCKED = r"""const m0=J(RAW('GL')); const cb=CBTN('effectColor');
@@ -341,23 +344,23 @@ return (r.f.tone==='sepia'&&r.f.effect==='glow'&&r.f.effectLevel===3&&lc(r.f.eff
  &&!!r.cs&&r.cs.bs.indexOf('rgba(192, 0, 0, 0.6) 0px 0px 24px 12px')>=0&&r.fr.effect==='softEdge'&&r.fr.effectLevel===1&&r.sr&&r.gc.effect==='frame'&&r.gc.tone==='gray'&&r.gc.frameWidth===8&&r.sgc&&r.gl.tone==='sepia')||J(r);"""
 
 EN = r"""const eff=await until(()=>window.I18N&&I18N.effective&&I18N.effective()==='en',5000); const HG=(s)=>/[가-힣]/.test(s||'');
-const TE=['Original','Grayscale','Blur','Darken','Sepia'], EE=['None','Rounded corners','Ellipse','Soft edges','Frame (white border · shadow)','Glow'];
+const TE=['Original','Grayscale','Blur','Darken','Sepia'], EE=['None','Rounded corners','Circle','Soft edges','Frame (white border · shadow)','Glow'];
 const r={eff:!!eff, ok:await PICK('G1')}; await w(700); const j0=J(RAW('G1'));
 r.tt=GT('tone'); r.ta=GB('tone').map(b=>b.getAttribute('aria-label')); r.et=GT('effect'); r.ea=GB('effect').map(b=>b.getAttribute('aria-label')); r.gr=[GRP('tone'),GRP('effect')];
-r.a=await CLK('effect','glow'); await w(400); r.lt=GB('effectLevel').map(b=>b.textContent.trim()); r.ct=SLD?'-':(CBTN('effectColor')||{}).title;
-r.b=await CLK('effect','frame'); await w(400); r.ft=SLD?'-':(CBTN('frameColor')||{}).title; const fi=FWI(); r.fi=fi?[fi.title,fi.placeholder]:null;
+r.a=await CLK('effect','glow'); await w(400); r.lt=GB('effectLevel').map(b=>b.textContent.trim()); r.ltt=GT('effectLevel'); r.ct=SLD?'-':(CBTN('effectColor')||{}).title;
+r.b=await CLK('effect','frame'); await w(400); r.ft=SLD?'-':(CBTN('frameColor')||{}).title; const fi=FWI(); r.fi=fi?[fi.title,fi.placeholder]:null; r.lab=SLD?[LAB(CSEL('frameColor')),LAB(FWI())]:[];
 r.back=await BACKTO('G1',j0); await PICK('R1'); await w(500); r.rt=GT('effect');
 r.cmd=[I18N.t('그림 톤…'),I18N.t('효과…'),I18N.t('그림(잠기지 않은 것)을 고른 뒤 쓸 수 있습니다')];
-r.hg=[...r.tt,...r.ta,...r.et,...r.ea,...r.gr,...r.lt,...r.rt,...r.cmd,...(r.fi||[]),...(SLD?[]:[r.ct,r.ft])].filter(HG);
+r.hg=[...r.tt,...r.ta,...r.et,...r.ea,...r.gr,...r.lt,...r.ltt,...r.lab,...r.rt,...r.cmd,...(r.fi||[]),...(SLD?[]:[r.ct,r.ft])].filter(HG);
 const FWT='Frame width (pt) - empty = by level (low 2.25 · medium 4.5 · high 7.5)';
-return (r.eff&&r.ok&&J(r.tt)===J(TE)&&J(r.ta)===J(TE)&&J(r.et)===J(EE)&&J(r.ea)===J(EE)&&J(r.gr)===J(['Picture tone','Effect'])&&J(r.lt)===J(['Low','Mid','High'])
+return (r.eff&&r.ok&&J(r.tt)===J(TE)&&J(r.ta)===J(TE)&&J(r.et)===J(EE)&&J(r.ea)===J(EE)&&J(r.gr)===J(['Picture tone','Effect'])&&J(r.lt)===J(['Low','Mid','High'])&&J(r.ltt)===J(['Effect strength · Low','Effect strength · Mid','Effect strength · High'])&&(!SLD||J(r.lab)===J(['Frame color','Frame width (pt)']))
  &&(SLD||(r.ct==='Choose glow color'&&r.ft==='Choose frame color'))&&!!r.fi&&(SLD||r.fi[0]===FWT)&&r.fi[1]==='Level default'&&r.back&&J(r.rt)===J(['None','Glow','Soft edges'])
  &&J(r.cmd)===J(['Picture tone…','Effects…','Select a picture (not locked) first'])&&!r.hg.length)||J(r);"""
 
 NOTE_NONE = {
-    "slide": "슬라이드 = effect 만 지움(코드: studio.js setProp 은 effect 키만 delete - 세기 · 액자 색 · 굵기 · 빛 색은 남는다 · 화면은 효과 없음)",
-    "page": "페이지 = effect · effectLevel · effectColor · frameColor · frameWidth 다섯 삭제(NexaShape.apply FX_KEYS)",
-    "sheet": "시트 = 효과 필드 다섯 삭제(NexaShape.apply FX_KEYS)",
+    "slide": "슬라이드 = effect · effectLevel · effectColor · frameColor · frameWidth 다섯 삭제(setProp → 공용 NexaShape.setFx - b5738a0)",
+    "page": "페이지 = effect · effectLevel · effectColor · frameColor · frameWidth 다섯 삭제(NexaShape.apply → setFx)",
+    "sheet": "시트 = 효과 필드 다섯 삭제(NexaShape.apply → setFx)",
 }
 
 
@@ -367,24 +370,24 @@ def ed_steps(a):
     fx_img = (".rs-fx" if a == "slide" else ("img(상자)" if a == "page" else "img.drw"))
     sh_el = ".rs-box(box-shadow · 마스크)" if a == "slide" else "svg(drop-shadow 둘 · 마스크)"
     fw_in = "input[data-k=frameWidth][data-lwpt]" if a == "slide" else "input[data-ns=frameWidth]"
-    clean = ("빛 색 '(없음)' = effectColor '' 로 남음(코드: setProp 삭제 목록에 effectColor 없음 - 결함 후보)" if a == "slide" else "기본 = effectColor 키 삭제 · 둥근 모서리로 바꾸면 빛 색 삭제")
+    clean = ("빛 색 '(없음)' = effectColor 키 삭제(b5738a0)" if a == "slide" else "기본 = effectColor 키 삭제") + " · 둥근 모서리로 바꾸면 빛 색 삭제"
     return [
         step(a, f"① G1 톤 단추 5({gsel}) - 값 '' · gray · blur · dim · sepia · 풍선말 · aria-label 원본 · 흑백 · 흐리게 · 어둡게 · 세피아 · 묶음 aria-label '그림 톤' · 처음 켜짐 원본 → "
                 f"하나씩 → tone · 켜짐 하나(.on + aria-pressed) · 화면 그림 CSS filter → 원본 = tone 키 삭제 · filter 없음 · 실행 취소로 처음 JSON / 닫힌 도형 R1 에는 톤 칸 없음",
              TONE, pre=P_("G1")),
-        step(a, f"②-1 G1 그림 효과 단추 6 - 없음 · 둥근 모서리 · 원 · 부드러운 가장자리 · 액자(흰 테두리·그림자) · 빛(글로우) · 묶음 '효과' → 하나씩 → effect · 켜짐 · 세기 칸(원 · 없음 = 없음) · "
+        step(a, f"②-1 G1 그림 효과 단추 6 - 없음 · 둥근 모서리 · 원(풍선말 '원 모양') · 부드러운 가장자리 · 액자(흰 테두리·그림자) · 빛(글로우) · 묶음 '효과' → 하나씩 → effect · 켜짐 · 세기 칸(원 · 없음 = 없음) · "
                 f"화면 {fx_img}: border-radius 16px · 50% · mask-image · border 6px 흰색 + 그림자 0 2px 6px · box-shadow 0 0 16px 8px" + ("" if a == "slide" else " #C8553D 60%") + " → 없음 → 키 삭제",
              EFFECT_IMG, pre=P_("G1")),
         step(a, f"②-2 닫힌 도형 R1 효과 단추 3(없음 · 빛 · 부드러운 가장자리) → effect · 세기 칸 · 화면 {sh_el} → 강 → effectLevel 3 · 다시 빛 → 빛 색 칸 있음(액자 칸 없음) → 없음 → effect 삭제"
-                + ("" if a == "slide" else " · effectLevel 도 삭제") + " / R2(빛 · 약 · #2e8b57) 켜짐 · 화면",
+                + " · effectLevel · effectColor 도 삭제" + " / R2(빛 · 약 · #2e8b57) 켜짐 · 화면",
              EFFECT_SHAPE, pre=P_("R1")),
-        step(a, "③ G1 둥근 모서리 → 세기 칸 약 · 중 · 강(처음 켜짐 중) → 약 · 강 · 중 → effectLevel 1 · 3 · 2 · border-radius 8 · 32 · 16px → 강 → 부드러운 가장자리(세기 3 남음 · 마스크 24px) → 빛(세기 3 · 24px 12px) → 원 → 세기 칸 없음 · "
-                + ("effectLevel 남음(코드: setProp 은 effect 만 바꾼다)" if a == "slide" else "effectLevel 삭제") + " · 50%",
+        step(a, "③ G1 둥근 모서리 → 세기 칸 약 · 중 · 강(풍선말 '효과 세기 · 약|중|강' · 처음 켜짐 중 · .on + aria-pressed) → 약 · 강 · 중 → effectLevel 1 · 3 · 2 · border-radius 8 · 32 · 16px → 강 → 부드러운 가장자리(세기 3 남음 · 마스크 24px) → 빛(세기 3 · 24px 12px) → 원 → 세기 칸 없음 · "
+                + "effectLevel 삭제" + " · 50%",
              LEVELS, pre=P_("G1")),
         step(a, f"④ G1 빛 → 빛 색 칸({'select.colorSel[data-k=effectColor]' if a == 'slide' else '[data-ns-more=effectColor] title 빛 색 고르기'}) · 액자 칸 없음 · 화면 기본 색 → {sw} → effectColor #c00000 · 화면 rgba(192, 0, 0, 0.6) → 약 → 8px 4px 그 색 → {clean}",
              GLOW, pre=P_("G1")),
-        step(a, f"⑤ G1 액자 → 액자 색 칸 · 굵기 칸({fw_in} · 비움 · placeholder 수준 기본 · 0.75~30 · 0.25) · 빛 색 칸 없음 · 화면 border 6px 흰색 → 액자 색 #c00000 → frameColor · border 색 → 굵기 3(pt) → frameWidth 4(px) · border 4px · 칸 3 → "
-                "강(굵기 그대로 4px) → 비움 → frameWidth 삭제 · 수준 강 10px → 4.5pt = 6px → 빛으로 바꾸면 " + ("액자 색 · 굵기 남음(코드)" if a == "slide" else "액자 색 · 굵기 삭제"),
+        step(a, f"⑤ G1 액자 → 액자 색 칸 · 굵기 칸" + ("(이름 '액자 색' · '액자 굵기(pt)')" if a == "slide" else "") + f"({fw_in} · 비움 · placeholder 수준 기본 · 0.75~30 · 0.25) · 빛 색 칸 없음 · 화면 border 6px 흰색 → 액자 색 #c00000 → frameColor · border 색 → 굵기 3(pt) → frameWidth 4(px) · border 4px · 칸 3 → "
+                "강(굵기 그대로 4px) → 비움 → frameWidth 삭제 · 수준 강 10px → 4.5pt = 6px → 빛으로 바꾸면 액자 색 · 굵기 삭제",
              FRAME, pre=P_("G1")),
         step(a, "⑥-1 GB1(테두리 #1F4E79 2pt) - 테두리 칸(bdash) 있음 · 화면 테두리 색 → 액자 → 테두리 칸 없음 · 화면 = 흰 액자 6px(border 필드는 남음) → 둥근 모서리 → 테두리 칸 · 색 돌아옴 · 16px",
              BORDER, pre=P_("GB1")),
@@ -415,9 +418,9 @@ def ed_reload(a):
 
 
 def ed_en(a):
-    extra = "" if a == "slide" else " · 빛 색 단추 'Choose glow color' · 액자 색 'Choose frame color' · 굵기 칸 title 'Frame width (pt) - …'"
-    s = [step(a, "⑪ 영어(?lang=en) G1 - 톤 풍선말 · aria-label Original · Grayscale · Blur · Darken · Sepia · 효과 None · Rounded corners · Ellipse(사전 '원' = Ellipse) · Soft edges · "
-                 f"Frame (white border · shadow) · Glow · 묶음 Picture tone · Effect · 세기 Low · Mid · High{extra} · placeholder 'Level default' · R1 None · Glow · Soft edges · "
+    extra = " · 액자 칸 이름 Frame color · Frame width (pt)" if a == "slide" else " · 빛 색 단추 'Choose glow color' · 액자 색 'Choose frame color' · 굵기 칸 title 'Frame width (pt) - …'"
+    s = [step(a, "⑪ 영어(?lang=en) G1 - 톤 풍선말 · aria-label Original · Grayscale · Blur · Darken · Sepia · 효과 None · Rounded corners · Circle(풍선말 '원 모양' - 도형 이름 '원' = Ellipse 와 구별) · Soft edges · "
+                 f"Frame (white border · shadow) · Glow · 묶음 Picture tone · Effect · 세기 Low · Mid · High(풍선말 Effect strength · Low|Mid|High){extra} · placeholder 'Level default' · R1 None · Glow · Soft edges · "
                  "I18N.t 그림 톤… = Picture tone… · 효과… = Effects… · 한글 없음 → 실행 취소로 처음 JSON",
               EN, pre=r"""return true;""")]
     if a == "sheet":
