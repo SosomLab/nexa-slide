@@ -1478,7 +1478,7 @@
             let rx = r.x, ry = r.y;
             if (why === "move") { const fz = frz(); if (fz.r || fz.c) { const [sdx, sdy] = drawShift(drawEl(id)); [rx, ry] = drawDrop(rx, ry, sdx, sdy, fz, sx(), sy(), G.colX, G.rowY); } }  // 틀 고정 - 끌어 놓은 자리(화면)의 사분면으로 매인 칸을 정한다(놓은 뒤 새 사분면 규칙)
             const [c, dx] = at(Math.max(HW, rx), "c"), [rr, dy] = at(Math.max(HH, ry), "r"); d.at = key(rr, c); d.dx = Math.round(dx); d.dy = Math.round(dy);
-            if (why === "resize" && "flip" in r && d.type === "shape" && SHAPE_LINES.includes(d.shape)) { const n = lineAfter(d, r); for (const k2 of ["flip", "head"]) { if (k2 in n) d[k2] = n[k2]; else delete d[k2]; } }  // 끝점 끌기 - 기울기 뒤집힘 · 두 끝이 바뀌면 화살 머리도
+            if (why === "resize" && "flip" in r && d.type === "shape" && SHAPE_LINES.includes(d.shape)) { const n = lineAfter(d, r); for (const k2 of ["flip", "head", "arrowStart", "arrowEnd"]) { if (k2 in n) d[k2] = n[k2]; else delete d[k2]; } }  // 끝점 끌기 - 기울기 뒤집힘 · 두 끝이 바뀌면 화살 머리도
             if (why === "resize" && "flip" in r) { d.w = Math.round(r.x + r.w) - Math.round(r.x); d.h = Math.round(r.y + r.h) - Math.round(r.y); if (!d.w && !d.h) d.w = 1; }  // 선 끝점 - 두 끝을 따로 반올림(끌지 않은 끝이 1px 움직이지 않게)
             else if (why === "resize") { d.w = Math.round(r.w); d.h = Math.round(r.h); if (d.type === "shape" && SHAPE_LINES.includes(d.shape) && !d.w && !d.h) d.w = 1; }  // 선 - 한쪽은 0 이어도 되지만 둘 다 0 은 안 된다
           }

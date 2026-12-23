@@ -549,5 +549,41 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
       J(step(sline, "arrowEnd.type", "none")), J(step(sa, "dash", "lgDash")), J(step({ type: "rect", x: 0, y: 0, w: 10, h: 10, stroke: "#ff0000" }, "dash", "dashDot"))],
     [J({ ...sa, arrowEnd: { type: "stealth", size: "lg" } }), J({ ...sa, head: "both", arrowStart: { type: "oval", size: "sm" } }), J(sa), J({ ...sline, head: "none" }), J({ ...sa, dash: "lgDash" }), J({ type: "rect", x: 0, y: 0, w: 10, h: 10, stroke: "#ff0000", strokeDash: "dashDot" })]);
 }
+// ---- 17. 0.26.62 보완 - 슬라이드 선의 화살촉: 공용 칸(head 없이 끝 값만 적을 수 있다)과 옛 고르기 칸(head 를 늘 적었다)의 그림이 render.js 에서 같다 · sysDot 보존
+{
+  const R = require(path.join(dir, "render.js")), st = read("studio.js"), vm = require("vm");
+  const grab = (src, name) => { const i = src.indexOf(`function ${name}(`); if (i < 0) return ""; let d = 0; const j = src.indexOf("{", i); for (let k = j; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); } } return ""; };
+  const ctx = { console }; ctx.window = ctx; vm.createContext(ctx);
+  vm.runInContext(read("nexa-shape.js"), ctx);
+  vm.runInContext(`const Render = { lineBox: (e) => e }; const isLine = (e) => e && (e.type === "line" || e.type === "arrow"); function boxOf(el) { return el; }
+    const hasFill = (x) => ["rect", "ellipse", "pill", "text", "plan", "shape"].includes(x.type); const hasStroke = (x) => ["rect", "ellipse", "pill", "text", "shape"].includes(x.type);
+    const ROTATABLE = (x) => !isLine(x); const hasShadow = (x) => hasFill(x); const NexaShape = window.NexaShape;
+    ${grab(st, "toShape")} ${grab(st, "fromShape")} ${grab(st, "imgBorderable")} window.T = { toShape, fromShape };`, ctx);
+  const T = ctx.T, SS = ctx.NexaShape, step = (x, k, v) => T.fromShape(JSON.parse(J(x)), SS.apply(T.toShape(x), k, v));
+  const oldSet = (el, k, v) => { const [key, part] = k.split("."), end = key === "arrowStart" ? "start" : "end", cur = R.arrowOf(el, end) || { type: "none", size: "med" }; const e = JSON.parse(J(el)); e[key] = { ...cur, [part]: v };
+    const hs = !!R.arrowOf(e, "start"), he = !!R.arrowOf(e, "end"); e.head = hs && he ? "both" : hs ? "start" : he ? "end" : "none"; return e; };  // 0.26.61 까지의 setProp(옛 고르기 칸)
+  const bases = [{ id: "a", type: "line", x1: 10, y1: 10, x2: 200, y2: 80, width: 2 }, { id: "b", type: "arrow", x1: 10, y1: 10, x2: 200, y2: 80, width: 3 }, { id: "c", type: "line", x1: 0, y1: 0, x2: 100, y2: 0, head: "end" }, { id: "d", type: "arrow", x1: 0, y1: 0, x2: 100, y2: 50, head: "none", route: "elbow" }];
+  const seqs = [[["arrowStart.type", "stealth"]], [["arrowEnd.type", "oval"]], [["arrowStart.type", "diamond"], ["arrowEnd.size", "sm"]], [["arrowEnd.type", "none"]], [["arrowStart.type", "arrow"], ["arrowStart.size", "lg"], ["arrowEnd.type", "stealth"]]];
+  const res = [];
+  for (const b of bases) for (const sq of seqs) { let nw = b, od = b; for (const [k, v] of sq) { nw = step(nw, k, v); od = oldSet(od, k, v); } res.push([nw, od]); }
+  const marks = (h) => (h.match(/<(polygon|ellipse|polyline) /g) || []).length;
+  const headless = res.filter(([nw]) => (nw.arrowStart || nw.arrowEnd) && !("head" in nw));
+  eq("슬라이드 화살촉 20사례 - 끝 값(render.js arrowOf)이 옛 고르기 칸과 같다 · head 없이 끝 값만 있는 선 포함(" + headless.length + "개)",
+    [res.every(([nw, od]) => ["start", "end"].every((e) => J(R.arrowOf(nw, e)) === J(R.arrowOf(od, e)))), headless.length > 0], [true, true]);
+  eq("슬라이드 화살촉 - 화살촉이 남은 선은 renderElement 글이 옛 꼴과 바이트까지 같다 · 둘 다 없음으로 돌아간 선은 둘 다 촉 없음(새 쪽은 화살촉 키가 없어 손대지 않은 선과 같은 글)",
+    [res.filter(([nw]) => nw.arrowStart || nw.arrowEnd).every(([nw, od]) => R.renderElement(nw, {}) === R.renderElement(od, {})),
+      res.filter(([nw]) => !nw.arrowStart && !nw.arrowEnd && !R.arrowOf(nw, "start") && !R.arrowOf(nw, "end")).every(([nw, od]) => marks(R.renderElement(nw, {})) === 0 && marks(R.renderElement(od, {})) === 0 && R.renderElement(nw, {}) === R.renderElement({ ...nw, head: nw.head }, {}))],
+    [true, true]);
+  // sysDot(점선 단추가 켜짐 · 저장값 보존) - 다른 칸을 고쳐도 dash 가 dot 으로 바뀌지 않는다
+  const pl = { shape: "line", w: 20, h: 0, line: { dash: "sysDot", w: 1 } }, pr = { shape: "rect", w: 20, h: 10, line: { dash: "sysDot" } };
+  const sdl = { type: "line", x1: 0, y1: 0, x2: 100, y2: 0, dash: "sysDot" }, sdr = { type: "rect", x: 0, y: 0, w: 10, h: 10, stroke: "#ff0000", strokeDash: "sysDot" };
+  eq("sysDot 보존 - 굵기 · 선 색 · 투명도 · 화살촉 · 그림자를 고쳐도 sysDot 그대로(페이지 · 시트 모형 · 슬라이드 선 dash · 도형 strokeDash) · 점선 단추가 켜짐",
+    [S.apply(pl, "lw", 3).line.dash, S.apply(pl, "lc", "#ff0000").line.dash, S.apply(pl, "lalpha", 40).line.dash, S.apply(pl, "arrowEnd.type", "oval").line.dash, S.apply(pr, "shadow", "1").line.dash, S.apply(pr, "lw", 2).line.dash,
+      step(sdl, "lw", 3).dash, step(sdl, "arrowEnd.type", "stealth").dash, step(sdl, "lc", "#00ff00").dash, step(sdr, "lw", 2).strokeDash, step(sdr, "lc", "#00ff00").strokeDash,
+      /data-ns="dash" data-v="dot" class="on"/.test(S.rows(pl, {}))],
+    ["sysDot", "sysDot", "sysDot", "sysDot", "sysDot", "sysDot", "sysDot", "sysDot", "sysDot", "sysDot", "sysDot", true]);
+  eq("시트 끝점 끌기 commit - lineAfter 결과의 flip · head · arrowStart · arrowEnd 를 저장(한 mutate = 실행 취소 한 단계) · 페이지는 lineAfter 결과 그대로",
+    [/const n = lineAfter\(d, r\); for \(const k2 of \["flip", "head", "arrowStart", "arrowEnd"\]\) \{ if \(k2 in n\) d\[k2\] = n\[k2\]; else delete d\[k2\]; \}/.test(read("sheet.js"))], [true]);
+}
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
 if (bad) process.exit(1);

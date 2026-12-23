@@ -6,6 +6,7 @@
 XLSX 내보내기는 작업 공간 · 임시 폴더가 필요해 xlsx_line_style_test.py 에 따로. 서버 · Office · 임시 폴더 · 작업 공간 없음.
   python studio/tests/line_style_test.py"""
 import ast
+import os
 import io
 import re
 import sys
@@ -149,6 +150,38 @@ check("DOCX 전과 같다 - 옛 꼴(머리 head · dash · dot · 선 없음)의
 ob = list(I.read(X.build(page_with(OLD)))[0].get("objects", []))
 check("DOCX 옛 꼴 가져오기 - arrowStart · arrowEnd 를 새로 적지 않는다 · 선 모양 dash · dot 그대로",
       not any("arrowStart" in o or "arrowEnd" in o for o in ob) and [(o.get("line") or {}).get("dash") for o in ob] == [None, "dash", None, None, "dot", "dash", None], [(o.get("line"), o.get("head")) for o in ob])
+
+# ---- 5. 슬라이드 PPTX - 공용 화살촉 칸은 head 없이 끝 값만 적을 수 있다(옛 고르기 칸은 head 를 늘 적었다) → common.arrow_of · export_pptx.style_line 이 옛 꼴과 같다
+#   (export_pptx 는 common 을 읽어 작업 공간이 있어야 뜬다 - 저장소의 예제 작업 공간을 읽기만 한다)
+os.environ.setdefault("NEXA_SLIDE_WORKSPACE", str(STUDIO.parent / "example"))
+import common as C  # noqa: E402
+import export_pptx as EP  # noqa: E402
+from lxml import etree  # noqa: E402
+from pptx.oxml.ns import qn  # noqa: E402
+
+
+def pptx_ln(el):
+    ln = etree.Element(qn("a:ln"))
+    EP.style_line(ln, el)
+    return etree.tostring(ln).decode()
+
+
+def old_form(el):
+    """0.26.61 까지의 슬라이드 setProp 꼴 - 끝 값은 그대로 두고 head 를 양 끝에서 셈해 늘 적는다"""
+    hs, he = bool(C.arrow_of(el, "start")), bool(C.arrow_of(el, "end"))
+    return {**el, "head": "both" if hs and he else "start" if hs else "end" if he else "none"}
+
+
+HEADLESS = [{"id": "a", "type": "line", "x1": 10, "y1": 10, "x2": 200, "y2": 80, "width": 2, "arrowStart": {"type": "stealth", "size": "med"}},
+            {"id": "a", "type": "line", "x1": 10, "y1": 10, "x2": 200, "y2": 80, "width": 2, "arrowEnd": {"type": "oval", "size": "med"}},
+            {"id": "a", "type": "line", "x1": 10, "y1": 10, "x2": 200, "y2": 80, "width": 2, "arrowStart": {"type": "diamond", "size": "med"}, "arrowEnd": {"type": "none", "size": "sm"}},
+            {"id": "a", "type": "line", "x1": 10, "y1": 10, "x2": 200, "y2": 80, "width": 2, "dash": "lgDash", "arrowStart": {"type": "arrow", "size": "lg"}, "arrowEnd": {"type": "stealth", "size": "med"}},
+            {"id": "b", "type": "arrow", "x1": 10, "y1": 10, "x2": 200, "y2": 80, "width": 3, "arrowEnd": {"type": "oval", "size": "lg"}},
+            {"id": "d", "type": "arrow", "x1": 0, "y1": 0, "x2": 100, "y2": 50, "route": "elbow", "arrowEnd": {"type": "arrow", "size": "sm"}}]
+check("슬라이드 PPTX - head 없이 끝 값만 있는 선 · 화살표 6사례 = 옛 꼴(head 를 셈해 적은 것)과 arrow_of · a:ln 글이 같다",
+      all([C.arrow_of(e, k) for k in ("start", "end")] == [C.arrow_of(old_form(e), k) for k in ("start", "end")] and pptx_ln(e) == pptx_ln(old_form(e)) for e in HEADLESS),
+      [(pptx_ln(e), pptx_ln(old_form(e))) for e in HEADLESS if pptx_ln(e) != pptx_ln(old_form(e))])
+check("슬라이드 PPTX - 시작만 고른 선(head 없음)은 끝에 촉이 없다(tailEnd 없음 · headEnd stealth)", "tailEnd" not in pptx_ln(HEADLESS[0]) and 'headEnd type="stealth"' in pptx_ln(HEADLESS[0]), pptx_ln(HEADLESS[0]))
 
 print(f"\n{'실패 ' + str(len(fails)) if fails else '통과'} {n - len(fails)}/{n}")
 sys.exit(1 if fails else 0)
