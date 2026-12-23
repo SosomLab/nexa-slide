@@ -1428,7 +1428,15 @@
     if (!ps) { toast(NexaObjects.alignWhy(ids.length, how, {})); return false; }
     return !!DRW && DRW.apply(ids.map((id, i) => ({ id, rect: { x: ps[i].x, y: ps[i].y, w: rs[i].w, h: rs[i].h } })));
   }
+  /** 그림 · 도형의 개체 링크(0.26.61 - link 글 · 거른 값 · 선 · 화살표 · 차트는 없음) | "" */
+  const drawLink = (d) => (d && typeof d.link === "string" && NexaShape.canLink(d) ? NexaShape.linkSafe(d.link) : "");
+  /** 개체 링크 열기 - 칸 링크와 같은 길(followHref - 주소는 새 창 · #탭!A1 · #A1 · #이름은 그 칸으로) · 거르기는 공용(NexaShape.linkSafe) */
+  function openDrawLink(v) { const t = NexaShape.linkSafe(v); if (t) followHref(t); else toast(`열 수 없는 링크 주소: ${v}`); }
   function attachDrawings() {
+    NexaShape.linkClick($("#gridIn"), {  // Ctrl+누르기 = 개체 링크 열기(고르기 · 끌기보다 먼저 · Shift+누르기는 전처럼 여럿 고르기 · 링크 없는 개체는 전과 같다)
+      find: (e) => { const im = e.target.closest && e.target.closest("#draws .drw"); return im ? drawLink(drawOf(im.dataset.did)) : ""; },
+      open: (v) => openDrawLink(v),
+    });
     const at = (px, axis) => { const A = axis === "c" ? G.colX : G.rowY; let i = 0; while (i + 1 < A.length - 1 && A[i + 1] <= px) i++; return [i, px - A[i]]; };
     let gShift = [0, 0];  // 안내선을 그리는 층의 이동량(틀 고정 - guides 가 정한다)
     DRW = NexaObjects.attach({
@@ -1620,7 +1628,8 @@
     }
     if (lined) return `<div class="drw shape lined${d.flip ? " nx-flip" : ""}" data-did="${esc(id)}" title="${d.shape === "arrow" ? "화살표" : "선"} ${esc(id)} - 누르면 고르기 · 끌어서 옮기기 · 끝 손잡이로 길이·기울기" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${svg}</div>`;
     const xf = drwXf(rot, d);
-    return `<div class="drw shape" data-did="${esc(id)}"${rot ? ` data-rot="${rot}"` : ""}${d.flipH ? ' data-fliph="1"' : ""} title="도형 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 끌어서 옮기기" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px${xf ? `;transform:${xf}` : ""}">${svg}${d.text ? `<div class="drw-text">${esc(d.text)}</div>` : ""}</div>`;
+    const lk = drawLink(d);  // 개체 링크(0.26.61) - Ctrl+클릭으로 연다(그냥 누르면 고르기 · 여럿 고르기는 Shift)
+    return `<div class="drw shape" data-did="${esc(id)}"${rot ? ` data-rot="${rot}"` : ""}${d.flipH ? ' data-fliph="1"' : ""}${lk ? ` data-link="${esc(lk)}"` : ""} title="도형 ${esc(id)} - ${lk ? esc(NexaShape.linkTip(lk)) + " · 누르면 고르기(Shift = 여럿)" : "누르면 고르기(Ctrl·Shift = 여럿)"} · 끌어서 옮기기" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px${xf ? `;transform:${xf}` : ""}">${svg}${d.text ? `<div class="drw-text">${esc(d.text)}</div>` : ""}</div>`;
   }
   /** 도형·글 상자 넣기 - 지금 칸에(그림 넣기와 같은 자리 기준). text 면 글 상자(흰 바탕 사각형 + 글) */
   function insertShape(shape, text) {
@@ -1668,7 +1677,7 @@
       const irot = typeof d.rot === "number" && d.rot % 360 ? d.rot : 0;  // 그림 회전(도 · 시계 방향 · 0.26.59) - 도형 shapeHtml 과 같은 규칙
       const iop = typeof d.opacity === "number" && d.opacity >= 0 && d.opacity < 1 ? Math.round(d.opacity * 100) / 100 : null;  // 그림 투명도 - 페이지 그림 개체와 같은 뜻(1 · 없음 = 불투명 · 상자에 붙여 잘린 결과 · 테두리 · 그림자까지 같이)
       const ibox = `left:${x}px;top:${y}px;width:${+d.w || 120}px;height:${+d.h || 60}px${d.border && window.NexaPage ? ";" + esc(NexaPage.borderCss(d.border, {}, "px")) : ""}${ifx ? ";" + esc(ifx) : ""}${ishf ? ";filter:" + esc(ishf) : ""}${iop !== null ? ";opacity:" + iop : ""}${drwXf(irot, d) ? `;transform:${drwXf(irot, d)}` : ""}`;  // 회전 · 뒤집기 - 도형과 같은 차례(drwXf)
-      const ititle = `그림 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 요청 대상`, irs = irot ? ` data-rot="${irot}"` : "";  // 회전 = 상자째(도형과 같은 data-rot · 손잡이 상자도 drawHandles 가 같이 돌린다)
+      const ilk = drawLink(d), ititle = `그림 ${esc(id)} - ${ilk ? esc(NexaShape.linkTip(ilk)) + " · 누르면 고르기(Shift = 여럿)" : "누르면 고르기(Ctrl·Shift = 여럿)"} · 요청 대상`, irs = (irot ? ` data-rot="${irot}"` : "") + (ilk ? ` data-link="${esc(ilk)}"` : "");  // 개체 링크(0.26.61 - 도형과 같은 data-link · 풍선말)  // 회전 = 상자째(도형과 같은 data-rot · 손잡이 상자도 drawHandles 가 같이 돌린다)
       if (icrop) out.push(`<div class="drw crop" data-did="${esc(id)}"${irs} title="${ititle}" style="${ibox};overflow:hidden"><img src="${esc(src)}" alt="${esc(d.alt || id)}" draggable="false" style="${esc(icrop)};pointer-events:none"></div>`);  // 잘린 그림 - 상자(div.drw)에 테두리 · 효과 · 그림자 · 안쪽 img 만 fill
       else out.push(`<img class="drw" data-did="${esc(id)}"${irs} src="${esc(src)}" alt="${esc(d.alt || id)}" title="${ititle}" draggable="false" style="${ibox}">`);  // 그림 테두리 - 페이지 그림 개체와 같은 공용 규칙(상자 안쪽 · 1pt = 96/72px)
     }
@@ -3652,7 +3661,9 @@
     ];
     const lkIds = [...(S.drawSel || [])];
     return [...ins, ...cmds, ...NexaShape.alignCommands({ ...sheetAlignOpt(), group: "개체" }),
-      NexaShape.lockCommand({ n: lkIds.length, on: lkIds.length > 0 && lkIds.every(drawLocked), run: () => drawLock() }), ...NexaShape.flipCommands({ n: lkIds.length && flipIds().length, run: (k) => drawFlip(k) })];  // 뒤집기(0.26.59 - 세 편집기 같은 id flipH · flipV) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 하나만 고르면 흐리게)
+      NexaShape.lockCommand({ n: lkIds.length, on: lkIds.length > 0 && lkIds.every(drawLocked), run: () => drawLock() }),
+      NexaShape.linkCommand({ n: lkIds.length === 1 && NexaShape.canLink(drawOf(lkIds[0])) && !drawLocked(lkIds[0]) ? 1 : 0, run: () => { document.body.classList.remove("noside"); if (window.NexaSheetSide) { NexaSheetSide.showTab("props"); NexaSheetSide.renderProps(true); } NexaShape.linkFocus($("#sp-props")); } }),  // 개체 링크…(0.26.61 - 세 편집기 같은 id objLink · 하나 고른 그림 · 도형 · 속성 탭의 링크 칸으로)
+      ...NexaShape.flipCommands({ n: lkIds.length && flipIds().length, run: (k) => drawFlip(k) })];  // 뒤집기(0.26.59 - 세 편집기 같은 id flipH · flipV) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 하나만 고르면 흐리게)
   }
   /** 화면 배치 초기화 - ⋯ 더보기 · 기능 찾기가 같이 쓴다(키를 지워 기본값으로 - 빈 값은 기본이 아니라 그 값으로 읽힌다) */
   function resetSheetLayout() { try { ["nexa-sheetNoSide", "nexa-sheetSideW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); }
@@ -3832,19 +3843,26 @@
     return true;
   }
   const tabIndex = (name) => S.deck.sheets.findIndex((s) => s.id === name || String(s.name).toLowerCase() === name.toLowerCase());  // name = splitTab 이 '' 를 이미 푼 이름
+  /** 문서 안 위치 "탭!A1" · "'탭 이름'!A1:B2" · "A1"(이 탭) · "이름"(이름 정의) → { ti, g } | null(없는 탭 · 칸 주소가 아님) - 따라가기 · 개체 링크 검사가 같이 쓴다 */
+  function hrefCell(ref) {
+    const m = splitTab(String(ref)); if (!m) return null;
+    let name = m.sheet, g = parseRange(m.ref.replace(/\$/g, ""));
+    if (!g && name == null) {  // 이름 정의 - 탭 것이 먼저(계산기 named 와 같다)
+      const nm = m.ref.toUpperCase(), def = [sheet().names, S.deck.names].map((b) => b || {}).map((b) => b[Object.keys(b).find((x) => x.toUpperCase() === nm)]).find((x) => x != null);
+      const d = def != null ? splitTab(String(def).trim().replace(/^=/, "")) : null;
+      if (d && /^\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?$/.test(d.ref)) { name = d.sheet; g = parseRange(d.ref.replace(/\$/g, "")); }
+    }
+    const ti = name != null ? tabIndex(name) : S.ti;
+    return ti < 0 || !g ? null : { ti, g };
+  }
+  /** 개체 링크 칸에 넣는 값 검사(NexaShape.bindLink 의 check - 0.26.61) - 문서 안 위치가 없는 탭 · 칸 주소가 아니면 까닭 · 주소는 "" */
+  const drawLinkWhy = (v) => (v[0] === "#" && !hrefCell(v.slice(1)) ? `그런 탭 · 칸이 없습니다: ${v}` : "");
   function followHref(u) {
     u = String(u).trim();
     if (u.startsWith("#")) {
-      const m = splitTab(u.slice(1)); if (!m) { toast(`찾을 수 없는 링크 대상: ${u}`); return; }
-      let name = m.sheet, g = parseRange(m.ref.replace(/\$/g, ""));
-      if (!g && name == null) {  // 이름 정의 - 탭 것이 먼저(계산기 named 와 같다)
-        const nm = m.ref.toUpperCase(), def = [sheet().names, S.deck.names].map((b) => b || {}).map((b) => b[Object.keys(b).find((x) => x.toUpperCase() === nm)]).find((x) => x != null);
-        const d = def != null ? splitTab(String(def).trim().replace(/^=/, "")) : null;
-        if (d && /^\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?$/.test(d.ref)) { name = d.sheet; g = parseRange(d.ref.replace(/\$/g, "")); }
-      }
-      const ti = name != null ? tabIndex(name) : S.ti;
-      if (ti < 0 || !g) { toast(`찾을 수 없는 링크 대상: ${u}`); return; }
-      switchTab(ti); selectRange(g); focusGrid(); return;
+      const at = hrefCell(u.slice(1));
+      if (!at) { toast(`찾을 수 없는 링크 대상: ${u}`); return; }
+      switchTab(at.ti); selectRange(at.g); focusGrid(); return;
     }
     if (/^(https?:|mailto:|ftp:)/i.test(u)) { window.open(u, "_blank", "noopener"); return; }
     if (/^www\./i.test(u)) { window.open("https://" + u, "_blank", "noopener"); return; }
@@ -4502,7 +4520,7 @@
     x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, splitTab, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
       endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, growDraws, viewDims, drawNeed, clone, ED, esc,
       // 패널 속성·기록·변경 탭(sheetside.js)
-      api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, placeParts, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, drawAlign, sheetAlignOpt, drawLock, drawLocked, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };
+      api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, placeParts, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, drawAlign, sheetAlignOpt, drawLock, drawLocked, openDrawLink, drawLinkWhy, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };
   // 뒤에 실리는 모듈(sheetx.js · sheetside.js)까지 다 실린 뒤에 시작한다 - 응답이 스크립트보다 먼저 오면 초기화가 중간에 죽었다
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

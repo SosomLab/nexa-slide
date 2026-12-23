@@ -1058,6 +1058,21 @@ def _pic_unrot(tab, pic, A, r0, c0, dx, dy, w, h):
     return r, c, ndx, ndy, max(nw, 1), max(nh, 1)
 
 
+def _pic_link(pic, d, hrels):
+    """그림(xdr:pic)의 nvPicPr/cNvPr 안 a:hlinkClick → 그림 칸 d 의 link(0.26.61 - 슬라이드 요소 · 페이지 개체와 같은 표기). hrels = drawing 관계 {Id: (Target, External 여부)}(hyperlink 만).
+    주소는 http(s) · mailto 만 · "#탭!A1" 같은 문서 안 위치는 그대로(shape_style.link_from_rel - 파일 경로 · javascript: 등은 버린다) · 없으면 d 는 그대로"""
+    import shape_style
+    XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    hl = pic.find(f"{XD}nvPicPr/{XD}cNvPr/{A}hlinkClick")
+    if hl is None:
+        return
+    tgt = hrels.get(hl.get(R + "id"), (None, False))
+    lk = shape_style.link_from_rel(tgt[0], tgt[1])
+    if lk:
+        d["link"] = lk
+
+
 def _import_pictures(z, tabs, dest, dest_rel, warnings):
     """Excel 이 없을 때 - drawing XML 의 그림(pic)만, 앵커 칸 + 오프셋(EMU → px)."""
     XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
@@ -1069,6 +1084,7 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
         if not drw or drw not in z.namelist():
             continue
         rels = {r.get("Id"): "xl/" + r.get("Target").replace("../", "") for r in _rels_of(z, drw)}
+        hrels = {r.get("Id"): (r.get("Target") or "", r.get("TargetMode") == "External") for r in _rels_of(z, drw) if r.get("Type", "").endswith("/hyperlink")}  # 그림 링크(0.26.61)
         used = set()
         for anc in ET.fromstring(z.read(drw)):
             pic = anc.find(XD + "pic")
@@ -1107,6 +1123,7 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
             (dest / name).write_bytes(z.read(media))
             d = {"type": "image", "src": f"{dest_rel}/{name}", "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": max(w, 1), "h": max(h, 1)}
             _pic_props(pic, d, A)
+            _pic_link(pic, d, hrels)  # 개체 링크(0.26.61)
             tab.setdefault("drawings", []).append(d)
             moved += 1
     if skipped:

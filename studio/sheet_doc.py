@@ -43,7 +43,7 @@ def check_shape(d, where):
     if lined:
         if not d.get("w") and not d.get("h"):
             return f"{w}: 선은 w·h 가 둘 다 0 일 수 없다"
-        for k in ("fill", "rot", "radius", "shadow", "text", "flipH", "flipV"):  # 좌우 · 상하 뒤집기는 닫힌 도형 · 그림만(선의 기울기는 flip)
+        for k in ("fill", "rot", "radius", "shadow", "text", "flipH", "flipV", "link"):  # 좌우 · 상하 뒤집기 · 개체 링크(0.26.61)는 닫힌 도형 · 그림만(선의 기울기는 flip)
             if k in d:
                 return f"{w}: 선·화살표에는 {k} 를 쓰지 않는다"
         if "line" in d and d["line"] is None:
@@ -81,6 +81,10 @@ def check_shape(d, where):
             return f"{w}: {k} = true"
     if "text" in d and not isinstance(d["text"], str):
         return f"{w}: text 는 글"
+    if "link" in d:  # 개체 링크(0.26.61 - 슬라이드 요소 · 페이지 개체와 같은 표기 · shape_style.check_link)
+        e = shape_style.check_link(d["link"], w)
+        if e:
+            return e
     if "border" in d:
         return f"{w}: border 는 그림만(도형의 선은 line)"
     if "effect" in d or "effectLevel" in d:
@@ -183,6 +187,10 @@ def validate(deck):
                     return f"{where} 그림 {d.get('id') or '(id 없음)'}: rot(도)"
                 if d.get("type") in (None, "image") and any(k in d and d[k] is not True for k in ("flipH", "flipV")):  # 그림 뒤집기 - 도형과 같은 표기
                     return f"{where} 그림 {d.get('id') or '(id 없음)'}: flipH · flipV = true"
+                if d.get("type") in (None, "image") and "link" in d:  # 그림 개체 링크(0.26.61) - 도형과 같은 표기
+                    e = shape_style.check_link(d["link"], f"{where} 그림 {d.get('id') or '(id 없음)'}")
+                    if e:
+                        return e
                 if d.get("type") in (None, "image") and "head" in d:  # 화살표 머리 방향은 화살표 도형만(그림에는 없다)
                     return f"{where} 그림 {d.get('id') or '(id 없음)'}: head 는 화살표(shape arrow)만"
                 continue

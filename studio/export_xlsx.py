@@ -1356,6 +1356,9 @@ def _export(deck, out, macros, tmp):
                     opt["line"] = {"color": lc[0], "width": float(ln.get("w", 1)), "transparency": lc[1]}
                     if ln.get("dash") in ("dash", "dot"):
                         opt["line"]["dash_type"] = "dash" if ln["dash"] == "dash" else "round_dot"
+                lk = shape_style.link_safe(dr.get("link"))  # 개체 링크(0.26.61) - xdr:cNvPr 안 a:hlinkClick + drawing 관계(주소 = External · "#탭!A1" = 문서 안 - 칸 링크 link_url 과 같은 꼴)
+                if lk and link_url(lk):
+                    opt["url"] = link_url(lk)
                 ws.insert_textbox(r0, c0, str(dr.get("text") or ""), opt)
                 cells = _rot_cells(ws, dr, r0, c0, opt)  # 45°~134° · 225°~314° - 돌린 뒤 상자의 칸(열 너비 · 행 높이 · 숨김은 위에서 다 정했다)
                 shape_fx.append({**dr, "_rotCells": cells} if cells else dr)  # 닫은 뒤 drawing XML 에서 모양·회전·투명도·그림자를 고친다(_shape_fx - 쓴 순서 그대로)
@@ -1366,8 +1369,10 @@ def _export(deck, out, macros, tmp):
             from PIL import Image
             iw, ih = Image.open(p).size
             r0, c0 = xl_cell_to_rowcol(dr["at"])
+            ilk = shape_style.link_safe(dr.get("link"))  # 그림 개체 링크(0.26.61) - 도형과 같은 a:hlinkClick(없으면 전과 같은 글)
             ws.insert_image(r0, c0, str(p), {"x_offset": max(0, int(dr.get("dx", 0))), "y_offset": max(0, int(dr.get("dy", 0))),
-                                              "x_scale": float(dr.get("w") or iw) / iw, "y_scale": float(dr.get("h") or ih) / ih, "object_position": 1})
+                                              "x_scale": float(dr.get("w") or iw) / iw, "y_scale": float(dr.get("h") or ih) / ih, "object_position": 1,
+                                              **({"url": link_url(ilk)} if ilk and link_url(ilk) else {})})
             pcells = _rot_cells(ws, dr, r0, c0, {"width": float(dr.get("w") or iw), "height": float(dr.get("h") or ih),  # 돌린 그림(45°~134° · 225°~314°) - 돌린 뒤 상자의 칸(도형과 같은 함수 · 0.26.59)
                                                  "x_offset": max(0, int(dr.get("dx", 0))), "y_offset": max(0, int(dr.get("dy", 0)))})
             pic_fx.append({**dr, "w": dr.get("w") or iw, "h": dr.get("h") or ih, **({"_rotCells": pcells} if pcells else {})} if dr.get("effect") or pcells else dr)  # 효과(둥근 모서리 adj)는 넣은 크기 px 로 낸다(w · h 가 없으면 그림 원래 크기 - insert_image 와 같다) · 그림 테두리(border) · 그림자(shadow) - XlsxWriter insert_image 에 옵션이 없어 닫은 뒤 _shape_fx 가 xdr:pic 의 spPr 에 a:ln · a:effectLst 를 넣는다(없는 그림도 넣어 순서를 맞춘다)

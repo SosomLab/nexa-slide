@@ -28,6 +28,7 @@
 //   NexaShape.alignRow(opt) · alignMenu(opt) · alignCommands(opt) · alignIcon(how) · alignTo(ed) → 맞춤 6 + 간격 같게 2(속성 패널 · 메뉴 '맞춤 ›' · 기능 찾기 - 0.26.57 · 계산은 NexaObjects.alignPlan)
 //   NexaShape.lockBtn(on, opt) · lockPanel(host, on) · lockItem · lockExtra · lockCommand → 개체 잠금(locked: true - 패널 머리 자물쇠 · 칸 끄기 · 메뉴 '잠금 / 잠금 풀기' · 기능 찾기 - 0.26.58)
 //   NexaShape.rotRow(o, opt) · flipIcon(k) · flipItems(f) · flipCommands(opt) · rotItems(now, abs, rel, flip) → 회전 · 뒤집기 한 줄(회전(°) + 좌우 ⇋ · 상하 ⇅ 단추 · 메뉴 회전 묶음 · 기능 찾기 - 0.26.59 · 필드 flipH · flipV = 슬라이드와 같다)
+//   NexaShape.linkRow(o, opt) · bindLink(host, a) · linkSafe(v) · setLink(o, v) · linkOpen(v, go) · linkClick(layer, a) · linkCommand(opt) → 개체 링크(필드 link - 주소 · #문서 안 · 거르기 · Ctrl+클릭 · 기능 찾기 objLink - 0.26.61)
 //   NexaShape.lwPt(px) · lwPx(pt, old) → 선 굵기 px ↔ pt(슬라이드 저장 px · 패널 pt - 같은 pt 를 다시 고르면 old 그대로) · seriesRow · seriesColors → 차트 '계열 색' 칸 · colors 배열(0.26.58)
 //   NexaShape.menu(o, a)              → 개체 오른쪽 메뉴의 항목(두 화면 같은 순서 - 아래 menu 주석 · a.lock() = 잠금 토글 항목 · a.locked = 잠김)
 //   NexaShape.bind(host, a)           → host 안의 칸을 연결. a = { target(el) → 도형 id | null · get(id) → 도형 · set(id, fn) 저장(fn(도형) → 새 도형) · color(c) → CSS 색 · groups(key) → 색 창의 테마 색 묶음
@@ -544,6 +545,111 @@
     return { id: "lock", label: opt.on ? "잠금 풀기" : "잠금", group: opt.group || "개체", kw: "lock unlock 잠금 잠그기 고정 풀기 잠금 풀기", disabled: !n, why: n ? "" : "개체를 고른 뒤 쓸 수 있습니다", run: () => opt.run && opt.run() };
   }
 
+  // ---------------------------------------------------------------- 개체 링크(0.26.61 - 세 편집기 같은 필드 link(글) · 같은 칸 · 같은 거르기 · 같은 기능 찾기 id objLink)
+  //   값 = 주소 "https://…" · "http://…" · "mailto:…"(새 창 · noopener) 또는 문서 안 "#대상"(슬라이드 #3 · #슬라이드 id / 페이지 #책갈피 · #제목 문단 id / 시트 #탭!A1 · #A1 -
+  //   그 화면의 글자 · 칸 링크와 같은 표기). 그 밖(javascript: · data: · 파일 경로 등)은 저장도 열기도 하지 않는다. "www.…" 은 https:// 를 붙인다.
+  //   선 · 화살표 · 차트(페이지 · 시트)에는 없다(canLink). 슬라이드의 시트 연결(link 객체 {deck, tab, range})은 링크가 아니다 - 칸 대신 알림 글.
+  //   편집 중에는 개체를 눌러도 고르기만 - Ctrl+누르기(linkClick) 또는 칸의 [열기]로 연다(슬라이드 · 시트 칸 링크와 같은 규칙). 발표 화면(슬라이드)은 그냥 누르기
+  const LINK_MAX = 2000;
+  const LINK_TIP = "누르면 이동하는 주소 - 편집 중에는 Ctrl+클릭 또는 [열기]로 엽니다";
+  const LINK_BAD = "http(s):// · mailto: 로 시작하는 주소나 #대상만 걸 수 있습니다";
+  /** 링크 값 거르기 → 깨끗한 글 | ""(빈 값 · 못 쓰는 값). 글이 아니면 "" */
+  function linkSafe(v) {
+    if (typeof v !== "string") return "";
+    let t = v.trim();
+    if (!t || t.length > LINK_MAX || /[\u0000-\u001f\u007f]/.test(t)) return "";
+    if (t[0] === "#") return t.length > 1 ? t : "";
+    if (/^www\.\S/i.test(t)) t = "https://" + t;
+    return /^(https?:|mailto:)\S/i.test(t) ? t : "";
+  }
+  /** 입력한 링크를 받지 않는 까닭 | ""(받음 · 빈 값 = 지우기) - 못 쓰는 꼴 = LINK_BAD · 거른 값을 화면의 check(값) 에 넘겨 없는 대상이면 그 까닭(세 편집기 같은 길 - bindLink · 슬라이드 서식 줄 메뉴) */
+  function linkWhy(v, check) {
+    const raw = typeof v === "string" ? v.trim() : "", t = linkSafe(raw);
+    if (!raw) return "";
+    if (!t) return LINK_BAD;
+    return check ? check(t) || "" : "";
+  }
+  /** 링크 종류 - "url"(주소) | "inner"(문서 안 #…) | ""(없음 · 못 쓰는 값) */
+  const linkKind = (v) => { const t = linkSafe(v); return !t ? "" : t[0] === "#" ? "inner" : "url"; };
+  /** 링크를 걸 수 있는 개체인가 - 선 · 화살표(페이지 · 시트 shape · 슬라이드 type) · 차트가 아닌 것(잠긴 것은 칸이 꺼진다 - lockPanel) */
+  const canLink = (o) => !!o && !isLine(o) && !["chart", "line", "arrow", "curve"].includes(o.type);
+  /** 링크를 넣은 새 개체(순수 함수) - 빈 값 = 키 삭제 · 못 쓰는 값이면 null(부르는 쪽이 LINK_BAD 를 알린다) · 바뀌는 것이 없거나 시트 연결(link 객체)이면 o 그대로 */
+  function setLink(o, v) {
+    if (!o || (o.link && typeof o.link === "object")) return o;
+    const raw = typeof v === "string" ? v.trim() : "", t = linkSafe(raw);
+    if (raw && !t) return null;
+    if ((typeof o.link === "string" ? o.link : "") === t) return o;
+    const y = { ...o }; if (t) y.link = t; else delete y.link;
+    return y;
+  }
+  /** 링크 풍선말 - 문서 안이면 '로 이동' · 주소면 '열기'(슬라이드 편집 화면과 같은 글) */
+  const linkTip = (v) => (String(v || "")[0] === "#" ? `Ctrl+클릭 = ${v} 로 이동` : `Ctrl+클릭 = ${v} 열기`);
+  /** 링크 칸(.pp 의 이름표 + 글 칸 + [열기]) - 선택자 input[data-nx-link] · button[data-nx-linkopen](잠겨도 켜 둔다 - data-nx-keep · 링크가 없으면 끔).
+   *  opt: attr(글 칸에 더할 화면 속성 - 슬라이드 data-k="link") · placeholder · title · label · bare(이름표 없이) · disabled */
+  function linkRow(o, opt = {}) {
+    const x = o || {}, lab = opt.bare ? "" : `<label>${esc(opt.label || "링크")}</label>`;
+    if (x.link && typeof x.link === "object") return `${lab}<div class="hint nx-linkrow" data-nx-linkrow="sheet">시트 연결(표 · 차트 값) - 링크가 아닙니다</div>`;
+    const v = typeof x.link === "string" ? x.link : "", off = opt.disabled ? " disabled" : "";
+    const inp = `<input type="text" data-nx-link="1"${opt.attr ? " " + opt.attr : ""}${off} value="${esc(v)}" placeholder="${esc(opt.placeholder || "https://… · mailto:… · #대상")}" title="${esc(opt.title || LINK_TIP)}" spellcheck="false" style="flex:1;min-width:0">`;
+    const btn = `<button type="button" class="chip sm" data-nx-linkopen="1" data-nx-keep="1"${v ? "" : " disabled"} title="${esc(v ? "링크 열기 - Ctrl+클릭과 같다" : "링크가 없습니다")}">열기</button>`;
+    return `${lab}<div class="nx-linkrow" style="display:flex;flex:1;gap:4px;align-items:center;min-width:0">${inp}${btn}</div>`;
+  }
+  /** 링크 열기 - 주소는 새 창(noopener) · 문서 안(#…)은 go(대상 - # 뺀 글, 원래 값). 못 쓰는 값이면 false */
+  function linkOpen(v, go) {
+    const t = linkSafe(v); if (!t) return false;
+    if (t[0] === "#") { if (!go) return false; go(t.slice(1), t); return true; }
+    if (root.open) root.open(t, "_blank", "noopener");
+    return true;
+  }
+  /** host 안의 링크 칸 연결 - 글 칸은 바뀔 때(change) 거른 뒤 a.set(id, 값 | ""), [열기]는 a.open(값). 먼저 받는다(화면의 패널 처리기보다).
+   *  a = { target(el) → id | null · set(id, v)(없으면 저장은 화면 몫 - 슬라이드 data-k · 그래도 못 쓰는 값 · 없는 대상은 여기서 막는다) · get(id) → 개체(못 쓰는 값이면 칸을 되돌린다) · open(v) ·
+   *        locked(id) · check(v) → 까닭 | ""(거른 값 - 없는 대상이면 그 까닭 · 화면마다: 슬라이드 없는 장 · 페이지 없는 책갈피 · 제목 · 시트 없는 탭 · 칸 주소 아님) · toast } */
+  function bindLink(host, a) {
+    const say = (m) => { if (a.toast) a.toast(m, 4000); };
+    const back = (i, id) => { const o = a.get && a.get(id); i.value = o && typeof o.link === "string" ? o.link : ""; };
+    host.addEventListener("change", (e) => {
+      const i = e.target; if (!i || !i.dataset || !i.dataset.nxLink || !host.contains(i)) return;
+      const why = linkWhy(i.value, a.check), t = linkSafe(i.value);
+      if (!a.set) {  // 저장은 화면 몫(슬라이드 data-k) - 못 쓰는 값 · 없는 대상만 여기서 막고 칸을 되돌린다(화면 처리기로 가지 않게)
+        if (why) { e.stopPropagation(); say(why); i.value = i.defaultValue; }
+        return;
+      }
+      e.stopPropagation();
+      const id = a.target(i); if (id == null) return;
+      if (a.locked && a.locked(id)) { back(i, id); return; }  // 잠긴 개체 - 칸은 꺼 두지만 다른 길로 와도(0.26.58 규칙)
+      if (why) { say(why); back(i, id); return; }
+      a.set(id, t);
+    }, true);
+    host.addEventListener("click", (e) => {
+      const b = e.target.closest && e.target.closest("button[data-nx-linkopen]"); if (!b || !host.contains(b) || b.disabled) return;
+      e.stopPropagation(); e.preventDefault();
+      const row = b.closest(".nx-linkrow"), i = row && row.querySelector("input[data-nx-link]"), t = linkSafe(i ? i.value : "");
+      if (!t) { say(LINK_BAD); return; }
+      if (a.open) a.open(t, b);
+    }, true);
+  }
+  /** 링크 칸에 초점(기능 찾기 '개체 링크…') - 칸이 있으면 true */
+  function linkFocus(host) {
+    const i = host && host.querySelector && host.querySelector("input[data-nx-link]:not([disabled])"); if (!i) return false;
+    i.focus(); if (i.select) i.select();
+    return true;
+  }
+  /** 편집 화면의 Ctrl+누르기 = 링크 열기 - 개체 층(layer)에 먼저(capture) 받아 고르기 · 끌기로 가지 않게 한다. Shift · Alt 와 같이 누르면 전과 같다(여럿 고르기).
+   *  a = { find(e) → 링크 글 | ""(누른 개체의 link) · open(v) } */
+  function linkClick(layer, a) {
+    let at = 0;
+    const hit = (e) => (e.button === 0 && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey ? linkSafe(a.find(e) || "") : "");
+    const stop = (e) => { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); };
+    layer.addEventListener("pointerdown", (e) => { const v = hit(e); if (!v) return; stop(e); at = Date.now(); a.open(v); }, true);
+    layer.addEventListener("mousedown", (e) => { const v = hit(e); if (!v) return; stop(e); if (Date.now() - at > 600) a.open(v); at = 0; }, true);  // pointerdown 없이 온 누르기(옛 길)도 연다 - 한 번만
+    layer.addEventListener("click", (e) => { if (hit(e)) stop(e); }, true);
+  }
+  /** 기능 찾기 등록(id objLink - 세 편집기 같은 id · 이름) - opt: n(링크를 걸 수 있는 고른 개체 수 - 잠긴 것 · 선 · 차트 뺌) · run() · group */
+  function linkCommand(opt = {}) {
+    const n = opt.n || 0;
+    return { id: "objLink", label: "개체 링크…", group: opt.group || "개체", kw: "link hyperlink url 링크 하이퍼링크 주소 개체 그림 도형 글 상자", disabled: !n, why: n ? "" : "링크를 걸 개체(그림 · 도형 · 글 상자 - 잠기지 않은 것)를 고른 뒤 쓸 수 있습니다", run: () => opt.run && opt.run() };
+  }
+
   // ---------------------------------------------------------------- 선 굵기 단위(0.26.58 - 슬라이드는 px 로 저장하고 패널에는 pt 로 보인다 · 페이지 · 시트는 pt 저장)
   /** px → pt(소수 둘째 자리) */
   const lwPt = (px) => Math.round(+px * 0.75 * 100) / 100;
@@ -731,5 +837,6 @@
   }
 
   root.NexaShape = { KINDS, PRESET_CATS, presetCats, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, EFFECT_LIST, orderItems, rotItems, FLIPS, flipIcon, flipItems, flipCommands, rotRow, canTurn, swapShape,
-    ORDERS, orderIcon, orderRow, orderCan, ALIGNS, alignIcon, alignRow, alignItems, alignMenu, alignCommands, alignTo, setAlignTo, ALIGN_TO_LS, LOCK_TIP, lockIcon, lockBtn, lockItem, lockPanel, lockExtra, lockCommand, lwPt, lwPx, seriesRow, seriesColors, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
+    ORDERS, orderIcon, orderRow, orderCan, ALIGNS, alignIcon, alignRow, alignItems, alignMenu, alignCommands, alignTo, setAlignTo, ALIGN_TO_LS, LOCK_TIP, lockIcon, lockBtn, lockItem, lockPanel, lockExtra, lockCommand,
+    LINK_TIP, LINK_BAD, linkSafe, linkWhy, linkKind, canLink, setLink, linkTip, linkRow, linkOpen, bindLink, linkFocus, linkClick, linkCommand, lwPt, lwPx, seriesRow, seriesColors, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);
