@@ -168,16 +168,41 @@ def deck_path(i):
     return DECKS / f"{i}.json"
 
 
-# ---------- 엑셀 가져오기 표(0.26.60) - 원본 out/import/<파일> 옆 <파일>.import.json {id, hash, at}: 가져온 문서 id 와 그때 내용의 해시(updated 빼고).
-# '제한 없이 다시 가져오기'(reimport)가 "가져온 뒤 한 번도 고치지 않았다"를 이것으로 가른다(저장하면 내용 · 시각이 바뀌어 해시가 달라진다)
+# ---------- 엑셀 가져오기 표(0.26.60) - 원본 out/import/<파일> 옆 <파일>.import.json {id, hash, ver, at}: 가져온 문서 id 와 그때 내용의 해시.
+# '제한 없이 다시 가져오기'(reimport)가 "가져온 뒤 사람이 고치지 않았다"를 이것으로 가른다. 해시는 다시 계산 · 열기만으로 바뀌는 것을 뺀다(_import_norm):
+#   문서 updated(저장 시각) · id · 수식 칸의 저장값 v(편집기 NexaCalc.recalc writeBack) · 넘친 칸의 v · sp(syncSpill 이 만들고 지운다 - 그것만 남은 칸은 칸째 뺀다).
+#   ver 가 IMPORT_MARK_VER 가 아닌 옛 표는 '모름'(바뀐 것으로 보고 물어본다 - code changed)
+IMPORT_MARK_VER = 2
+
+
+def _import_norm(doc):
+    out = {k: v for k, v in (doc or {}).items() if k not in ("updated", "id")}
+    tabs = []
+    for t in out.get("sheets") or []:
+        if not isinstance(t, dict):
+            tabs.append(t)
+            continue
+        cells = {}
+        for k, c in (t.get("cells") or {}).items():
+            if isinstance(c, dict) and (c.get("f") or c.get("sp")):
+                c = {kk: vv for kk, vv in c.items() if kk not in ("v", "sp") or (kk == "sp" and c.get("f"))}
+                if not c:
+                    continue
+            cells[k] = c
+        tabs.append({**t, "cells": cells})
+    if "sheets" in out:
+        out["sheets"] = tabs
+    return out
+
+
 def _import_hash(doc):
     import hashlib
-    return hashlib.sha256(json.dumps({k: v for k, v in (doc or {}).items() if k != "updated"}, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+    return hashlib.sha256(json.dumps(_import_norm(doc), ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def _import_mark(src, i, doc):
     try:
-        atomic_write(Path(str(src) + ".import.json"), json.dumps({"id": i, "hash": _import_hash(doc), "at": dt.datetime.now().isoformat(timespec="seconds")}, ensure_ascii=False))
+        atomic_write(Path(str(src) + ".import.json"), json.dumps({"id": i, "hash": _import_hash(doc), "ver": IMPORT_MARK_VER, "at": dt.datetime.now().isoformat(timespec="seconds")}, ensure_ascii=False))
     except OSError as e:  # 표가 없으면 다시 가져오기만 못 한다
         sys.stderr.write(f"import mark {i}: {e}\n")
 
@@ -1201,8 +1226,9 @@ class H(BaseHTTPRequestHandler):
                     out = self._import_docx(b) if low.endswith(".docx") else self._import_pptx(b) if low.endswith(".pptx") else self._import_csv(b) if low.endswith((".csv", ".tsv", ".txt")) else self._import_xlsx(b)
                 elif act == "reimport":  # 방금 가져온 시트를 한도 없이 다시 {id, noLimit} - 가져온 뒤 한 번도 고치지 않았을 때만(아니면 409 와 까닭)
                     out = self._reimport_xlsx(b)
-                    if out.get("refused"):
-                        return self.err(409, out["refused"])
+                    if out.get("refused"):  # code = changed(가져온 뒤 바뀜 - 화면이 묻고 force 로 다시) · notsheet · nosource · nomark
+                        self._err = out["refused"]
+                        return self.send_json({"ok": False, "error": out["refused"], "code": out.get("code") or "refused"}, 409)
                 elif act == "csvCells":  # CSV · TSV → 칸들만(문서는 만들지 않는다 - 시트 편집기 '가져오기 › CSV' 가 새 탭으로 넣는다)
                     out = self._csv_cells(b)
                 elif act == "copy":
@@ -1368,8 +1394,9 @@ class H(BaseHTTPRequestHandler):
 
     def _reimport_xlsx(self, b):
         """방금 가져온 시트 문서를 한도 없이(noLimit 기본 참) 같은 id 로 다시 만든다 - 원본 = 작업 공간 out/import/<문서 source>.
-        조건: 시트 문서 · 원본이 out/import 안에 남아 있음 · 가져올 때 남긴 표(<원본>.import.json)의 id 가 같고 그 뒤로 내용이 그대로(저장 시각 updated 만 빼고 같은 해시).
-        조건이 안 맞으면 {"refused": 까닭}(409). 덮기 전 판은 백업 · 원장에 남는다(_save_doc)."""
+        조건: 시트 문서 · 원본이 out/import 안에 남아 있음 · 가져올 때 남긴 표(<원본>.import.json)의 id 가 같음 · 그 뒤로 내용이 그대로(_import_hash - 다시 계산만으로 바뀌는 것은 뺀다).
+        조건이 안 맞으면 {"refused": 까닭, "code"}(409). 내용만 다르면 code "changed" - force:true 면 이 조건만 건너뛴다(앞의 셋은 그대로).
+        덮기 전 판은 백업 · 원장에 남는다(_save_doc)."""
         import sheet_import
         import zipfile
         i = str(b.get("id") or "")
@@ -1377,17 +1404,17 @@ class H(BaseHTTPRequestHandler):
             raise ValueError("없는 문서")
         doc0 = _load(deck_path(i))[1]
         if not isinstance(doc0, dict) or doc0.get("kind") != "sheet":
-            return {"refused": "시트 문서가 아니다"}
+            return {"refused": "시트 문서가 아니다", "code": "notsheet"}
         d = (OUT / "import").resolve()
         name = str(doc0.get("source") or "")
         src = (d / name).resolve() if re.fullmatch(r"[^/\\:]{1,200}", name) and name not in (".", "..") else None
         if src is None or src.parent != d or not src.is_file():
-            return {"refused": "가져온 원본이 작업 공간 out/import 에 없다(이 편집기에서 가져온 문서만 다시 가져온다)"}
+            return {"refused": "가져온 원본이 작업 공간 out/import 에 없다(이 편집기에서 가져온 문서만 다시 가져온다)", "code": "nosource"}
         mark = _import_mark_read(src)
         if not mark or mark.get("id") != i:
-            return {"refused": "이 문서를 가져온 기록이 없다"}
-        if mark.get("hash") != _import_hash(doc0):
-            return {"refused": "가져온 뒤 문서를 고쳤다 - 고친 것을 잃지 않도록 다시 가져오지 않는다(새로 가져오기로 새 문서를 만든다)"}
+            return {"refused": "이 문서를 가져온 기록이 없다", "code": "nomark"}
+        if b.get("force") is not True and (mark.get("ver") != IMPORT_MARK_VER or mark.get("hash") != _import_hash(doc0)):  # 옛 표(ver 없음)는 '모름' - 바뀐 것으로 본다
+            return {"refused": "가져온 뒤 문서가 바뀌었다 - 다시 가져오면 그 뒤에 고친 내용은 사라진다(이전 판은 기록에 남는다)", "code": "changed"}
         no_limit = b.get("noLimit") is not False
         stats = []
         try:
