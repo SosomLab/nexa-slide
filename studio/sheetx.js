@@ -875,8 +875,8 @@
   function dvItems(dv) {  // 목록 - 직접 적은 것 또는 범위('탭'!A1:A5 · $D$1:$D$3)의 보이는 값
     if (dv.list) return dv.list.map(String);
     const x = X(), S = N().S, src = String(dv.source || "").replace(/^=/, "");
-    const m = /^(?:'?(.+?)'?!)?(.+)$/.exec(src); if (!m) return [];
-    const sh = m[1] ? S.deck.sheets.find((t) => t.name === m[1]) : x.sheet(), g = sh && x.parseRange(m[2].replace(/\$/g, ""));
+    const m = x.splitTab(src); if (!m) return [];  // 탭 접두 읽기는 공용(sheet.js splitTab - 'O''Neil'!A1 · 'A!B'!A1)
+    const sh = m.sheet != null ? S.deck.sheets.find((t) => String(t.name).toLowerCase() === m.sheet.toLowerCase()) : x.sheet(), g = sh && x.parseRange(m.ref.replace(/\$/g, ""));
     if (!g) return [];
     const out = []; x.eachCell(g, (r, c, k) => { const t = N().display(N().effCell(sh.cells[k])); if (t !== "" && !out.includes(t)) out.push(t); });
     return out;
