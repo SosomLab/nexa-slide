@@ -585,5 +585,17 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
   eq("시트 끝점 끌기 commit - lineAfter 결과의 flip · head · arrowStart · arrowEnd 를 저장(한 mutate = 실행 취소 한 단계) · 페이지는 lineAfter 결과 그대로",
     [/const n = lineAfter\(d, r\); for \(const k2 of \["flip", "head", "arrowStart", "arrowEnd"\]\) \{ if \(k2 in n\) d\[k2\] = n\[k2\]; else delete d\[k2\]; \}/.test(read("sheet.js"))], [true]);
 }
+// ---- 17. 0.26.61 보완 - 링크 풍선말 영어(공용 linkTip → i18n.js 패턴 차례: whole 먼저 · 그다음 파일 차례) - 슬라이드 전용이 일반 패턴에 가리지 않는다
+{
+  const vm = require("vm"), w = { addEventListener() {}, location: { search: "?lang=en" }, navigator: { language: "ko" }, localStorage: { getItem: () => null, setItem() {} },
+    document: { body: null, addEventListener() {}, documentElement: {} }, confirm() {}, prompt() {}, alert() {}, MutationObserver: class { observe() {} }, CustomEvent: class {}, WeakMap, URLSearchParams };  // i18n_check 와 같은 가짜 창(?lang=en)
+  w.window = w; vm.createContext(w);
+  for (const f of fs.readdirSync(path.join(dir, "i18n")).filter((x) => x.endsWith(".js")).sort()) vm.runInContext(read("i18n/" + f), w);
+  vm.runInContext(read("i18n.js"), w);
+  const T = (x) => (w.I18N ? w.I18N.t(x) : x);
+  eq("linkTip 영어 - 슬라이드 #3 · 페이지 #책갈피 · 시트 #탭!A1 · 주소 열기",
+    [T("Ctrl+클릭 = 슬라이드 #3 로 이동"), T(S.linkTip("#intro")), T(S.linkTip("#Sheet2!A1")), T(S.linkTip("https://a.b"))],
+    ["Ctrl+click = go to slide #3", "Ctrl+click = go to #intro", "Ctrl+click = go to #Sheet2!A1", "Ctrl+click = open https://a.b"]);
+}
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
 if (bad) process.exit(1);
