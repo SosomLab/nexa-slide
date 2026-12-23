@@ -235,7 +235,7 @@ r.b=await NS('dash','solid'); r.m2=M('R1'); r.da2=DA('R1');
 r.c=await NS('dash','none'); r.m3=M('R1'); r.on3=DON(); await UNDO(); r.m4=M('R1'); r.on4=DON();
 return (J(r.d1on)===J(['dot'])&&r.d1==='sysDot'&&PATOK(r.d1da,PAT.sysDot)&&J(r.dv)===J(['none',...DUI])&&J(r.on0)===J(['solid'])
  &&r.a&&r.m1.dash==='lgDash'&&J(r.on1)===J(['lgDash'])&&!!r.da1&&r.da1.length===2&&r.b&&r.m2.dash==='-'&&(r.da2===null||r.da2.length===0)
- &&r.c&&r.m3.line===null&&J(r.on3)===J(SLD?[]:['none'])&&r.m4.line===true&&r.m4.dash==='-'&&J(r.on4)===J(['solid']))||J(r);"""
+ &&r.c&&r.m3.line===null&&J(r.on3)===J(['none'])&&r.m4.line===true&&r.m4.dash==='-'&&J(r.on4)===J(['solid']))||J(r);"""
 
 ARROWS = r"""const r={tv:AV('arrowEnd.type'), sv:AV('arrowEnd.size'), tvs:AV('arrowStart.type'), svs:AV('arrowStart.size'), bad:[]};
 for(const t of ['triangle','arrow','stealth','diamond','oval']){ const ok=await NS('arrowEnd.type',t); const m=M('L1'), on=AON('arrowEnd.type');
@@ -295,10 +295,10 @@ await PICK('L1'); r.run2=CMDRUN('arrowHeads'); await w(600); r.f2=FOC(HSEL+' .nx
 await PICK('R1'); r.r1=[CMDL('lineDash'),CMDL('arrowHeads')]; await PICK('LK'); r.lk=[CMDL('lineDash'),CMDL('arrowHeads')];
 return (L.includes('선 모양…')&&J(r.labs)===J(['선 모양…','화살촉…'])&&J(r.l1)===J(['on','on'])&&r.run1&&r.f1&&r.run2&&r.f2&&J(r.r1)===J(['on','off'])&&J(r.lk)===J(['off','off']))||J(r);"""
 
-BACK = r"""const r={}; await PICK('L1'); const l0=J(RAW('L1')); r.a=await NS('dash','lgDash'); r.b=await NS('arrowEnd.type','triangle'); r.c=await NS('arrowEnd.size','lg'); r.m1=M('L1');
+BACK = r"""const NB=(s)=>{const o=JSON.parse(s); for(const k of ['x','y','w','h']) delete o[k]; return J(o);}; const r={}; await PICK('L1'); const l0=J(RAW('L1')); r.a=await NS('dash','lgDash'); r.b=await NS('arrowEnd.type','triangle'); r.c=await NS('arrowEnd.size','lg'); r.m1=M('L1');
 r.d=await NS('arrowEnd.type','none'); r.e=await NS('dash','solid'); r.l1=J(RAW('L1'))===l0;
-await PICK('A2'); const a0=J(RAW('A2')); r.f=await NS('arrowEnd.size','med'); r.m2=M('A2'); r.g=await NS('arrowEnd.size','lg'); r.a1=J(RAW('A2'))===a0;
-r.h=await NS('arrowStart.type','triangle'); r.m3=M('A2'); r.i=await NS('arrowStart.size','lg'); r.m4=M('A2'); r.on4=AON('arrowStart.type'); r.j=await NS('arrowStart.type','none'); r.a2=J(RAW('A2'))===a0;
+await PICK('A2'); const a0=J(RAW('A2')); r.f=await NS('arrowEnd.size','med'); r.m2=M('A2'); r.g=await NS('arrowEnd.size','lg'); r.ra1=J(RAW('A2')); r.a0=a0; r.a1=NB(r.ra1)===NB(a0);
+r.h=await NS('arrowStart.type','triangle'); r.m3=M('A2'); r.i=await NS('arrowStart.size','lg'); r.m4=M('A2'); r.on4=AON('arrowStart.type'); r.j=await NS('arrowStart.type','none'); r.ra2=J(RAW('A2')); r.a2=NB(r.ra2)===NB(a0);
 return (r.a&&r.b&&r.c&&r.m1.dash==='lgDash'&&J(r.m1.e)===J(A('triangle','lg'))&&r.d&&r.e&&r.l1
  &&r.f&&J(r.m2.e)===J(A('triangle','med'))&&r.m2.head==='-'&&r.g&&r.a1&&r.h&&J(r.m3.s)===J(A('triangle','med'))&&r.m3.head==='both'&&r.i&&r.m4.s===null&&r.m4.head==='both'&&J(r.on4)===J(['triangle'])&&r.j&&r.a2)||J(r);"""
 
@@ -327,7 +327,7 @@ def ed_steps(a):
     dn = "dash" if a == "slide" else "line.dash"
     cd = "strokeDash" if a == "slide" else "line.dash"
     none_ = "stroke 없음" if a == "slide" else "line null"
-    none_on = "선 칸이 사라짐(코드: 슬라이드는 테두리가 없으면 선 줄을 숨긴다 - nsNo)" if a == "slide" else "'없음' 켜짐"
+    none_on = "'없음' 켜짐(세 편집기 같음)"
     head = ".seg[data-k=head](슬라이드 고유 칸)" if a == "slide" else "button[data-ns=head](공용 칸)"
     hend = "head 'end'(슬라이드 setHead 는 키를 적는다)" if a == "slide" else "head 키 없음(공용 apply head - end = 기본)"
     return [
@@ -355,7 +355,7 @@ def ed_steps(a):
                 "닫힌 도형 R1 = lineDash 만 켜짐 · 잠긴 LK = 둘 다 꺼짐",
              CMDF, pre=P_("L1"), cdp=PAL_DASH),
         step(a, "⑨ 되돌리면 키 삭제 - L1 긴 파선 + 끝 삼각 크게 → 끝 없음 · 실선 → L1 JSON 처음과 같음 / 화살표 A2 끝 크기 보통 → arrowEnd {triangle, med} · 다시 크게(옛 꼴) → 키 삭제 · JSON 처음과 같음 / "
-                "시작 삼각형 → arrowStart {triangle, med} · head both → 크게 → 옛 꼴(head both)이라 arrowStart 키 삭제 · 시작 삼각형 켜짐 → 시작 없음 → head 도 지워져 JSON 처음과 같음",
+                "시작 삼각형 → arrowStart {triangle, med} · head both → 크게 → 옛 꼴(head both)이라 arrowStart 키 삭제 · 시작 삼각형 켜짐 → 시작 없음 → head 도 지워져 JSON 처음과 같음(슬라이드 선 상자 x · y · w · h 는 고칠 때 붙는 기존 꼴이라 빼고 비교)",
              BACK, pre=r"""return true;"""),
         step(a, "⑩ L1 파선-점선 → 끝 스텔스 → 실행 취소 한 번 = 화살촉만 되돌림(선 모양 남음) · 한 번 더 = 처음 JSON",
              UNDO1, pre=P_("L1")),

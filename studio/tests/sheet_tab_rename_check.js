@@ -76,6 +76,20 @@ eq("읽지 못하는 수식 - 그대로", run({ sheets: [{ id: "t1", name: "A", 
   const xs = fs.readFileSync(path.join(dir, "sheetx.js"), "utf8");
   eq("배선 - dvItems · 이름 상자 · 링크 이동이 splitTab 으로 탭 접두를 읽는다", [/const m = x\.splitTab\(src\);/.test(xs), /const p = splitTab\(v\);/.test(src), /const m = splitTab\(String\(ref\)\);/.test(fnOf("hrefCell")) && /const at = hrefCell\(u\.slice\(1\)\);/.test(fnOf("followHref")), /parseRange, splitTab, rangeName/.test(src)], [true, true, true, true]);
 }
+// 개체 링크(0.26.61 · PG-234) - 모든 탭의 그림 · 도형 drawings[].link 도 칸 링크와 같은 규칙(rl)으로
+{
+  const deck = { sheets: [
+    { id: "t1", name: "A", cells: {}, drawings: [{ type: "image", id: "im1", link: "#B!A1" }, { type: "shape", id: "sh1", shape: "rect", link: "#'b'!$C$3" }, { type: "image", id: "im2", link: "#C!A1" },
+      { type: "image", id: "im3", link: "https://example.com/#B!A1" }, { type: "shape", id: "sh2", shape: "rect", link: "#A1" }, { type: "image", id: "im4", link: "#이름" }, { type: "image", id: "im5" }] },
+    { id: "t2", name: "B", cells: {}, drawings: [{ type: "shape", id: "sh3", shape: "ellipse", link: "#B!D4" }] }, { id: "t3", name: "C", cells: {} }] };
+  const d = run(deck, "B", "자료 1");
+  eq("개체 링크 - #B!A1 · #'b'!(대소문자 무시) 는 새 이름(따옴표) · 다른 탭 · 바깥 주소 · 같은 탭 #A1 · #이름 · 링크 없음은 그대로 · 이름이 바뀐 탭 자신의 개체도",
+    [d.sheets[0].drawings.map((x) => x.link), d.sheets[1].drawings[0].link, "link" in d.sheets[0].drawings[6]],
+    [["#'자료 1'!A1", "#'자료 1'!$C$3", "#C!A1", "https://example.com/#B!A1", "#A1", "#이름", undefined], "#'자료 1'!D4", false]);
+  eq("개체 링크 - 따옴표가 필요 없는 새 이름은 그대로 적는다", run(deck, "B", "Data_2").sheets[0].drawings[0].link, "#Data_2!A1");
+}
+// 탭 삭제 · 복제는 칸 링크도 고치지 않는다(삭제 = 열 때 '찾을 수 없는 링크 대상' 알림 · 복제 = 사본 안의 링크는 원본 그대로) - 개체 링크도 같은 규칙(따로 고치는 길 없음)
+eq("배선 - 탭 삭제(tabDelete)는 링크를 고치지 않고 탭만 뺀다(칸 · 개체 링크 같은 규칙)", ((l) => /mutate\(\(\) => \{ S\.deck\.sheets\.splice\(i, 1\);/.test(l) && !/link/.test(l))((src.match(/\n  async function tabDelete\([^\n]*/) || [""])[0]), true);
 // 배선 - 이름 바꾸기가 renameRefs 를 mutate 안에서 부른다(스냅숏 = 되돌리기 한 번에)
 eq("배선 - renameTab → mutate(() => { sh.name = v; renameRefs(S.deck, old, v); })", /mutate\(\(\) => \{ sh\.name = v; renameRefs\(S\.deck, old, v\); \}\)/.test(fnOf("renameTab")), true);
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
