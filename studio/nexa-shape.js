@@ -11,8 +11,10 @@
 //       화살 머리 key = head(none | start | end | both - 화살표(shape arrow)만 · end = 키 삭제(키 없음 = end) · 모르는 값 · 선 · 다른 도형 · 그림은 그대로) - 슬라이드 화살표와 같은 표기
 //         (render.js lineSvg · page-render.js objectSvg · shape_style.check_head) · 칸 이름 head(선 칸 뒤 · 화살표일 때만 - 슬라이드는 자체 머리 칸이라 no 로 뺀다 · 메뉴에는 없다)
 //       그림 테두리 key = bdash · bc · bw · balpha(도형의 dash · lc · lw · lalpha 와 같은 규칙 - 페이지 그림 개체 · 시트 그림)
-//       그림 효과 key = effect("" 없음 | round | circle | softEdge - 없음이면 effect · effectLevel 삭제 · circle 은 effectLevel 삭제) · effectLevel(1 · 2 · 3 - round · softEdge 일 때만)
-//         - 슬라이드 그림과 같은 표기 · 같은 값(render.js effectCss · page-render.js effectCss · shape_style.py) · 칸 이름 effect(그림자 칸 뒤 - 슬라이드는 자체 효과 칸이라 no 로 뺀다)
+//       효과 key = effect(그림 "" 없음 | round | circle | softEdge | frame | glow · 닫힌 도형 "" | glow | softEdge - 0.26.63 · 없음이면 효과 필드 모두 삭제 · circle 은 effectLevel 삭제) ·
+//         effectLevel(1 · 2 · 3 - 원 밖) · effectColor(빛 색 #RRGGBB · "" = 기본) · frameColor(액자 색) · frameWidth(액자 굵기 pt → 저장 px)
+//         - 슬라이드와 같은 표기 · 같은 값(render.js effectCss · page-render.js effectCss · shapeFx · shape_style.py) · 칸 이름 effect(그림 = 그림자 칸 뒤 · 도형 = 그림자 칸 뒤 · 공용 effectRow)
+//       그림 톤 key = tone("" 원본 | gray | blur | dim | sepia - 0.26.63 · 그림만 · 칸 이름 tone · 공용 toneRow)
 //       그림 자르기 key = crop([왼, 위, 오른, 아래] 비율 배열 - 0~0.95 로 묶음 · 왼+오른 또는 위+아래가 0.95 를 넘으면 받지 않음 · 넷 다 0 · "" · null = 키 삭제)
 //         · cropL · cropT · cropR · cropB(한 변씩 - 값 = % 숫자 0~95) - 그림만 · 슬라이드 그림과 같은 표기(render.js elImage · page-render.js cropBox · cropImgCss · shape_style.check_crop)
 //         · 칸 이름 crop(효과 칸 뒤 - 슬라이드는 자체 자르기 칸이라 no 로 뺀다)
@@ -122,10 +124,29 @@
   /** 그림 테두리 { c, w, dash } | null(없음) */
   const borderOf = (o) => (o && o.border && typeof o.border === "object" ? o.border : null);
   const r1 = (v) => Math.round(v * 10) / 10;
-  /** 그림 효과(페이지 그림 개체 · 시트 그림) - 슬라이드 그림과 같은 이름 · 값(frame · glow 는 슬라이드 고유라 없다 - shape_style.IMAGE_EFFECTS) */
-  const EFFECTS = ["round", "circle", "softEdge"];
-  /** 그림 효과 고르기 목록 [[값, 이름]…](세 화면 같은 이름 · 차례 - 그림 칸 · 슬라이드 서식 줄 · 속성의 효과 고르기. 슬라이드는 뒤에 액자 · 빛을 더한다) */
+  /** 그림 효과(페이지 그림 개체 · 시트 그림 · 슬라이드 그림) - 0.26.63 부터 세 편집기 같은 다섯(shape_style.IMAGE_EFFECTS) · 도형 효과는 빛 · 부드러운 가장자리(SHAPE_EFFECTS) */
+  const EFFECTS = ["round", "circle", "softEdge", "frame", "glow"], SHAPE_EFFECTS = ["glow", "softEdge"], LEVELED = ["round", "softEdge", "frame", "glow"];
+  /** 효과 필드(효과를 '없음'으로 하면 모두 지운다) - shape_style.FX_KEYS 와 같다 */
+  const FX_KEYS = ["effect", "effectLevel", "effectColor", "frameColor", "frameWidth"];
+  /** 그림 효과 고르기 목록 [[값, 이름]…](세 화면 같은 이름 · 차례 - 슬라이드 서식 줄 select 는 뒤에 액자 · 빛을 더한다 = EFFECT_ALL) */
   const EFFECT_LIST = [["", "없음"], ["round", "둥근 모서리"], ["circle", "원"], ["softEdge", "부드러운 가장자리"]];
+  const EFFECT_ALL = [...EFFECT_LIST, ["frame", "액자(흰 테두리·그림자)"], ["glow", "빛(글로우)"]];  // 그림 효과 칸(0.26.63 - 세 편집기 같은 여섯)
+  const FX_TIP = { circle: "원 모양" };  // 효과 단추 풍선말 중 목록 이름과 다른 것(0.26.63 - 사전의 '원' 은 도형 이름 Ellipse 라 효과는 '원 모양' = Circle)
+  const SHAPE_EFFECT_LIST = [["", "없음"], ["glow", "빛"], ["softEdge", "부드러운 가장자리"]];  // 도형 효과 칸(슬라이드 도형과 같은 셋)
+  /** 그림 톤(tone - 슬라이드 그림과 같은 값 · render.js TONE · shape_style.TONES) - "" = 원본(키 없음) */
+  const TONES = ["gray", "blur", "dim", "sepia"], TONE_LIST = [["", "원본"], ["gray", "흑백"], ["blur", "흐리게"], ["dim", "어둡게"], ["sepia", "세피아"]];
+  /** 효과를 value 로 바꾸고 새 효과에 안 맞는 필드를 지운다(세 편집기 공용 정리 - 0.26.63 · o 를 고쳐 돌려준다 · 값 검사는 부르는 쪽).
+   *  "" = 효과 필드 다섯(FX_KEYS) 모두 삭제 · 세기 없는 효과(원) = effectLevel 삭제 · 빛이 아니면 effectColor · 액자가 아니면 frameColor · frameWidth 삭제(수준은 남긴다) */
+  function setFx(o, value) {
+    if (!value) { for (const k of FX_KEYS) delete o[k]; return o; }
+    o.effect = value; if (!LEVELED.includes(value)) delete o.effectLevel;
+    if (value !== "glow") delete o.effectColor;
+    if (value !== "frame") { delete o.frameColor; delete o.frameWidth; }
+    return o;
+  }
+  /** 도형 효과를 줄 수 있는 공용 모형 - 도형(shape 가 있다)이고 선 · 화살표가 아니다 */
+  const canFx = (o) => !!o && !!o.shape && !isLine(o);
+  const HEX6 = /^#[0-9a-f]{6}$/i;
   /** 그림 자르기 - 한 변의 최대 비율(render.js elImage · page-render.js cropBox · shape_style.CROP_MAX 와 같다) · 한 변씩 바꾸는 키 → 자리 */
   const CROP_MAX = 0.95, CROP_KEYS = { cropL: 0, cropT: 1, cropR: 2, cropB: 3 };
   /** 지금 자르기 [왼, 위, 오른, 아래](비율 · 0~0.95 로 묶음) - 없으면 [0, 0, 0, 0] */
@@ -281,15 +302,34 @@
       if (typeof b.w !== "number") b.w = 1;  // 테두리가 있다는 표시 - 빈 객체 {} 를 남기지 않게 굵기는 늘 적는다
       y.border = b; return y;
     }
-    if (key === "effect") {  // 그림 효과 - 그림만 · "" = 없음(effect · effectLevel 삭제) · circle 은 수준이 없어 effectLevel 삭제 · round ↔ softEdge 는 수준을 남긴다
-      if (!canBorder(o)) return o;
-      if (!value) { if (!("effect" in o) && !("effectLevel" in o)) return o; delete y.effect; delete y.effectLevel; return y; }
-      if (!EFFECTS.includes(value)) return o;
-      y.effect = value; if (value === "circle") delete y.effectLevel; return y;
+    if (key === "effect") {  // 효과 - 그림(EFFECTS) · 닫힌 도형(SHAPE_EFFECTS - 0.26.63) · "" = 없음(효과 필드 FX_KEYS 모두 삭제) · circle 은 수준이 없어 effectLevel 삭제 · 수준은 남긴다 · 빛이 아니면 빛 색 · 액자가 아니면 액자 색 · 두께 삭제
+      const list = canBorder(o) ? EFFECTS : canFx(o) ? SHAPE_EFFECTS : null; if (!list) return o;
+      if (!value) { if (!FX_KEYS.some((k) => k in o)) return o; return setFx(y, ""); }
+      if (!list.includes(value)) return o;
+      return setFx(y, value);
     }
-    if (key === "effectLevel") {  // 효과 세기 1 · 2 · 3(슬라이드와 같이 고른 수준을 숫자로 적는다) - round · softEdge 일 때만
-      const v = +value; if (!canBorder(o) || (o.effect !== "round" && o.effect !== "softEdge") || ![1, 2, 3].includes(v)) return o;
+    if (key === "effectLevel") {  // 효과 세기 1 · 2 · 3(슬라이드와 같이 고른 수준을 숫자로 적는다) - 세기가 있는 효과일 때만(원은 없다)
+      const v = +value, ok = canBorder(o) ? LEVELED.includes(o.effect) : canFx(o) && SHAPE_EFFECTS.includes(o.effect);
+      if (!ok || ![1, 2, 3].includes(v)) return o;
       y.effectLevel = v; return y;
+    }
+    if (key === "effectColor" || key === "frameColor") {  // 빛 색(빛일 때) · 액자 색(그림 액자일 때) - #RRGGBB(끝 투명도 두 자리는 버린다) · "" = 기본(키 삭제)
+      const ok = key === "effectColor" ? o.effect === "glow" && (canBorder(o) || canFx(o)) : o.effect === "frame" && canBorder(o); if (!ok) return o;
+      if (!value) { if (!(key in o)) return o; delete y[key]; return y; }
+      const c = base6(String(value)); if (!HEX6.test(c)) return o;
+      y[key] = c; return y;
+    }
+    if (key === "frameWidth") {  // 액자 두께 - 값 = pt(세 편집기 같은 '굵기(pt)' 단위) → 저장은 px(슬라이드 frameWidth 와 같다 · lwPx - 같은 pt 면 옛 px 그대로) · "" = 수준 기본(키 삭제) · 1~40px
+      if (!canBorder(o) || o.effect !== "frame") return o;
+      if (value === "" || value == null) { if (!("frameWidth" in o)) return o; delete y.frameWidth; return y; }
+      const v = +value; if (!isFinite(v) || v <= 0) return o;
+      y.frameWidth = Math.max(1, Math.min(40, lwPx(v, o.frameWidth))); return y;
+    }
+    if (key === "tone") {  // 그림 톤(0.26.63 - 슬라이드 그림과 같은 값) - 그림만 · "" = 원본(키 삭제)
+      if (!canBorder(o)) return o;
+      if (!value) { if (!("tone" in o)) return o; delete y.tone; return y; }
+      if (!TONES.includes(value)) return o;
+      y.tone = value; return y;
     }
     if (key === "crop") {  // 그림 자르기 [왼, 위, 오른, 아래] 비율 - 그림만 · "" · null = 없음(키 삭제) · 넷 다 0 이면 키 삭제 · 왼+오른 또는 위+아래가 0.95 를 넘으면 그대로
       if (!canBorder(o)) return o;
@@ -391,6 +431,7 @@
     if (!lined && show("rot")) h += `<label>회전(°)</label>${num("rot", o.rot || 0, 1)}`;
     if ((o.shape === "rect" || o.shape === "round") && show("radius")) h += `<label>모서리(${unit})</label>${num("radius", typeof o.radius === "number" ? o.radius : defRadius, unit === "px" ? 1 : 0.5, 0)}`;
     if (!lined && show("shadow")) h += mx("shadow") ? `<label>그림자${mt("shadow")}</label>${seg("shadow", [["", "없음"], ["1", "있음"]], NONE)}` : shadowRows(o);
+    if (canFx(o) && show("effect")) h += effectRow(o, { kind: "shape" });  // 도형 효과(빛 · 부드러운 가장자리 - 0.26.63 · 그림자 뒤 · 세 편집기 같은 그림 단추)
     return h;
   }
   /** 그림자 칸 - 없음 / 있음 · 켜져 있으면 아래에 값 한 줄(흐림 · 가로 · 세로 px · 색 · 투명도 %) - 도형 · 그림 같은 칸 */
@@ -411,7 +452,7 @@
     const show = (k) => (opt.only ? opt.only.includes(k) : !(opt.no || []).includes(k)), lwUnit = opt.lwUnit || "pt", b = borderOf(o);
     const want = (k) => (opt.only ? opt.only.includes(k) : opt[k] === true && !(opt.no || []).includes(k));  // 켤 때만 나오는 칸
     let h = "";
-    if (show("border")) {
+    if (show("border") && o.effect !== "frame") {  // 액자면 테두리 칸 없음(0.26.63 - 액자가 이긴다 · 슬라이드 imgBorderable 과 같다)
       h += `<label>테두리</label>${seg("bdash", [["none", "없음"], ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], b ? b.dash || "solid" : "none")}`;
       if (b) {
         const now = same(base6(b.c), "#333333") ? "" : base6(b.c), w = typeof b.w === "number" ? b.w : 1;
@@ -422,11 +463,8 @@
       }
     }
     if (show("shadow")) h += shadowRows(o);  // 그림 그림자 - 도형과 같은 칸
-    if (show("effect")) {  // 그림 효과 - 슬라이드 그림과 같은 표기(effect · effectLevel) · 세기는 둥근 모서리 · 부드러운 가장자리만(원은 없다)
-      const e = EFFECTS.includes(o.effect) ? o.effect : "";
-      h += `<label>효과</label>${seg("effect", EFFECT_LIST, e)}`;
-      if (e === "round" || e === "softEdge") h += `<label>효과 세기</label>${seg("effectLevel", [["1", "약"], ["2", "중"], ["3", "강"]], String(Math.max(1, Math.min(3, +o.effectLevel || 2))))}`;
-    }
+    if (show("effect")) h += effectRow(o, { kind: "image", tokens: opt.tokens });  // 그림 효과 - 공용 그림 단추(effectRow · 0.26.63 - 세 편집기 같은 여섯 · 세기 · 빛 색 · 액자 색 · 두께)
+    if (show("tone")) h += toneRow(o);  // 그림 톤(0.26.63 - 세 편집기 같은 그림 단추)
     if (show("crop")) {  // 그림 자르기 - 왼 · 위 · 오른 · 아래 %(그림자 값 칸과 같은 숫자 칸 · 같은 bind 경로) · 자르기가 있으면 '자르기 없음'
       const c = cropOf(o), on = c.some((v) => v), t = (w) => `<span style="color:var(--ink2,#666)">${w}</span>`;
       const n = (key, i, title) => `<input type="number" data-ns="${key}" step="1" min="0" max="95" value="${Math.round(c[i] * 100)}" title="${esc(title)}" style="width:52px">`;
@@ -457,7 +495,7 @@
       it.push({ label: "실선", on: !!ln && (ln.dash || "solid") === "solid", act: set("dash", "solid") }, { label: "긴 점선", on: !!ln && ln.dash === "dash", act: set("dash", "dash") }, { label: "점선", on: !!ln && ln.dash === "dot", act: set("dash", "dot") },
         { label: `선 가늘게 (0.5${u})`, on: !!ln && ln.w === 0.5, act: set("lw", 0.5) }, { label: `선 보통 (1${u})`, on: !!ln && (ln.w === undefined || ln.w === 1), act: set("lw", 1) }, { label: `선 굵게 (2${u})`, on: !!ln && ln.w === 2, act: set("lw", 2) });
     }
-    if (!shape && canBorder(o)) {  // 그림 테두리(페이지 그림 개체 · 시트 그림 · 슬라이드 그림 - 슬라이드 toShape 가 그림이면 shape 를 빼고 넘긴다 · 액자 그림은 빼지 않아 여기 오지 않는다)
+    if (!shape && canBorder(o) && o.effect !== "frame") {  // 액자 그림은 테두리 항목 없음(0.26.63 - 액자가 이긴다 · 페이지 · 시트도 슬라이드와 같게) · 그림 테두리(페이지 그림 개체 · 시트 그림 · 슬라이드 그림 - 슬라이드 toShape 가 그림이면 shape 를 빼고 넘긴다 · 액자 그림은 빼지 않아 여기 오지 않는다)
       const bd = borderOf(o), bk = bd ? bd.dash || "solid" : "none";
       it.push("-", ...[["none", "테두리 없음"], ["solid", "테두리 실선"], ["dash", "테두리 긴 점선"], ["dot", "테두리 점선"]].map(([v, l]) => ({ label: l, on: bk === v, act: set("bdash", v) })));
     }
@@ -535,6 +573,92 @@
         + `<span class="nx-ord">${ARROW_SIZE_LIST.map(([v, l]) => b("size", v, "크기 · " + l, arrowIcon(none ? "triangle" : a.type, e, v), none ? " disabled" : "")).join("")}</span></div>`;
     };
     return `<label>${esc(opt.label || "화살촉")}</label><div class="nx-arrow" role="group" aria-label="화살촉">${end("start", "시작")}${end("end", "끝")}</div>`;
+  }
+  // ---------------------------------------------------------------- 그림 톤 · 효과(0.26.63 - 세 편집기 같은 그림 단추 · 풍선말 · 값 · 기능 찾기 picTone · objEffect)
+  //   톤 = 그림 tone · 효과 = 그림 effect(여섯) · 도형 effect(빛 · 부드러운 가장자리) + effectLevel · effectColor · (그림 액자) frameColor · frameWidth - 슬라이드와 같은 필드 · 값
+  /** 톤 그림(22×14 · 작은 풍경 - 하늘 · 해 · 산) - 원본 색 · 흑백 · 흐리게(blur) · 어둡게 · 세피아 색으로 그 뜻을 보인다 */
+  function toneIcon(v) {
+    const P = { "": ["#9ccbf5", "#ffc23d", "#3f9a5b"], gray: ["#d2d2d2", "#ececec", "#707070"], blur: ["#9ccbf5", "#ffc23d", "#3f9a5b"], dim: ["#4a6580", "#806322", "#1f4d2e"], sepia: ["#e6d3ae", "#f3e4c3", "#7b5a32"] }[v] || ["#ccc", "#eee", "#888"];
+    const g = `<rect x="1" y="1" width="20" height="12" rx="1.5" fill="${P[0]}"/><circle cx="15.5" cy="4.6" r="2" fill="${P[1]}"/><path d="M1 13L7.5 5.5L12 10.5L14.5 8L21 13z" fill="${P[2]}"/>`;
+    return `<svg class="nx-tone-i" viewBox="0 0 22 14" width="22" height="14" aria-hidden="true" focusable="false">${v === "blur" ? `<g style="filter:blur(.8px)">${g}</g>` : g}<rect x="1" y="1" width="20" height="12" rx="1.5" fill="none" style="stroke:currentColor" stroke-opacity=".45"/></svg>`;
+  }
+  /** 효과 그림(22×14) - 없음 = 빗금 · 둥근 모서리 · 원 · 부드러운 가장자리(가장자리가 옅다) · 액자(굵은 테두리) · 빛(바깥 번짐) */
+  function fxIcon(v) {
+    const F = 'style="fill:currentColor"', S = 'fill="none" style="stroke:currentColor"';
+    const body = {
+      "": `<rect x="5" y="2" width="12" height="10" ${S} stroke-opacity=".3" stroke-width="1.2"/><path d="M7 13L15 1" ${S} stroke-width="1.3"/>`,
+      round: `<rect x="4" y="1.5" width="14" height="11" rx="4" ${F} fill-opacity=".35"/><rect x="4" y="1.5" width="14" height="11" rx="4" ${S} stroke-width="1.2"/>`,
+      circle: `<ellipse cx="11" cy="7" rx="7" ry="5.5" ${F} fill-opacity=".35"/><ellipse cx="11" cy="7" rx="7" ry="5.5" ${S} stroke-width="1.2"/>`,
+      softEdge: `<rect x="3" y="1" width="16" height="12" rx="1" ${F} fill-opacity=".12"/><rect x="5" y="2.5" width="12" height="9" rx="1" ${F} fill-opacity=".25"/><rect x="7" y="4" width="8" height="6" ${F} fill-opacity=".6"/>`,
+      frame: `<rect x="3.5" y="1.5" width="15" height="11" ${S} stroke-width="2.6"/><rect x="6" y="4" width="10" height="6" ${F} fill-opacity=".35"/>`,
+      glow: `<rect x="2.5" y="1" width="17" height="12" rx="3" ${S} stroke-opacity=".3" stroke-width="2.2"/><rect x="6" y="3.5" width="10" height="7" ${F} fill-opacity=".55"/>`,
+    }[v] || "";
+    return `<svg class="nx-fx-i" viewBox="0 0 22 14" width="22" height="14" aria-hidden="true" focusable="false">${body}</svg>`;
+  }
+  /** 그림 단추 묶음(톤 · 효과 공용) - 슬라이드(opt.attr "k")는 전의 꼴 그대로 <span class="seg" data-k=키> + <button data-v> (studio.js setProp 이 받는다) ·
+   *  페이지 · 시트는 <div class=cls> + <button data-ns=키 data-v>(NexaShape.bind 가 받는다). now = 켜진 값("\u0000" = 섞임 - 켜짐 없음) */
+  function picBtns(key, list, now, icon, cls, aria, opt) {
+    const k = opt.attr === "k", off = opt.disabled ? " disabled" : "";
+    const bs = list.map(([v, l]) => { const on = now === v; return `<button type="button"${k ? "" : ` data-ns="${key}"`} data-v="${esc(v)}" class="${on ? "on" : ""}" title="${esc(l)}" aria-label="${esc(l)}" aria-pressed="${on ? "true" : "false"}"${off}>${icon(v)}</button>`; }).join("");
+    return k ? `<span class="seg ${cls}" data-k="${key}" role="group" aria-label="${esc(aria)}">${bs}</span>` : `<div class="${cls}" role="group" aria-label="${esc(aria)}">${bs}</div>`;
+  }
+  /** 그림 톤 한 줄(그림 단추 5 - 원본 · 흑백 · 흐리게 · 어둡게 · 세피아 · 풍선말 = 이름) - opt: attr "k"(슬라이드 꼴 · 줄째 <div class="row">) · mixed · mixTag(섞임 표시 글) · disabled */
+  function toneRow(o, opt = {}) {
+    const now = opt.mixed ? "\u0000" : TONES.includes(o && o.tone) ? o.tone : "";
+    const lab = `<label>톤${opt.mixTag || ""}</label>`, box = picBtns("tone", TONE_LIST, now, toneIcon, "nx-tone", "그림 톤", opt);
+    return opt.attr === "k" ? `<div class="row">${lab}${box}</div>` : lab + box;
+  }
+  /** 효과 칸 - 효과 단추(그림 여섯 · 도형 셋 - opt.kind "image" | "shape") + 효과 세기(약 · 중 · 강 - 세기가 있는 효과일 때) ·
+   *  페이지 · 시트(opt.attr 없음)는 더해서 빛 색(빛일 때 · data-ns-more="effectColor") · 액자 색 · 액자 굵기(pt)(그림 액자일 때 - data-ns-more="frameColor" · data-ns="frameWidth").
+   *  슬라이드(opt.attr "k")는 효과 · 세기 줄만(색 · 두께 칸은 슬라이드 고유 colorRow · data-k 그대로) - 세기 줄 = <div class="row"><label>효과 세기</label><span class="seg" data-k="effectLevel"> */
+  function effectRow(o, opt = {}) {
+    const x = o || {}, img = opt.kind !== "shape", list = (img ? EFFECT_ALL : SHAPE_EFFECT_LIST).map(([v, l]) => [v, FX_TIP[v] || l]), vals = list.map(([v]) => v);  // 풍선말 = 이름(원은 도형 이름 '원'과 구별되는 FX_TIP)
+    const e = vals.includes(x.effect) ? x.effect : "", now = opt.mixed ? "\u0000" : e, k = opt.attr === "k";
+    const lab = `<label>효과${opt.mixTag || ""}</label>`, box = picBtns("effect", list, now, fxIcon, "nx-fx", "효과", opt);
+    let h = k ? `<div class="row">${lab}${box}</div>` : lab + box;
+    if (e && LEVELED.includes(e) && !opt.mixed) {
+      const lv = String(Math.max(1, Math.min(3, +x.effectLevel || 2))), LV = [["1", "약"], ["2", "중"], ["3", "강"]];
+      const lb = (v, l) => `${k ? "" : `type="button" data-ns="effectLevel" `}data-v="${v}" class="${v === lv ? "on" : ""}" title="효과 세기 · ${l}" aria-pressed="${v === lv ? "true" : "false"}"`;  // 세 편집기 같은 풍선말 · 눌림 표시(0.26.63)
+      h += k ? `<div class="row"><label>효과 세기</label><span class="seg" data-k="effectLevel">${LV.map(([v, l]) => `<button ${lb(v, l)}>${l}</button>`).join("")}</span></div>`
+        : `<label>효과 세기</label><div class="pseg">${LV.map(([v, l]) => `<button ${lb(v, l)}>${l}</button>`).join("")}</div>`;
+    }
+    if (k || opt.mixed) return h;
+    const sw = (c, title, key) => `<div class="pseg"><button type="button" data-ns-more="${key}" data-now="${esc(c || "")}" title="${esc(title)}"><i style="display:inline-block;width:10px;height:10px;border:1px solid #999;vertical-align:-1px;background:${HEX6.test(c || "") ? esc(c) : key === "frameColor" ? "#fff" : esc(root.NexaPage && root.NexaPage.GLOW_DEF || "#C8553D")}"></i> 색…</button></div>`;
+    if (e === "glow") h += `<label>빛 색</label>${sw(x.effectColor, "빛 색 고르기", "effectColor")}`;
+    if (e === "frame" && img) {
+      h += `<label>액자 색</label>${sw(x.frameColor, "액자 색 고르기", "frameColor")}`;
+      h += `<label>액자 굵기(pt)</label><input type="number" data-ns="frameWidth" step="0.25" min="0.75" max="30" value="${typeof x.frameWidth === "number" ? lwPt(x.frameWidth) : ""}" placeholder="수준 기본" title="액자 두께(pt) - 비우면 수준(약 2.25 · 중 4.5 · 강 7.5)">`;
+    }
+    return h;
+  }
+  /** 화면 사이 공용 모형(NexaClip portable)에 싣는 톤 · 효과 필드 - kind "image"(톤 · 효과 여섯 · 액자 색 · 두께) | "shape"(빛 · 부드러운 가장자리) · 색은 #RRGGBB 만(토큰은 부르는 쪽이 푼다) ·
+   *  받는 쪽도 같은 함수로 거른다(모르는 값은 버린다) · 없으면 {} */
+  function fxPortable(o, kind) {
+    const r = {}; if (!o) return r;
+    const img = kind === "image", e = o.effect;
+    if (img && TONES.includes(o.tone)) r.tone = o.tone;
+    if (img ? EFFECTS.includes(e) : SHAPE_EFFECTS.includes(e)) {
+      r.effect = e;
+      if (LEVELED.includes(e) && [1, 2, 3].includes(o.effectLevel)) r.effectLevel = o.effectLevel;
+      if (e === "glow" && HEX6.test(o.effectColor || "")) r.effectColor = o.effectColor;
+      if (e === "frame" && img && HEX6.test(o.frameColor || "")) r.frameColor = o.frameColor;
+      if (e === "frame" && img && typeof o.frameWidth === "number" && o.frameWidth > 0 && o.frameWidth <= 40) r.frameWidth = o.frameWidth;
+    }
+    return r;
+  }
+  /** 톤 · 효과 칸에 초점(기능 찾기 '그림 톤…' · '효과…') - which = "tone" | "effect" · 칸이 있으면 true */
+  function fxFocus(host, which) {
+    const b = host && host.querySelector && host.querySelector(which === "tone" ? ".nx-tone button:not([disabled])" : ".nx-fx button:not([disabled])"); if (!b) return false;
+    if (b.scrollIntoView) b.scrollIntoView({ block: "nearest" });
+    b.focus();
+    return true;
+  }
+  /** 기능 찾기 등록 2개(id picTone '그림 톤…' · objEffect '효과…' - 세 편집기 같은 id · 이름) - opt: nTone(고른 그림 수 - 잠긴 것 뺌) · nFx(효과를 줄 수 있는 고른 그림 · 닫힌 도형 수 - 잠긴 것 뺌) ·
+   *  run(which: "tone" | "effect") = 속성 탭을 열고 fxFocus · group */
+  function fxCommands(opt = {}) {
+    const nt = opt.nTone || 0, nf = opt.nFx || 0;
+    return [{ id: "picTone", label: "그림 톤…", group: opt.group || "개체", kw: "tone grayscale sepia blur dim picture 톤 흑백 세피아 흐리게 어둡게 그림", disabled: !nt, why: nt ? "" : "그림(잠기지 않은 것)을 고른 뒤 쓸 수 있습니다", run: () => opt.run && opt.run("tone") },
+      { id: "objEffect", label: "효과…", group: opt.group || "개체", kw: "effect glow soft edge frame round circle 효과 빛 글로우 부드러운 가장자리 액자 둥근 원", disabled: !nf, why: nf ? "" : "그림이나 도형(잠기지 않은 것)을 고른 뒤 쓸 수 있습니다", run: () => opt.run && opt.run("effect") }];
   }
   /** 선 모양 · 화살촉 칸에 초점(기능 찾기 '선 모양…' · '화살촉…') - which = "dash" | "arrow" · 칸이 있으면 true */
   function lineFocus(host, which) {
@@ -922,7 +1046,7 @@
       if (m && host.contains(m) && root.NexaColor) {
         const key = m.dataset.nsMore; e.stopPropagation();
         // 그림자 색(shc)은 #RRGGBB 만 받는다 - 테마 색 묶음 없이 표준 색 · 직접 고르기만(없음 = 검정 기본) · 투명도 줄은 채움 · 선 · 테두리만(그림자는 자체 투명도 칸 · 그라데이션 색은 없음)
-        root.NexaColor.open(m, { value: m.dataset.now || "", groups: key === "shc" ? {} : (a.groups && a.groups(key === "g1" || key === "g2" ? "fill" : key === "bc" ? "lc" : key)) || {}, color: css, noneLabel: key === "lc" || key === "bc" || key === "shc" ? "검정(기본)" : "없음",
+        root.NexaColor.open(m, { value: m.dataset.now || "", groups: key === "shc" || key === "effectColor" || key === "frameColor" ? {} : (a.groups && a.groups(key === "g1" || key === "g2" ? "fill" : key === "bc" ? "lc" : key)) || {}, color: css, noneLabel: key === "lc" || key === "bc" || key === "shc" ? "검정(기본)" : key === "effectColor" || key === "frameColor" ? "기본" : "없음",
           alpha: !!ALPHA_OF[key], onPick: (v) => { if (v && KIND_OF[key]) root.NexaColor.setLast(KIND_OF[key], v, css); runColor(m, key, v || ""); } });
         return;
       }
@@ -938,6 +1062,7 @@
       e.stopPropagation();
       if (i.tagName === "SELECT") return run(i, i.dataset.ns, i.value);  // 고르기 칸(도형 바꾸기 shape)
       if (i.type === "text") return run(i, i.dataset.ns, i.value);  // 글 칸(대체 텍스트) - 비운 것도 넘긴다(키 삭제)
+      if (i.value === "" && i.dataset.ns === "frameWidth") return run(i, "frameWidth", "");  // 액자 굵기를 비우면 수준 기본(0.26.63)
       if (i.value === "" || !isFinite(+i.value)) return;
       run(i, i.dataset.ns, i.value);
       if (i.dataset.ns === "lw" && +i.value > 0 && root.NexaColor && root.NexaColor.lineMerge) root.NexaColor.lineMerge({ w: toPt(i, i.value) });
@@ -947,5 +1072,6 @@
   root.NexaShape = { KINDS, PRESET_CATS, presetCats, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, EFFECT_LIST, orderItems, rotItems, FLIPS, flipIcon, flipItems, flipCommands, rotRow, canTurn, swapShape,
     ORDERS, orderIcon, orderRow, orderCan, ALIGNS, alignIcon, alignRow, alignItems, alignMenu, alignCommands, alignTo, setAlignTo, ALIGN_TO_LS, LOCK_TIP, lockIcon, lockBtn, lockItem, lockPanel, lockExtra, lockCommand,
     DASH_PAT, DASH_LIST, ARROW_TYPES, ARROW_SIZES, ARROW_LIST, ARROW_SIZE_LIST, arrowOf, endsOf, swapEnds, setArrow, dashIcon, arrowIcon, dashRow, arrowRow, lineFocus, lineCommands,
+    EFFECTS, SHAPE_EFFECTS, EFFECT_ALL, SHAPE_EFFECT_LIST, TONES, TONE_LIST, FX_KEYS, canFx, toneIcon, fxIcon, toneRow, effectRow, fxFocus, fxCommands, fxPortable, setFx,
     LINK_TIP, LINK_BAD, linkSafe, linkWhy, linkKind, canLink, setLink, linkTip, linkRow, linkOpen, bindLink, linkFocus, linkClick, linkCommand, lwPt, lwPx, seriesRow, seriesColors, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);

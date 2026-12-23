@@ -860,7 +860,7 @@ def _shape_sp(block, dr):
             head = re.sub(r"<a:solidFill>.*?</a:solidFill>", lambda _m: gx, head, count=1, flags=re.S)
         else:
             head = alpha(head, dr.get("fill"))
-        block = head + alpha(line, ln.get("c")) + shape_style.shadow_xml(dr.get("shadow")) + tail
+        block = head + alpha(line, ln.get("c")) + shape_style.shape_fx_xml(dr) + tail  # 그림자 + 도형 효과(glow · softEdge - 0.26.63 · 없으면 전과 같은 글)
     return block
 
 
@@ -936,17 +936,16 @@ def _shape_fx(out, shapes, pics=()):
     import zipfile
     pics = list(pics)
 
-    def pic_add(d):  # 그림 spPr 끝에 붙일 글 - 테두리(a:ln) 다음 그림자 · 부드러운 가장자리(한 a:effectLst - shape_style.effects_xml) · 둘 다 없으면 ""
-        bd = d.get("border")
-        return (shape_style.line_xml(bd, _pic_border_rgb) if isinstance(bd, dict) else "") + shape_style.effects_xml(d.get("shadow"), d.get("effect"), d.get("effectLevel"))
+    def pic_add(d):  # 그림 spPr 끝에 붙일 글 - 테두리(a:ln) 다음 그림자 · 부드러운 가장자리 · 빛(한 a:effectLst) · 액자(테두리 대신 액자 선 - 0.26.63) - shape_style.pic_fx_xml · 없으면 ""
+        return shape_style.pic_fx_xml(d, _pic_border_rgb)
 
     def pic_geom(d):  # 그림 효과의 모양(둥근 모서리 roundRect · 원 ellipse - shape_style.effect_geom_xml) · 없으면 None(사각형 그대로) · 크기 = 넣은 크기 px(w · h 가 없으면 그림 원래 크기)
         return shape_style.effect_geom_xml(d.get("effect"), d.get("effectLevel"), float(d.get("w") or 1), float(d.get("h") or 1))
     def pic_crop(d):  # 그림 자르기 a:srcRect(shape_style.src_rect_xml) · 없으면 ""
         return shape_style.src_rect_xml(d)
 
-    def pic_alpha(d):  # 그림 투명도 a:alphaModFix(shape_style.alpha_mod_xml - DOCX 그림과 같은 글) · 없거나 1 이면 ""
-        return shape_style.alpha_mod_xml(d)
+    def pic_alpha(d):  # 그림 투명도 a:alphaModFix + 톤(0.26.63 - a:grayscl · a:lum · a:duotone · blur 는 내보내지 않는다) - shape_style.blip_fx_xml(DOCX 그림과 같은 글) · 없으면 ""
+        return shape_style.blip_fx_xml(d)
     def pic_xf(d):  # 그림 회전(0.26.59) - xfrm 여는 태그의 속성 글(rot = 60000분의 1도) · 없으면 ""(그림만 있는 문서는 전과 같은 바이트)
         return _xfrm_attrs(d)
     bordered = any(pic_add(d) or pic_geom(d) or pic_crop(d) or pic_alpha(d) or pic_xf(d) for d in pics)  # 테두리 · 그림자 · 효과 · 자르기 · 투명도 · 회전 중 하나라도 있는 그림이 있다

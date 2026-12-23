@@ -171,6 +171,7 @@ def deck_path(i):
 # ---------- 엑셀 가져오기 표(0.26.60) - 원본 out/import/<파일> 옆 <파일>.import.json {id, hash, ver, at}: 가져온 문서 id 와 그때 내용의 해시.
 # '제한 없이 다시 가져오기'(reimport)가 "가져온 뒤 사람이 고치지 않았다"를 이것으로 가른다. 해시는 다시 계산 · 열기만으로 바뀌는 것을 뺀다(_import_norm):
 #   문서 updated(저장 시각) · id · 수식 칸의 저장값 v(편집기 NexaCalc.recalc writeBack) · 넘친 칸의 v · sp(syncSpill 이 만들고 지운다 - 그것만 남은 칸은 칸째 뺀다).
+#   수식 칸의 farRef(한도 밖 참조 표지 PG-232 - 같은 글을 다시 넣어 풀려도 고친 것으로 보지 않는다 · 제한 없이 다시 가져오면 없다).
 #   ver 가 IMPORT_MARK_VER 가 아닌 옛 표는 '모름'(바뀐 것으로 보고 물어본다 - code changed)
 IMPORT_MARK_VER = 2
 
@@ -185,7 +186,7 @@ def _import_norm(doc):
         cells = {}
         for k, c in (t.get("cells") or {}).items():
             if isinstance(c, dict) and (c.get("f") or c.get("sp")):
-                c = {kk: vv for kk, vv in c.items() if kk not in ("v", "sp") or (kk == "sp" and c.get("f"))}
+                c = {kk: vv for kk, vv in c.items() if kk not in ("v", "sp", "farRef") or (kk == "sp" and c.get("f"))}
                 if not c:
                     continue
             cells[k] = c

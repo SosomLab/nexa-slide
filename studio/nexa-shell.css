@@ -152,6 +152,13 @@ header .sp { flex: 1; }
 .nx-dash > button.on, .nx-ord-b.nx-arw-b.on { background: var(--tone); border-color: var(--ink); }
 .nx-dash > button:disabled { opacity: .35; cursor: default; }
 .nx-dash > button > svg { flex: none; pointer-events: none; }
+/* 그림 톤 · 효과 그림 단추(NexaShape.toneRow · effectRow - 0.26.63) - 페이지 · 시트(div)는 선 모양 단추와 같은 꼴 · 슬라이드(span.seg)는 속성 패널 묶음 단추 꼴에 그림만 */
+div.nx-tone, div.nx-fx { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+div.nx-tone > button, div.nx-fx > button { width: 34px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 6px; background: var(--card, #fff); color: var(--ink); cursor: pointer; }
+div.nx-tone > button:hover:not(:disabled), div.nx-fx > button:hover:not(:disabled) { background: var(--tone); border-color: var(--ink2); }
+div.nx-tone > button.on, div.nx-fx > button.on { background: var(--tone); border-color: var(--ink); }
+div.nx-tone > button:disabled, div.nx-fx > button:disabled { opacity: .35; cursor: default; }
+.nx-tone > button > svg, .nx-fx > button > svg { flex: none; pointer-events: none; vertical-align: middle; }
 .nx-arrow { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .nx-arw-end { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .nx-arw-l { min-width: 2.2em; color: var(--ink2); font-size: 12px; }

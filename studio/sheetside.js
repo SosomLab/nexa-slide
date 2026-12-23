@@ -132,7 +132,7 @@
         ${NexaShape.sizeRows({ w: +d.w || 120, h: +d.h || 60, crop: d.crop }, { unit: "px", ed: "sheet", kind: "image", lock: LOCK(d), min: 8, attr: (k) => `data-d="${k}"`, picture: true, nat, natFail: failed, naturalAttr: 'data-da="natural"' })}
         <label>순서</label>${ord}
         ${NexaShape.rotRow(d, { disabled: !NexaShape.canTurn(d) })}
-        ${NexaShape.rows(d, { kind: "image", only: ["border"] })}${NexaShape.rows(d, { kind: "image", only: ["effect", "crop", "opacity"] })}${NexaShape.rows(d, { kind: "image", only: ["shadow"] })}
+        ${NexaShape.rows(d, { kind: "image", only: ["border"] })}${NexaShape.rows(d, { kind: "image", only: ["effect", "tone", "crop", "opacity"] })}${NexaShape.rows(d, { kind: "image", only: ["shadow"] })}
         <label>대체 텍스트</label><input type="text" data-d="alt" value="${esc(d.alt || "")}" placeholder="그림 설명(엑셀 대체 텍스트)">
         ${NexaShape.linkRow(d, { placeholder: "https://… · #탭!A1 · #A1", title: "누르면 이동하는 주소 또는 문서 안 칸(#탭!A1 · #A1 · #이름 - 칸 링크와 같은 표기) - 편집 중에는 Ctrl+클릭 또는 [열기] · XLSX 도 같은 링크" })}</div>
       <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 그림에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;

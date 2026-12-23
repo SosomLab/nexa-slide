@@ -472,10 +472,12 @@ class Calc:
         self.rolls, self.hols = 0, {}  # probe 가 계산한 값을 되돌린 수 · 휴일 범위 기억 (탭, 범위) → (rolls, 휴일 집합) - _holidays 참고
 
     def kept(self, sh, k):
-        """다시 계산하지 않고 저장된 값을 쓰는 수식 칸인가."""
+        """다시 계산하지 않고 저장된 값을 쓰는 수식 칸인가 - recalc keep 또는 한도 밖 참조 표지(far_kept)."""
+        raw = (sh.get("cells") or {}).get(k)
+        if far_kept(raw):
+            return True
         if self.keep is None:
             return False
-        raw = (sh.get("cells") or {}).get(k)
         return isinstance(raw, dict) and bool(raw.get("f")) and bool(self.keep(sh, k, raw))
 
     def named(self, nm, sh):
@@ -1934,6 +1936,11 @@ def format_value(v, fmt):
 
 
 # ---------------------------------------------------------------- 문서 전체 계산
+def far_kept(raw):
+    """가져오기 한도 밖 칸을 가리켜 엑셀 값을 그대로 쓰는 수식 칸인가(PG-232 - sheet_import.far_mark 의 farRef 가 지금 수식 글과 같다 · sheetcalc.js farKept 와 같다)."""
+    return isinstance(raw, dict) and bool(raw.get("f")) and raw.get("farRef") == raw.get("f") and raw.get("v") is not None
+
+
 def recalc(doc, keep=None):
     """모든 탭의 수식을 계산해 v 에 넣는다(오류는 "#…" 문자열). 바뀐 셀 수.
     keep(탭, 칸, raw) 가 참인 수식 칸은 다시 계산하지 않고 저장된 v 를 그대로 쓴다(엑셀 수동 계산 · 시트 계산 - sheetcalc.js recalc opt.keep 과 같다)."""
@@ -1944,8 +1951,9 @@ def recalc(doc, keep=None):
     for sh in doc.get("sheets") or []:
         for k, raw in (sh.get("cells") or {}).items():
             if isinstance(raw, dict) and raw.get("f"):
-                if keep is not None and keep(sh, k, raw):
+                if (keep is not None and keep(sh, k, raw)) or far_kept(raw):
                     continue
+                raw.pop("farRef", None)  # 낡은 표지(글이 바뀜 · 값 없음) - 버리고 보통 수식(계산값으로 굳지 않게 · sheetcalc.js writeBack 과 같다)
                 v = c.cell(sh, k)
                 v = v.code if isinstance(v, FErr) else v
                 if v == "#NAME?" and raw.get("v") not in (None, "#NAME?") and (unknown_fn(raw["f"]) or unknown_name(raw["f"], c, sh)):
