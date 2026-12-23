@@ -1602,7 +1602,8 @@
         ${el.chart === "combo" ? `<div class="row"><label>선 계열</label><input type="text" data-k="lineSeries" value="${esc(Array.isArray(el.lineSeries) ? el.lineSeries.join(", ") : el.lineSeries == null ? "" : el.lineSeries)}" placeholder="계열 이름 또는 번호(0부터), 쉼표로 - 비우면 마지막 계열" title="선으로 그릴 계열 - 나머지는 막대"></div>
         ${seg("보조 축", "secondaryAxis", { secondaryAxis: el.secondaryAxis ? "on" : "off" }, [["off", "없음"], ["on", "선은 오른쪽 축"]], "off")}
         ${el.secondaryAxis ? `<div class="row"><label>보조 제목</label><input type="text" data-k="axisTitle2" value="${esc(el.axisTitle2 || "")}" placeholder="(없음)"></div><div class="row"><label>보조 형식</label><input type="text" data-k="numFmt2" value="${esc(el.numFmt2 || "")}" placeholder="0% · #,##0"></div>${num("보조 축 최댓값", "axisMax2", el)}` : ""}` : ""}
-        <div class="hint">색은 \`colors\` (요소 JSON, 색 토큰 또는 #hex 목록). 빈 값·글자는 없는 값. 데이터는 종류가 바뀌어도 그대로.</div></div>`;
+        <div class="pp" style="margin-top:6px">${chartSerRow(el)}</div>
+        <div class="hint">빈 값·글자는 없는 값. 데이터는 종류가 바뀌어도 그대로.</div></div>`;
     if (el.type === "icon") h += `<div class="sec"><h3>아이콘</h3><div class="row"><label>종류</label><select data-k="icon">${Render.iconNames().map(([k, ko]) => `<option value="${k}"${el.icon === k ? " selected" : ""}>${ko}</option>`).join("")}</select></div>${colorRow("아이콘 색", "fill", el)}${colorRow("대비 색", "color", el)}<div class="hint">정사각형으로 그려진다(짧은 변 기준). PPTX 는 자유형 도형이라 PowerPoint 에서 색·크기를 고칠 수 있다.</div></div>`;
     if (el.type === "group") h += `<div class="sec"><h3>묶음 (${(el.children || []).length}개)</h3><div class="row"><button class="chip sm" data-act="ungroup" title="자식을 낱개로 되돌립니다 (Ctrl+Shift+G)">묶음 풀기</button><span class="hint" style="margin:0">${(el.children || []).map((c) => TYPE_KO[c.type] || c.type).join(" · ")}</span></div><div class="hint">자식은 묶음 상자 기준 좌표. 크기를 바꾸면 자식 위치·크기가 비율로 따라간다. 두 번 클릭 편집은 풀어서.</div></div>`;
     // 그림 - 모양(테두리) → 그림(효과 · 자르기 · 투명도) → 그림자 → 대체 텍스트 → 톤(슬라이드 고유). 자르기 · 투명도 · 대체 텍스트는 공용 칸(NexaShape.imageRows - 페이지 · 시트와 같은 이름표 · 같은 값 · 어댑터 toImgModel)
@@ -2430,6 +2431,13 @@
     const b = e.target.closest("button, [data-sel]"); if (!b) return;
     const el = selEl(), s = slide();
     if (b.dataset.nxLockb && el) { toggleLock(); return; }  // 자물쇠 단추(패널 머리 오른쪽)
+    if (b.dataset.sercolor != null && el && el.type === "chart" && window.NexaColor) {  // 차트 계열 색 - 그 계열만(빈 값 = 기본 색 · 실행 취소 한 단계)
+      const i = +b.dataset.sercolor, id = el.id;
+      NexaColor.open(b, { value: b.dataset.now || "", groups: (S.tokens && S.tokens.groups) || {}, color: (c) => Render.color(c), allowNone: true, noneLabel: "기본 색",
+        onPick: (v) => { const x = elById(id); if (!x || x.locked) return; const c = NexaShape.seriesColors(x.colors, i, v || ""); if (JSON.stringify(c) === JSON.stringify(x.colors || null)) return; snapshot(); if (c) x.colors = c; else delete x.colors; afterChange(); } });
+      return;
+    }
+    if (b.dataset.sercolorReset && el && el.type === "chart") { if (!el.colors || el.locked) return; snapshot(); delete el.colors; afterChange(); return; }  // 계열 색 모두 기본으로
     if (b.dataset.bgimg) { slideBgImage(); return; }
     if (b.dataset.bgkind) {  // 배경 종류 - 단색 ← 그라데이션의 첫 색(그림이면 기본) · 그라데이션 ← 지금 단색에서 primary 로 · 그림 = 파일 고르기
       const k = b.dataset.bgkind, cur = Render.bgSpec(s.bg).kind, kind = cur === "image" || cur === "gradient" ? cur : "solid";
@@ -3408,6 +3416,17 @@
     return { type: "chart", chart: kind, x: 340, y: 180, w: 600, h: 360, size: 14, categories: ["1분기", "2분기", "3분기", "4분기"],
       series: pie ? [{ name: "비중", values: [35, 25, 25, 15] }] : kind === "combo" ? [{ name: "매출", values: [120, 150, 110, 180] }, { name: "성장률", values: [0.05, 0.25, -0.27, 0.64] }] : [{ name: "계열 1", values: [120, 150, 110, 180] }, { name: "계열 2", values: [80, 95, 130, 140] }], labels: pie,
       ...(kind === "combo" ? { lineSeries: ["성장률"], secondaryAxis: true, numFmt2: "0%" } : {}) };  // 콤보 기본 = 마지막 계열을 보조 축의 선으로
+  }
+  /** 차트 기본 계열 색 - render.js CHART_PALETTE 와 같은 값(칸의 견본 표시용 · 저장하지 않는다 - nexa_props_check 가 대조) */
+  const CHART_PAL = ["primary", "#4C7A9E", "#E0A458", "#7BAE7F", "#B57BA6", "#8C8C8C", "#D97B66", "#5FA8A3"];
+  /** 차트 '계열 색' 칸(0.26.58 - 시트 차트와 같은 꼴 · 이름표 · 공용 NexaShape.seriesRow) - 계열(원형 · 도넛 = 범주)마다 색 단추 하나(12개까지 · 시트와 같다).
+   *  값 = colors[i](테마 색 이름 또는 #hex - render.js chartColor 가 읽는 그대로 · 빈 자리 = 기본 팔레트) · 고르기 = 공용 색 창(속성 칸 [색…] 과 같은 테마 색 + 표준 색 + 직접) */
+  function chartSerRow(el) {
+    let d = null; try { d = Render.chartData(el); } catch (e) { d = null; }
+    const pie = el.chart === "pie" || el.chart === "doughnut", names = d ? (pie ? d.cats : d.series.map((x) => x.name)) : [], cs = Array.isArray(el.colors) ? el.colors : [];
+    const items = names.slice(0, 12).map((nm, i) => { const c = typeof cs[i] === "string" ? cs[i] : "", shown = Render.color(c || CHART_PAL[i % CHART_PAL.length]) || "#888888";
+      return `<button type="button" class="nx-ser-b" data-sercolor="${i}" data-now="${esc(c)}" title="${esc(nm)}" aria-label="${esc(nm)}"><i style="background:${esc(shown)}"></i></button>`; });
+    return NexaShape.seriesRow(items, { reset: cs.some(Boolean) ? `<button type="button" class="chip sm" data-sercolor-reset="1" title="계열 색을 모두 기본 색(팔레트)으로">기본 색으로</button>` : "" });
   }
   const chartToText = (el) => ["범주 | " + (el.series || []).map((s) => s.name || "").join(" | "), ...(el.categories || []).map((c, i) => [c, ...(el.series || []).map((s) => (s.values || [])[i] == null ? "" : (s.values || [])[i])].join(" | "))].join("\n");
   function textToChart(t, el) {  // 첫 줄 = "범주 | 계열 이름…", 다음 줄들 = "범주 | 값…" (빈 값 = 없음)

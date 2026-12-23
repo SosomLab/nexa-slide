@@ -156,7 +156,8 @@
     const chk = (k, on, label) => `<label style="color:inherit"><input type="checkbox" data-d="${k}"${on ? " checked" : ""}> ${esc(label)}</label>`;
     const legend = d.legend || (data.series.length > 1 || pie ? "bottom" : "none");
     const n = pie ? data.categories.length : data.series.length, names = pie ? data.categories : data.series.map((s) => s.name);
-    const colors = Array.from({ length: Math.min(n, 12) }, (_, i) => { const c = (Array.isArray(d.colors) && d.colors[i]) || PALETTE[i % PALETTE.length]; return `<input type="color" data-d="c-color" data-i="${i}" value="${esc(/^#[0-9a-fA-F]{6}$/.test(c) ? c : PALETTE[i % PALETTE.length])}" title="${esc(names[i] || "")}">`; }).join("");
+    // 계열 색 = 공용 칸(NexaShape.seriesRow - 슬라이드 차트와 같은 꼴 · 이름표) · 시트는 계열마다 색 입력(data-d="c-color" 그대로)
+    const colors = Array.from({ length: Math.min(n, 12) }, (_, i) => { const c = (Array.isArray(d.colors) && d.colors[i]) || PALETTE[i % PALETTE.length]; return `<input type="color" data-d="c-color" data-i="${i}" value="${esc(/^#[0-9a-fA-F]{6}$/.test(c) ? c : PALETTE[i % PALETTE.length])}" title="${esc(names[i] || "")}">`; });
     return `<div class="sec" data-dsec="1"><h3>차트 <span class="hint">${esc(id)} · XLSX 는 엑셀 차트(편집 가능)</span>${root.NexaShape && root.NexaShape.lockBtn ? root.NexaShape.lockBtn(!!d.locked) : ""}</h3><div class="pp">
         <label>이름(id)</label><input type="text" data-d="id" value="${esc(id)}" spellcheck="false" title="요청 대상 id - 탭 안에서 겹치지 않게">
         <label>종류</label>${sel("c-chart", kinds().map(([k, , l]) => [k, l]), kind)}
@@ -174,7 +175,7 @@
         <label>보조 축</label>${chk("c-secondaryAxis", !!d.secondaryAxis, "선은 오른쪽 축")}
         ${d.secondaryAxis ? `<label>보조 제목</label>${txt("c-axisTitle2", d.axisTitle2)}<label>보조 형식</label>${txt("c-numFmt2", d.numFmt2, "0% · #,##0")}` : ""}` : ""}
         <label>글자 크기</label><input type="number" min="6" max="40" data-d="c-size" value="${esc(d.size || "")}" placeholder="12">
-        ${n ? `<label>계열 색</label><div style="display:flex;flex-wrap:wrap;gap:4px">${colors}</div>` : ""}
+        ${n && root.NexaShape && root.NexaShape.seriesRow ? root.NexaShape.seriesRow(colors) : n ? `<label>계열 색</label><div class="nx-ser">${colors.join("")}</div>` : ""}
         <label>고정 칸</label><input type="text" data-d="at" value="${esc(d.at || "A1")}" spellcheck="false" title="차트 왼쪽 위가 붙는 칸">
         <label>칸 안 위치</label><div class="two"><input type="number" data-d="dx" value="${esc(+d.dx || 0)}" title="가로 px"><span>,</span><input type="number" data-d="dy" value="${esc(+d.dy || 0)}" title="세로 px"></div>
         ${NexaShape.sizeRows({ w: +d.w || 480, h: +d.h || 288 }, { unit: "px", ed: "sheet", kind: "chart", min: 40, attr: (k) => `data-d="${k}"` })}
@@ -201,7 +202,7 @@
     if (f === "lineSeries") { const v = t.value.split(",").map((s) => s.trim()).filter(Boolean).map((s) => (/^\d+$/.test(s) ? +s : s)); edit((d) => put(d, "lineSeries", v.length ? v : undefined)); return true; }
     if (f === "color") {
       const i = +t.dataset.i, v = String(t.value).toUpperCase();
-      edit((d) => { const c = Array.isArray(d.colors) ? d.colors.slice() : []; while (c.length < i) c.push(PALETTE[c.length % PALETTE.length]); c[i] = v; d.colors = c; });
+      edit((d) => { const c = root.NexaShape && root.NexaShape.seriesColors ? root.NexaShape.seriesColors(d.colors, i, v, (j) => PALETTE[j % PALETTE.length]) : null; if (c) d.colors = c; else delete d.colors; });  // 공용 규칙(모자란 앞자리 = 기본 팔레트 색 - 전과 같다)
       return true;
     }
     if (["title", "axisTitle", "axisTitle2", "catTitle", "numFmt", "numFmt2"].includes(f)) { const v = t.value.trim(); edit((d) => put(d, f, v || undefined)); return true; }
