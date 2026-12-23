@@ -1,4 +1,4 @@
-// 속성 패널 공용 칸(0.26.56 · nexa-shape.js sizeRows · bindSize · orderRow · orderCan · lockOn · lockedSize) 시험 - 화면 · 서버 없이 node 로(가짜 localStorage · 가짜 DOM 조각 · 원문 배선 검사).
+// 속성 패널 공용 칸(0.26.56 · nexa-shape.js sizeRows · bindSize · orderRow · orderCan · lockOn · lockedSize · 0.26.58 잠금 lockBtn · lockPanel · 굵기 lwPt/lwPx · 계열 색 seriesRow) 시험 - 화면 · 서버 없이 node 로(가짜 localStorage · 가짜 DOM 조각 · 원문 배선 검사).
 // node studio/tests/nexa_props_check.js
 const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "..");
 const store = new Map();
@@ -118,5 +118,122 @@ const NEW = ["가로세로 비율 고정", "원본 크기 확인 중", "배치 �
 const miss = NEW.filter((k) => !en.includes(JSON.stringify(k) + ":"));
 eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
 
+// ---- 8. 0.26.58 - 개체 잠금(세 편집기 공용 lockBtn · lockPanel · menu lock · lockExtra · lockCommand) · 슬라이드 굵기 pt(lwPt · lwPx) · 차트 계열 색(seriesRow · seriesColors)
+{
+  const b0 = S.lockBtn(false), b1 = S.lockBtn(true, { attr: 'data-x="1"' });
+  eq("lockBtn - 단추 · 선택자 · 눌림(aria-pressed) · title · 인라인 SVG · 덧붙인 속성",
+    [/^<button type="button" class="nx-lockb" data-nx-lockb="1"/.test(b0), /class="nx-lockb on"/.test(b1), /aria-pressed="false"/.test(b0), /aria-pressed="true"/.test(b1), b0.includes('title="잠금 - 옮기기·크기·지우기를 막음"'), /<svg class="nx-lock-i"[^>]*aria-hidden="true"/.test(b0), b1.includes('data-x="1"')],
+    [true, true, true, true, true, true, true]);
+  eq("lockIcon - 잠김은 몸통이 찬다 · 풀림은 비어 있다", [/fill:currentColor/.test(S.lockIcon(true)), /fill:none;stroke/.test(S.lockIcon(false))], [true, true]);
+  // 메뉴 - 지우기 뒤 '잠금' / '잠금 풀기' · 잠기면 순서 · 맞춤 · 채움 꺼짐 · 복제 · 잠금 풀기는 켜짐
+  const fn = () => {}, lockAct = () => {}, al = S.alignMenu({ n: 2 });
+  const mu = S.menu({ shape: "rect", w: 10, h: 10 }, { title: "t", kind: "shape", set: fn, dup: fn, del: null, order: fn, align: al, locked: true, lock: lockAct });
+  const lab = mu.filter((x) => x && x.label), byL = (l) => lab.find((x) => x.label === l) || {};
+  eq("menu(잠김) - 잠금 풀기 켜짐 · 지우기 없음 · 복제 켜짐 · 순서 · 맞춤 › · 채움 꺼짐",
+    [!!byL("잠금 풀기").act && !byL("잠금 풀기").disabled, !lab.some((x) => x.label === "지우기"), !byL("복제").disabled, !!byL("맨 앞으로").disabled, !!byL("맞춤").disabled, !!byL("채움 - 흰색").disabled, lab.findIndex((x) => x.label === "잠금 풀기") === lab.findIndex((x) => x.label === "복제") + 1],
+    [true, true, true, true, true, true, true]);
+  const mu2 = S.menu({ shape: "rect", w: 10, h: 10 }, { title: "t", kind: "shape", set: fn, dup: fn, del: fn, order: fn, lock: lockAct });
+  eq("menu(풀림) - 지우기 바로 뒤 '잠금' · 다른 항목 켜짐 · lock 이 없으면 항목 없음",
+    [mu2.filter((x) => x && x.label).map((x) => x.label).slice(0, 3), mu2.filter((x) => x && x.disabled).length, S.menu({ shape: "rect", w: 1, h: 1 }, { title: "t", set: fn }).some((x) => x && /^잠금/.test(x.label || ""))],
+    [["복제", "지우기", "잠금"], 0, false]);
+  eq("lockExtra - 잠기면 바꾸는 항목 끔 · keep · 머리 · 구분선 그대로 · 풀리면 그대로",
+    S.lockExtra([{ label: "a", act: fn }, { label: "b", keep: true, act: fn }, "-", { h: "머리" }, { label: "c", sub: [] }], true).map((x) => (typeof x === "string" ? x : !!x.disabled)).concat(S.lockExtra([{ label: "a", act: fn }], false).map((x) => !!x.disabled)),
+    [true, false, "-", false, true, false]);
+  const fake = (attrs) => ({ disabled: false, matches: (sel) => sel.split(",").some((s) => attrs.includes(s.trim().slice(1, -1))) });
+  const ctl = [fake([]), fake(["data-nx-lockb"]), fake(["data-copy"]), fake(["data-nx-keep"]), fake([])], cls = new Set();
+  const host = { querySelectorAll: () => ctl, classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) } };
+  eq("lockPanel - 칸을 끄되 자물쇠 · 복사 · keep 은 남긴다 · 표시 클래스 · 풀리면 아무것도 끄지 않는다",
+    [S.lockPanel(host, true), ctl.map((c) => c.disabled), cls.has("nx-lockedp"), S.lockPanel(host, false), cls.has("nx-lockedp"), S.lockPanel(null, true)],
+    [2, [true, false, false, false, true], true, 0, false, 0]);
+  const c0 = S.lockCommand({ n: 0 }), c1 = S.lockCommand({ n: 2, on: true, run: fn });
+  eq("lockCommand - id lock · 이름 = 지금 상태 · 고른 것이 없으면 disabled + 까닭", [c0.id, c0.label, c0.disabled, !!c0.why, c1.label, c1.disabled, c1.group], ["lock", "잠금", true, true, "잠금 풀기", false, "개체"]);
+
+  // 굵기 px ↔ pt
+  eq("lwPt - 1 · 1.5 · 2 · 3 · 4px → pt(소수 둘째 자리)", [1, 1.5, 2, 3, 4].map(S.lwPt), [0.75, 1.13, 1.5, 2.25, 3]);
+  eq("lwPx(옛 값 없음) - 0.5 · 0.75 · 1 · 1.5 · 2.25 · 3pt → px", [0.5, 0.75, 1, 1.5, 2.25, 3].map((p) => S.lwPx(p)), [0.67, 1, 1.33, 2, 3, 4]);
+  eq("왕복 - 기존 px 를 그대로 보이고 같은 pt 를 다시 고르면 옛 px 그대로(1 · 1.5 · 2 · 3 · 4px)", [1, 1.5, 2, 3, 4].map((px) => S.lwPx(S.lwPt(px), px)), [1, 1.5, 2, 3, 4]);
+  eq("왕복 - 다른 pt 를 고르면 새 px · 잘못된 값은 옛 값", [S.lwPx(1.5, 1), S.lwPx(0.75, 3), S.lwPx("x", 2)], [2, 1, 2]);
+
+  // 계열 색
+  const sr = S.seriesRow(["<i>a</i>", "<i>b</i>"], { reset: "<b>r</b>" });
+  eq("seriesRow - 이름표 '계열 색' · 공용 묶음 .nx-ser · 단추 · 되돌리기 · 비면 없음", [sr, S.seriesRow([])], ['<label>계열 색</label><div class="nx-ser"><i>a</i><i>b</i><b>r</b></div>', ""]);
+  eq("seriesColors - 그 자리만 · 앞자리는 빈 값(기본 색) · 끝 빈 자리 줄임 · 모두 비면 null · 시트는 pad(팔레트)",
+    [S.seriesColors(null, 2, "#FF0000"), S.seriesColors(["a", "b"], 1, ""), S.seriesColors(["a"], 0, ""), S.seriesColors(["a", "", "c"], 2, ""), S.seriesColors([], 1, "#111111", (j) => "P" + j)],
+    [["", "", "#FF0000"], ["a"], null, ["a"], ["P0", "#111111"]]);
+}
+// ---- 9. 0.26.58 배선 - 세 편집기 잠금 · 슬라이드 굵기 pt · 계열 색(원문 검사)
+{
+  const st2 = read("studio.js"), pg2 = read("page.js"), sj = read("sheet.js"), sd = read("sheetside.js"), sc = read("sheetchart.js"), ob = read("nexa-objects.js"), cs2 = read("nexa-shell.css"), rj = read("render.js");
+  eq("rules() 에 locked - 슬라이드 · 페이지 · 시트(그림 · 도형 · 선 · 차트 네 갈래)",
+    [/rules: \(id\) => \{ const x = elById\(id\) \|\| \{\}; return \{ locked: !!x\.locked/.test(st2), /rot: lined\(o\) \? 0 : \+o\.rot \|\| 0, locked: !!o\.locked \}/.test(pg2), (sj.match(/locked: lk \}/g) || []).length],
+    [true, true, 4]);
+  eq("회전 손잡이 - 잠긴 개체는 대상이 아니다(세 편집기)",
+    [/if \(!el \|\| el\.locked \|\| !ROTATABLE\(el\)/.test(st2), /return o && !o\.locked \? \{ id: o\.id, el, rot/.test(pg2), /o\.type === "shape" && !o\.locked \? \{ id, el, rot/.test(sj)], [true, true, true]);
+  eq("지우기 - 시트 drawDelete 가 잠긴 것을 뺀다 · 페이지 changeObj/changeObjs 가 막는다 · 메뉴 지우기 없음(세 편집기)",
+    [/ids = new Set\(all\.filter\(\(id\) => !drawLocked\(id\)\)\)/.test(sj), /if \(why !== "lock" && objLocked\(id\)\) \{ toast\(LOCK_SAY\); return; \}/.test(pg2), /ids = ids\.filter\(\(id\) => !objLocked\(id\)\)/.test(pg2),
+      /del: lk \? null : \(\) => delEl\(\)/.test(st2), /del: o\.locked \? null :/.test(pg2), /del: locked \? null : \(\) => drawAct\("del"\)/.test(sd)], [true, true, true, true, true, true]);
+  eq("패널 입력 - 공용 bind 의 locked · 시트 drawEdit 가 잠긴 것을 건너뛴다 · 페이지 onPropsChange · 시트 drawChange 가 막는다",
+    [/locked: \(id\) => objLocked\(id\)/.test(pg2), /locked: \(id\) => X\(\)\.drawLocked\(id\)/.test(sd), /if \(!ids\.has\(id\) \|\| d\.locked\) return;/.test(sd), /if \(po && objLocked\(po\.dataset\.po\)\)/.test(pg2), /every\(\(\[, d\]\) => d\.locked\)\) \{ x\.toast/.test(sd)],
+    [true, true, true, true, true]);
+  eq("맞춤 · 순서 - 잠긴 것은 빼고(세 편집기)",
+    [/const alignEls = \(\) => selEls\(\)\.filter\(\(x\) => !x\.locked && !isLine\(x\)\);/.test(st2), /return o && !o\.locked && !lined\(o\) && o\.rel !== "para"/.test(pg2), /return !!d && !d\.locked && !\(d\.type === "shape"/.test(sj),
+      /\.filter\(\(x\) => !objLocked\(x\)\)\), on = \(x\) => ids\.has\(x\.id\)/.test(pg2), /\.filter\(\(id\) => !x\.drawLocked\(id\)\)\); if \(!ids\.size\) return;/.test(sd)], [true, true, true, true, true]);
+  eq("패널 머리 자물쇠 + 칸 끄기 - 슬라이드(옛 스위치 없음) · 페이지 그림 · 도형 · 시트 그림 · 도형 · 여럿 · 차트",
+    [/<span class="id">\$\{esc\(el\.id\)\}<\/span>\$\{NexaShape\.lockBtn\(!!el\.locked\)\}/.test(st2), /<label class="switch" title="잠금 - 끌기·삭제 막기">/.test(st2), (pg2.match(/NexaShape\.lockBtn\(!!o\.locked\)/g) || []).length, (sd.match(/NexaShape\.lockBtn\(/g) || []).length, /root\.NexaShape\.lockBtn\(!!d\.locked\)/.test(sc),
+      /NexaShape\.lockPanel\(P, selEls\(\)\.every\(\(x\) => x\.locked\)\)/.test(st2), /NexaShape\.lockPanel\(box\.querySelector\("\[data-po-sec\]"\), true\)/.test(pg2), /NexaShape\.lockPanel\(box\.querySelector\("\[data-dsec\]"\), true\)/.test(sd)],
+    [true, false, 2, 3, true, true, true, true]);
+  eq("자물쇠 단추 · 메뉴 · 기능 찾기 → 한 함수(슬라이드 toggleLock · 페이지 objLock · 시트 drawLock)",
+    [/b\.dataset\.nxLockb && el\) \{ toggleLock\(\)/.test(st2), /if \(f === "lock"\) toggleLock\(\);/.test(st2), /locked: lk, lock: \(\) => toggleLock\(\)/.test(st2), /NexaShape\.lockCommand\(\{ n: edit \? sel : 0/.test(st2),
+      /if \(pp\) objLock\(pp\.dataset\.po\)/.test(pg2), /lock: \(\) => objLock\(id\)/.test(pg2), /NexaShape\.lockCommand\(\{ n: lkIds\.length, on: !!S\.obj && objLocked\(S\.obj\), run: \(\) => objLock\(S\.obj\)/.test(pg2),
+      /if \(b\.dataset\.nxLockb\) return x\.drawLock\(\);/.test(sd), /locked, lock: \(\) => x\.drawLock\(\)/.test(sd), /run: \(\) => drawLock\(\) \}\)/.test(sj), /drawLock, drawLocked,/.test(sj)],
+    [true, true, true, true, true, true, true, true, true, true, true]);
+  eq("손잡이 흐리게 - 공용 attach 가 nx-locked · 시트 손잡이 상자 · 공용 CSS(손잡이 감춤 · 점선)",
+    [/if \(rules\(id\)\.locked\) el\.classList\.add\("nx-locked"\)/.test(ob), /box\.classList\.toggle\("nx-locked", drawLocked\(one\.dataset\.did\)\)/.test(sj), /\.nx-sel\.nx-locked \.nx-h, \.nx-sel\.nx-locked \.pg-rot, #drawHandles\.nx-locked \{ display: none !important; \}/.test(cs2), /\.pg-obj\.sel\.nx-locked, #draws \.drw\.on\.nx-locked \{ outline-style: dashed; \}/.test(cs2)],
+    [true, true, true, true]);
+  eq("글 고치기 - 잠긴 글 상자(페이지) · 도형(시트)은 막는다(슬라이드 startEdit 과 같다)",
+    [/if \(o\.locked\) body\.setAttribute\("contenteditable", "false"\)/.test(pg2), /SHAPE_LINES\.includes\(d\.shape\) \|\| !el \|\| d\.locked\) return false;/.test(sj), /function startEdit\(el\) \{\n    if \(!el \|\| el\.locked/.test(st2)], [true, true, true]);
+  // F - 슬라이드 굵기 pt
+  eq("슬라이드 굵기 - 어댑터 lwPt/lwPx · 패널 '굵기(pt)'(lwUnit px 없음) · 메뉴 단위 pt · 서식 줄 두께(pt) · 선 모양 lwPx · 액자 테두리(pt)",
+    [(st2.match(/NexaShape\.lwPt\(x\.(width|strokeWidth)\)/g) || []).length, (st2.match(/NexaShape\.lwPx\(l\.w, x\.(width|strokeWidth)\)/g) || []).length, /lwUnit: "px"/.test(st2), /rotate: selEls\(\)\.every\(ROTATABLE\), unit: "px"/.test(st2),
+      /data-f="width" value="\$\{NexaShape\.lwPt\(el\.width \|\| 2\)\}" title="두께\(pt\)"/.test(st2), /NexaShape\.lwPx\(\+t\.value, x\.width\)/.test(st2), /NexaShape\.lwPx\(\+v\.w, old\)/.test(st2), /<label>테두리\(pt\)<\/label>[^\n]*data-lwpt="1"/.test(st2), /title="두께\(px\)"/.test(st2)],
+    [2, 2, false, false, true, true, true, true, false]);
+  // H - 계열 색
+  const pal = (s, re) => { const m = re.exec(s); return m ? m[1] : null; };
+  eq("슬라이드 계열 색 - 공용 seriesRow · 단추 data-sercolor · 공용 색 창 · seriesColors · 기본 색으로 · 팔레트 = render.js 와 같다 · 옛 안내 글 없음",
+    [/NexaShape\.seriesRow\(items, \{ reset:/.test(st2), /data-sercolor="\$\{i\}"/.test(st2), /noneLabel: "기본 색"/.test(st2), /NexaShape\.seriesColors\(x\.colors, i, v \|\| ""\)/.test(st2), /data-sercolor-reset="1"/.test(st2),
+      pal(st2, /const CHART_PAL = (\[[^\]]*\]);/) === pal(rj, /const CHART_PALETTE = (\[[^\]]*\]);/), /색은 \\`colors\\` \(요소 JSON/.test(st2)],
+    [true, true, true, true, true, true, false]);
+  eq("시트 계열 색 - 공용 seriesRow · seriesColors(pad = 팔레트 - 전과 같은 값) · data-d=c-color 그대로",
+    [/root\.NexaShape\.seriesRow\(colors\)/.test(sc), /root\.NexaShape\.seriesColors\(d\.colors, i, v, \(j\) => PALETTE\[j % PALETTE\.length\]\)/.test(sc), /data-d="c-color" data-i="\$\{i\}"/.test(sc)], [true, true, true]);
+  const NEW2 = ["잠금", "잠금 풀기", "잠금 - 옮기기·크기·지우기를 막음", "잠금을 풀었습니다", "잠갔습니다 - 옮기기·크기·지우기를 막습니다", "잠긴 개체입니다 - 잠금을 풀어야 고칠 수 있습니다", "개체를 고른 뒤 쓸 수 있습니다",
+    "두께(pt)", "테두리(pt)", "액자 두께(pt) - 비우면 수준(약 2.25·중 4.5·강 7.5)", "계열 색", "기본 색", "기본 색으로", "계열 색을 모두 기본 색(팔레트)으로", "빈 값·글자는 없는 값. 데이터는 종류가 바뀌어도 그대로.", "굵기(pt)"];
+  eq("i18n - 0.26.58 새 글이 영어 사전에", NEW2.filter((k) => !en.includes(JSON.stringify(k) + ":")), []);
+}
+// ---- 10. 슬라이드 어댑터 굵기 왕복(toShape · fromShape 를 떼어 돌린다 - 저장 px 그대로 · 패널 pt)
+{
+  const vm = require("vm"), src = read("studio.js");
+  const grab = (s, name) => { const i = s.indexOf(`function ${name}(`); if (i < 0) return ""; let d = 0; const j = s.indexOf("{", i); for (let k = j; k < s.length; k++) { if (s[k] === "{") d++; else if (s[k] === "}") { d--; if (!d) return s.slice(i, k + 1); } } return ""; };
+  const ctx = { console }; ctx.window = ctx; vm.createContext(ctx);
+  vm.runInContext(read("nexa-shape.js"), ctx);
+  vm.runInContext(`const Render = { lineBox: (e) => e };
+    const isLine = (e) => e && (e.type === "line" || e.type === "arrow");
+    function boxOf(el) { return isLine(el) ? Render.lineBox(el) : el; }
+    const hasFill = (x) => ["rect", "ellipse", "pill", "text", "plan", "shape"].includes(x.type);
+    const hasStroke = (x) => ["rect", "ellipse", "pill", "text", "shape"].includes(x.type);
+    const ROTATABLE = (x) => !isLine(x) && !["table", "plan-table", "table-obj", "bullets", "code", "plan"].includes(x.type);
+    const hasShadow = (x) => hasFill(x) || x.type === "image";
+    const NexaShape = window.NexaShape;
+    ${grab(src, "toShape")}
+    ${grab(src, "fromShape")}
+    ${grab(src, "imgBorderable")}
+    window.T = { toShape, fromShape };`, ctx);
+  const T = ctx.T, SS = ctx.NexaShape, cl = (o) => JSON.parse(J(o));
+  const rect = { type: "rect", x: 0, y: 0, w: 100, h: 50, stroke: "#333333", strokeWidth: 1.5 }, ln = { type: "line", x1: 0, y1: 0, x2: 10, y2: 0, width: 3 };
+  eq("toShape - 패널에는 pt(1.5px = 1.13pt · 3px = 2.25pt)", [T.toShape(rect).line.w, T.toShape(ln).line.w], [1.13, 2.25]);
+  const put = (el, k, v) => T.fromShape(cl(el), SS.apply(T.toShape(el), k, v));
+  eq("fromShape - 손대지 않으면 그대로 · 같은 pt 를 다시 고르면 옛 px · 색만 바꿔도 굵기 그대로",
+    [J(T.fromShape(cl(rect), T.toShape(rect))) === J(rect), put(rect, "lw", 1.13).strokeWidth, put(ln, "lw", 2.25).width, put(rect, "lc", "#ff0000").strokeWidth, put(ln, "lc", "#ff0000").width], [true, 1.5, 3, 1.5, 3]);
+  eq("fromShape - 다른 pt 를 고르면 px = pt ÷ 0.75(1.5pt = 2px · 0.5pt = 0.67px)", [put(rect, "lw", 1.5).strokeWidth, put(ln, "lw", 0.5).width], [2, 0.67]);
+}
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
 if (bad) process.exit(1);
