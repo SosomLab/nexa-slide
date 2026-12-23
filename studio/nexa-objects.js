@@ -494,7 +494,8 @@
         }
         // 맞춤 안내선(0.26.57) - 격자 뒤에 끄는 변을 목표선 · 이웃의 너비 · 높이에 붙인다(옮기기와 같은 목표 · 같은 허용 범위). Ctrl · 선 · 돌린 개체 · 옵션에서 끈 때는 붙이지 않는다
         drag.lines = null;
-        if (o.guides && !fr && !r.line && !(rot % 360) && guidesOn()) {
+        if (drag.gon === undefined) drag.gon = !!o.guides && guidesOn();  // 옵션은 끌기 시작 때 한 번 읽는다
+        if (drag.gon && !fr && !r.line && !(rot % 360)) {
           const s0 = drag.start.get(id);
           if (!drag.rt) {  // 끌기 시작 때 한 번 - 목표(o.box 의 좌표 공간)와 rect → box 어긋남
             const b0 = o.box ? o.box(id) : null; drag.roff = b0 ? { x: b0.x - s0.x, y: b0.y - s0.y } : { x: 0, y: 0 };
@@ -510,7 +511,8 @@
         }
         return [{ id, rect }];
       }
-      const free = e.ctrlKey || e.metaKey, gon = !!o.guides && guidesOn();  // gon = 맞춤 안내선(옵션 '편집' 탭 - 끄면 격자만)
+      if (drag.gon === undefined) drag.gon = !!o.guides && guidesOn();  // 맞춤 안내선(옵션 '편집' 탭 - 끄면 격자만) · 끌기 시작 때 한 번
+      const free = e.ctrlKey || e.metaKey, gon = drag.gon;
       if (gon && !free) {  // 안내선·붙음(슬라이드의 스마트 가이드와 같은 규칙) - 움직이는 (묶음) 상자의 왼쪽·가운데·오른쪽(위·가운데·아래)을 목표선에 · Ctrl = 붙지 않음 · Shift 로 잠근 축은 그대로
         if (!drag.gb) {  // 끌기 시작 때 한 번 - 묶음 상자와 목표선(같은 좌표 공간: o.box - 없으면 rect) · 같은 간격 후보는 가까운 40개
           const bs = drag.ids.map((id) => (o.box ? o.box(id) : drag.start.get(id))).filter(Boolean);

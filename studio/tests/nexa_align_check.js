@@ -72,7 +72,7 @@ eq("슬라이드 목표 = 한 함수(공용 배선 guides · 표 끌기 옛 길)
   !/const tx = \[\[0, "edge"\]/.test(st)], [true, true, true, true, true, true]);
 eq("슬라이드 규칙 - 크기 조절 안내선이 보는 비율 · 최소 4 · 선 · 돌림(resizeRect 와 같은 그림 규칙)", /ratio: x\.type === "image" \|\| x\.type === "icon" \? "keep" : "shift", min: 4, line: isLine\(x\), rot: ROTATABLE\(x\) \? \+x\.rot \|\| 0 : 0/.test(st), true);
 eq("공용 attach - 크기 조절 뒤 resizeSnap(Ctrl · 선 · 돌림 · 옵션 끔 제외) · 옮기기 가까운 40개 · 옵션 끔이면 격자만 · 표 끌기 옛 길도 옵션",
-  [/if \(o\.guides && !fr && !r\.line && !\(rot % 360\) && guidesOn\(\)\) \{/.test(ob), /resizeSnap\(\{ x: rect\.x \+ f\.x/.test(ob), /nearTargets\(o\.guides\(drag\.ids\), drag\.gb, 40\)/.test(ob), /free: free \|\| !gon,/.test(ob), /const gfree = free \|\| !NexaObjects\.guidesOn\(\);/.test(st)], [true, true, true, true, true]);
+  [/drag\.gon = !!o\.guides && guidesOn\(\);[^\n]*\n\s*if \(drag\.gon && !fr && !r\.line && !\(rot % 360\)\) \{/.test(ob), /resizeSnap\(\{ x: rect\.x \+ f\.x/.test(ob), /nearTargets\(o\.guides\(drag\.ids\), drag\.gb, 40\)/.test(ob), /free: free \|\| !gon,/.test(ob), /const gfree = free \|\| !NexaObjects\.guidesOn\(\);/.test(st)], [true, true, true, true, true]);
 
 // ---- 4. 옵션 '편집' 탭 · 맞춤 안내선
 {
