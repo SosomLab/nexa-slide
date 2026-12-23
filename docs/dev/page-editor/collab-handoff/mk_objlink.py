@@ -4,7 +4,7 @@
 # 덮는 것(단계 이름 머리 = [편집기] · 번호 = 요청 단계 ①~⑩):
 #   ① 링크 칸(input[data-nx-link] · .nx-linkrow · [열기] button[data-nx-linkopen][data-nx-keep]) 입력 → 저장 필드 link · www. → https:// · data-link 속성 · 빈 값 = 키 삭제
 #   ② javascript: · data: · file: 거절 → link 없음 · 칸 되돌림(NexaShape.linkSafe 도 "")
-#   ③ 문서 안 #대상 - 페이지는 없는 대상 거절(P.refTarget) · 슬라이드 · 시트는 저장 때 확인 없음(코드 그대로 - 열 때 알림)
+#   ③ 문서 안 #대상 - 세 편집기 모두 없는 대상 거절(공용 linkWhy + bindLink check · 3931576) · 칸은 원래 값으로
 #   ④ [열기] 꺼짐(링크 없음) / 켜짐 · Ctrl+누르기(CDP modifiers 2) = 바깥 주소 window.open(주소, '_blank', 'noopener')(가로채 인자 확인) · 문서 안 = 이동 · 그냥 누르기 = 고르기만
 #   ⑤ 잠긴 개체 → 칸 disabled · [열기] 켜짐(열림) · 다른 길로 온 change 도 고치지 않음(페이지 · 시트) · 기능 찾기 objLink 꺼짐
 #   ⑥ 기능 찾기 objLink('개체 링크…') → 속성 탭 링크 칸에 초점 · 잠긴 것 · 선 · 여럿(시트)은 꺼짐
@@ -206,11 +206,11 @@ def slide_steps():
              pre=r"""return (await pick1('R1'))||J({sel:S.sel});"""),
         step(a, "② R1 칸에 javascript:alert(1) · data:text/html · file:/// → 저장하지 않음(link 없음 · 칸 빈 값으로 되돌림 · data-link 없음) · NexaShape.linkSafe 거르기(http(s) · mailto · #x 통과 · www. → https://)",
              sub(REJECT, E, "R1", H_), pre=r"""return (await pick1('R1'))||J({sel:S.sel});"""),
-        step(a, "③ 문서 안 대상 - #99(없는 슬라이드)도 저장됨(코드: 슬라이드는 저장 때 대상 확인 없음) · [열기] → 그 자리(S.cur 0 · '없는 슬라이드' 알림) / #s2(슬라이드 id) → [열기] → 2장 · 빈 값으로 지움",
+        step(a, "③ 문서 안 대상 - #99(없는 슬라이드) 거절(3931576 · '그런 슬라이드가 없습니다' · link 없음 · [열기] 꺼짐 · S.cur 0) / #s2(슬라이드 id) → [열기] → 2장 · 빈 값으로 지움",
              r"""const r={}; r.a=await SETL('#99'); r.l1=LKV(E('R1')); r.o1=await OPENB(); await w(300); r.cur1=S.cur;
 r.b=await SETL('#s2'); r.l2=LKV(E('R1')); r.o2=await OPENB(); await w(600); r.cur2=S.cur;
 await base(1); await pickEls(['R1']); blur(); r.c=await SETL(''); r.l3=LKV(E('R1'));
-return (r.a&&r.l1==='#99'&&r.o1&&r.cur1===0&&r.b&&r.l2==='#s2'&&r.o2&&r.cur2===1&&r.c&&r.l3==='-')||J(r);""",
+return (r.a&&r.l1==='-'&&!r.o1&&r.cur1===0&&r.b&&r.l2==='#s2'&&r.o2&&r.cur2===1&&r.c&&r.l3==='-')||J(r);""",
              pre=r"""return (await pick1('R1'))||J({sel:S.sel});"""),
         step(a, "④-1 [열기] - 링크 없는 R1 = 꺼짐 · R2(https://ext.example.com) = 켜짐 → 누름 → window.open(주소, '_blank', 'noopener') 한 번",
              r"""const r={d0:LST(P()).bdis}; await pickEls(['R2']); blur(); r.st=LST(P()); WO(); r.o=await OPENB(); r.wo=WOR();
@@ -343,10 +343,10 @@ return (ok1&&r.gi.i&&r.gi.bdis===true&&r.g&&r.gl==='https://img.example.com'&&r.
              pre=r"""const ok=await pickD(['d1']); return (ok&&!DW('d1').link)||J({sel:DSEL()});"""),
         step(a, "② d1 칸에 javascript: · data: · file: → 저장하지 않음 · 칸 되돌림 · linkSafe 거르기",
              sub(REJECT, O, "d1", H_), pre=r"""const ok=await pickD(['d1']); return ok||J({sel:DSEL()});"""),
-        step(a, "③ 문서 안 칸 - #S2!B3 · #A1 저장 · #없는탭!A1 도 저장됨(코드: 시트는 저장 때 대상 확인 없음) · [열기] → 탭 그대로 · window.open 없음('찾을 수 없는 링크 대상' 알림) · 빈 값으로 지움",
+        step(a, "③ 문서 안 칸 - #S2!B3 · #A1 저장 · #없는탭!A1 거절(3931576 · '그런 탭 · 칸이 없습니다' · link 는 #A1 그대로) · [열기] → #A1 = 탭 그대로 · window.open 없음 · 빈 값으로 지움",
              r"""const r={}; r.a=await SETL('#S2!B3'); r.l1=LKV(DW('d1')); r.b=await SETL('#A1'); r.l2=LKV(DW('d1')); r.c=await SETL('#없는탭!A1'); r.l3=LKV(DW('d1'));
 WO(); r.o=await OPENB(); r.wo=WOR(); r.ti=S.ti; await tab0(); await pickD(['d1']); r.e=await SETL(''); r.l4=LKV(DW('d1')); await unsel();
-return (r.a&&r.l1==='#S2!B3'&&r.b&&r.l2==='#A1'&&r.c&&r.l3==='#없는탭!A1'&&r.o&&r.wo.length===0&&r.ti===0&&r.e&&r.l4==='-')||J(r);""",
+return (r.a&&r.l1==='#S2!B3'&&r.b&&r.l2==='#A1'&&r.c&&r.l3==='#A1'&&r.o&&r.wo.length===0&&r.ti===0&&r.e&&r.l4==='-')||J(r);""",
              pre=r"""const ok=await pickD(['d1']); return ok||J({sel:DSEL()});"""),
         step(a, "④-1 [열기] - 링크 없는 d1 = 꺼짐 · d2(바깥 주소) → window.open(주소, '_blank', 'noopener') · d3(#S2!B3) → 탭 S2(S.ti 1) · 칸 B3(r 2 · c 1)",
              r"""const r={d0:LST(SP()).bdis}; await pickD(['d2']); r.st=LST(SP()); WO(); r.o=await OPENB(); r.wo=WOR();
