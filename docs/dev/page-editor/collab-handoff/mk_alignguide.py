@@ -195,12 +195,12 @@ return (r.n===8&&J(r.dis)===J(['l:on','c:on','r:on','t:on','m:on','b:on','dx:off
              r"""const t=q('#tab-props input[data-nal-to="slide"]'); const r={sel:SELS(), dis:ALDIS(), to:t?t.checked:null}; AL('l').click(); await w(400); r.x=[E('a1').x,E('a2').x]; await undo(); r.back=[E('a1').x,E('a2').x];
 return (J(r.sel)===J(['a1','a2'])&&J(r.dis.slice(6))===J(['dx:off','dy:off'])&&r.to===false&&J(r.x)===J([100,100])&&J(r.back)===J([100,400]))||J(r);""",
              pre=r"""await base(4); return await pickEls(['a1','a2']);"""),
-        step(a, "⑮ 토글 켬 → nexa-alignTo:slide = '1' · 간격 같게 켜짐(둘이라도) · '오른쪽' → a1 x 1080 · a2 x 1160(슬라이드 오른쪽 끝) · 실행 취소 한 번 → 100 · 400",
-             r"""const t=q('#tab-props input[data-nal-to="slide"]'); if(!t) return 'no toggle'; t.click(); await w(300); const r={ls:localStorage.getItem('nexa-alignTo:slide'), dis:ALDIS().slice(6)}; AL('r').click(); await w(400); r.x=[E('a1').x,E('a2').x]; await undo(); r.back=[E('a1').x,E('a2').x];
-return (r.ls==='1'&&J(r.dis)===J(['dx:on','dy:on'])&&J(r.x)===J([1080,1160])&&J(r.back)===J([100,400]))||J(r);""",
+        step(a, "⑮ 토글 켬 → nexa-alignTo:slide = '1' · 간격 같게 켜짐(둘이라도 - ff5efd9) · 토글은 실행 취소 단계를 만들지 않음(S.undo 길이 그대로) · '오른쪽' → a1 x 1080 · a2 x 1160(슬라이드 오른쪽 끝 · 단계 +1) · 실행 취소 한 번 → 100 · 400(단계 처음 길이)",
+             r"""const t=q('#tab-props input[data-nal-to="slide"]'); if(!t) return 'no toggle'; const U=()=>window.NexaStudioLink.S.undo.length, u0=U(); t.click(); await w(300); const r={ls:localStorage.getItem('nexa-alignTo:slide'), dis:ALDIS().slice(6), du:U()-u0}; AL('r').click(); await w(400); r.du2=U()-u0; r.x=[E('a1').x,E('a2').x]; await undo(); r.back=[E('a1').x,E('a2').x]; r.du3=U()-u0;
+return (r.ls==='1'&&J(r.dis)===J(['dx:on','dy:on'])&&r.du===0&&r.du2===1&&J(r.x)===J([1080,1160])&&J(r.back)===J([100,400])&&r.du3===0)||J(r);""",
              pre=r"""await base(4); return await pickEls(['a1','a2']);"""),
-        step(a, "⑯ 토글 끔(키 지워짐) · a1 · a2 · a3 고름 → '가로 간격 같게' → a2 x 440(양 끝 그대로) · 저장 JSON 도 440 · 실행 취소 한 번 → 400 · 저장 JSON 400",
-             r"""const t=q('#tab-props input[data-nal-to="slide"]'); if(t&&t.checked){ t.click(); await w(300);} const r={ls:localStorage.getItem('nexa-alignTo:slide'), dis:ALDIS()}; AL('dx').click(); await w(400); r.x=[E('a1').x,E('a2').x,E('a3').x]; await saved();
+        step(a, "⑯ 토글 끔(키 지워짐 · 실행 취소 단계 없음) · a1 · a2 · a3 고름 → '가로 간격 같게' → a2 x 440(양 끝 그대로) · 저장 JSON 도 440 · 실행 취소 한 번 → 400 · 저장 JSON 400",
+             r"""const t=q('#tab-props input[data-nal-to="slide"]'); const U=()=>window.NexaStudioLink.S.undo.length, u0=U(); const was=!!(t&&t.checked); if(t&&t.checked){ t.click(); await w(300);} const r={ls:localStorage.getItem('nexa-alignTo:slide'), dis:ALDIS(), was, du:U()-u0}; if(r.du!==0) return J(r); AL('dx').click(); await w(400); r.x=[E('a1').x,E('a2').x,E('a3').x]; await saved();
 const sx=(d)=>((d.slides||[])[3].elements||[]).map(e=>e.x); r.srv=sx(await SRV(ID)); await undo(); r.back=[E('a1').x,E('a2').x,E('a3').x]; await saved(); r.srv2=sx(await SRV(ID));
 return (r.ls===null&&!r.dis.some(x=>/off/.test(x))&&J(r.x)===J([100,440,700])&&J(r.srv)===J([100,440,700])&&J(r.back)===J([100,400,700])&&J(r.srv2)===J([100,400,700]))||J(r);""",
              pre=r"""await base(4); return await pickEls(['a1','a2','a3']);"""),

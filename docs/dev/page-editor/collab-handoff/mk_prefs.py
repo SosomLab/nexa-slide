@@ -48,14 +48,15 @@ SHEETD = {"id": "zprefssh", "title": "옵션 시험 시트", "kind": "sheet", "s
      "conds": [{"range": "A1:A5", "type": "formula", "value": "=$A1>2", "style": {"fill": "#FF0000"}},
                {"range": "B1:B5", "type": "formula", "value": "=B1>=10", "style": {"color": "#0000FF"}}]}]}
 
-STORE_KEYS = ["nexa-clipPng", "nexa-chgOff", "nexa-pageChgOff", "nexa-sheetChgOff", "nexa-langTag", "nexaPageRail"]
+STORE_KEYS = ["nexa-clipPng", "nexa-chgOff", "nexa-pageChgOff", "nexa-sheetChgOff", "nexa-langTag", "nexaPageRail", "nexa-guides"]
+EDIT_ITEMS = ["guides"]  # 0.26.57 - 옵션 창 '편집' 탭(세 편집기 공통 · 키 nexa-guides · 끈 것만 "0")
 ITEMS = {"slide": ["clipPng", "changes", "presence", "autoCheck", "liveThumbs", "overflowHint", "langTag"],
          "page": ["clipPng", "changes", "presence", "rail", "liveRail", "liveCount"],
          "sheet": ["clipPng", "changes", "presence", "statusSum", "formulaHelp", "dvMarks", "liveCharts", "incCalc", "cfFast"]}
 SECS = {"slide": [ITEMS["slide"][:3], ITEMS["slide"][3:]], "page": [ITEMS["page"][:3], ITEMS["page"][3:]],
         "sheet": [ITEMS["sheet"][:3], ITEMS["sheet"][3:7], ITEMS["sheet"][7:]]}
 # 저장 키 - 끈 상태(store 항목은 기존 키 그대로)
-OFF_KEYS = {"nexa-clipPng": "0", "nexa-chgOff": "1", "nexa-pageChgOff": "1", "nexa-sheetChgOff": "1", "nexa-langTag": "0", "nexaPageRail": "0"}
+OFF_KEYS = {"nexa-clipPng": "0", "nexa-chgOff": "1", "nexa-pageChgOff": "1", "nexa-sheetChgOff": "1", "nexa-langTag": "0", "nexaPageRail": "0", "nexa-guides": "0"}
 for app, ids in ITEMS.items():
     for i in ids:
         if i not in ("clipPng", "changes", "langTag", "rail"):
@@ -236,9 +237,13 @@ await closeP(); return (ok0&&r.op&&r.focusFirst&&j===i+1&&r.allOn&&r.menuGone)||
         r"""await closeP(); const mb=q('#menuBtn'); if(!mb) return 'no #menuBtn'; mb.click(); const it=await until(()=>q('.nx-open')&&q('.nx-item[data-prefs]'),3000);
 if(!it){ const L=qa('.nx-item').map(x=>x.textContent.trim()); if(window.NexaMenu) NexaMenu.close(); return J({noItem:L}); }
 it.click(); const op=await until(()=>back(),2000); await w(350); const r={op:!!op, drawer:!!q('.nx-open')}; await closeP(); await w(250); return (r.op&&!r.drawer)||J(r);"""))
-    st.append(step(app, f"공통 묶음 + {ED_NAME[app]} 묶음만(묶음별 항목 {J_(SECS[app])}) · 묶음 제목 수 = 묶음 수 · 탭 하나(성능) · NexaPrefs 등록 항목과 같음",
-        r"""await closeP(); await openP(); const r={secs:secs(), h4:qa('.nxp-back .nxp-page h4').length, tabs:qa('.nxp-back .nxp-tabs button').length, reg:NP.items().map(o=>o.id)};
-await closeP(); const want=__SECS__; return (J(r.secs)===J(want)&&r.h4===want.length&&r.tabs===1&&J(r.reg)===J(want.flat()))||J(r);""".replace("__SECS__", J_(SECS[app]))))
+    # 0.26.57 - 탭 둘(성능 · 편집) · 편집 탭 = 공통 묶음의 guides(맞춤 안내선) 하나 · 등록 순서 = 공통 넷(clipPng · changes · presence · guides) 뒤 편집기 항목
+    reg = SECS[app][0] + EDIT_ITEMS + [i for s in SECS[app][1:] for i in s]
+    st.append(step(app, f"공통 묶음 + {ED_NAME[app]} 묶음만(성능 탭 묶음별 항목 {J_(SECS[app])}) · 묶음 제목 수 = 묶음 수 · 탭 둘(성능 · 편집 - 0.26.57) · 편집 탭 = {J_([EDIT_ITEMS])}(제목 1) · NexaPrefs 등록 항목 = {J_(reg)}",
+        r"""await closeP(); NP.open('perf'); await until(()=>back(),2000); await w(150); const r={secs:secs(), h4:qa('.nxp-back .nxp-page h4').length, tabs:qa('.nxp-back .nxp-tabs button').map(b=>b.dataset.tab+':'+b.textContent.trim()), reg:NP.items().map(o=>o.id)};
+const eb=q('.nxp-back .nxp-tabs [data-tab="edit"]'); if(eb){ eb.click(); await w(200); r.esecs=secs(); r.eh4=qa('.nxp-back .nxp-page h4').length; r.esel=(q('.nxp-back .nxp-tabs [data-tab="edit"]')||{getAttribute:()=>null}).getAttribute('aria-selected'); }
+const pb=q('.nxp-back .nxp-tabs [data-tab="perf"]'); if(pb){ pb.click(); await w(150); } r.back=secs().length; await closeP(); const want=__SECS__, ewant=__ESECS__, rwant=__REG__;
+return (J(r.secs)===J(want)&&r.h4===want.length&&J(r.tabs)===J(['perf:성능','edit:편집'])&&J(r.esecs)===J(ewant)&&r.eh4===1&&r.esel==='true'&&r.back===want.length&&J(r.reg)===J(rwant))||J(r);""".replace("__SECS__", J_(SECS[app])).replace("__ESECS__", J_([EDIT_ITEMS])).replace("__REG__", J_(reg))))
     st.append(step(app, "실제 Tab(창 안 초점 수만큼) → 초점이 창 밖으로 나가지 않고 한 바퀴 돌아 첫 체크 → Shift+Tab → 그 앞(탭 단추)",
         r"""const f=focusables(), k=f.indexOf(q('.nxp-back input[data-pref]')), want=f[(k-1+f.length)%f.length];
 const r={n:f.length, k, seen:(window.__zfoc||[]).length, allIn:(window.__zfoc||[]).every(Boolean), atWant:document.activeElement===want, open:NP.isOpen()};
