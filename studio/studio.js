@@ -1166,7 +1166,7 @@
     // ---- 공통
     if (f === "shadow") { const v = el.shadow ? "off" : "on"; mutate((x) => setProp(x, "shadow", v), hasShadow); }
     if (f === "link") openMenu(t, [{ h: "링크 - https://… · #3(슬라이드 번호) · #s07(슬라이드 id)" }, { html: `<div style="display:flex;gap:6px;padding:4px 10px"><input type="text" data-lk="1" value="${esc(el.link || "")}" placeholder="https://… · #3 · #s07" style="width:240px;border:1px solid var(--line);border-radius:6px;padding:4px 6px"><button class="chip sm primary" data-lapply="1">적용</button></div>`,
-      bind: (n) => { const i = n.querySelector("[data-lk]"); n.querySelector("[data-lapply]").onclick = () => { const v = i.value; closeMenu(); mutate((x) => setProp(x, "link", v), (x) => !isLine(x)); }; i.addEventListener("keydown", (ev) => { if (ev.key === "Enter") n.querySelector("[data-lapply]").click(); ev.stopPropagation(); }); setTimeout(() => i.focus(), 20); } },
+      bind: (n) => { const i = n.querySelector("[data-lk]"); n.querySelector("[data-lapply]").onclick = () => { const v = i.value; if (v.trim() && !NexaShape.linkSafe(v)) { toast(NexaShape.LINK_BAD, 4000); return; } closeMenu(); mutate((x) => setProp(x, "link", v), (x) => !isLine(x)); }; i.addEventListener("keydown", (ev) => { if (ev.key === "Enter") n.querySelector("[data-lapply]").click(); ev.stopPropagation(); }); setTimeout(() => i.focus(), 20); } },
       "-", { label: "링크 지우기", disabled: !el.link, act: () => mutate((x) => { delete x.link; }, (x) => !isLine(x)) }]);
     if (f === "rot") openMenu(t, [  // 회전 · 뒤집기 항목 = 공용(NexaShape.rotItems - 개체 오른쪽 메뉴 · 페이지 · 시트와 같은 문구 · 차례 · 그림) · 뒤집기 = 고른 요소마다 제자리에서
       ...NexaShape.rotItems(+el.rot || 0, (v) => mutate((x) => setProp(x, "rot", v), TURNABLE), (d) => mutate((x) => setProp(x, "rot", (((+x.rot || 0) + d) % 360 + 360) % 360), TURNABLE),
@@ -1671,7 +1671,7 @@
         ${fontPickRow(el)}<div class="hint">역할(본문 · 제목 · 고정폭) = 본문 셀 전체(머리 행은 항상 본문) · 글꼴 이름 = 머리 행까지 모든 칸. 열마다 역할을 다르게 하려면 아래 열별 글꼴.</div>
         <div class="row"><label>열별 글꼴</label><input type="text" data-list="colFont" value="${esc((el.colFont || []).map((f) => f || "").join(", "))}" placeholder="비우면 위 유형 · 예: body, mono, body" title="열마다 body(일반)·mono(코드)·heading(제목 글꼴) - 빈 칸은 위 유형. 머리 행은 항상 본문"></div></div>`;
     if (el.type === "plan-table") h += `<div class="sec"><h3>실행계획 표</h3>${fontInfoHtml(el)}<div class="hint">rows[].cells · depth(들여쓰기) · hl({열 번호: "warn"|"ok"}) · note(오른쪽 설명) - 아래 JSON 에서 고친다.</div></div>`;
-    h += `<div class="sec"><h3>동작</h3>${!isLine(el) ? `<div class="row" style="margin:0 0 6px"><label>링크</label><input type="text" data-k="link" value="${esc(el.link || "")}" placeholder="https://… · #3(슬라이드 번호) · #s07(슬라이드 id)" title="발표 화면에서 누르면 이동(새 탭 또는 슬라이드). PPTX 도 같은 링크"></div>` : ""}<div class="zrow" style="grid-template-columns:repeat(3,1fr)"><button class="pbtn" data-act="dupEl" title="복제 (Ctrl+D)">⧉ 복제</button><button class="pbtn" data-act="reqEl" title="이 요소에 요청 메모(세션에 보냄)">💬 요청</button><button class="pbtn danger" data-act="delEl" title="삭제 (Del)" style="color:var(--err)">🗑 삭제</button></div></div>
+    h += `<div class="sec"><h3>동작</h3>${!isLine(el) ? `<div class="row" style="margin:0 0 6px">${NexaShape.linkRow(el, { attr: 'data-k="link"', placeholder: "https://… · #3(슬라이드 번호) · #s07(슬라이드 id)", title: "발표 화면에서 누르면 이동(새 탭 또는 슬라이드). PPTX 도 같은 링크" })}</div>` : ""}<div class="zrow" style="grid-template-columns:repeat(3,1fr)"><button class="pbtn" data-act="dupEl" title="복제 (Ctrl+D)">⧉ 복제</button><button class="pbtn" data-act="reqEl" title="이 요소에 요청 메모(세션에 보냄)">💬 요청</button><button class="pbtn danger" data-act="delEl" title="삭제 (Del)" style="color:var(--err)">🗑 삭제</button></div></div>
       <details class="sec" style="padding:8px 12px"><summary class="hint" style="cursor:pointer;margin:0">요소 JSON (고급)</summary><textarea id="elJson" style="min-height:120px;margin-top:8px">${esc(JSON.stringify(el, null, 1))}</textarea>
       <div class="row"><button class="chip sm" id="applyJson">JSON 적용</button></div></details>`;
     P.innerHTML = h + list;
@@ -1739,7 +1739,7 @@
     else if (k === "lineSeries") { const a = String(v || "").split(",").map((x) => x.trim()).filter(Boolean).map((x) => (/^\d+$/.test(x) ? +x : x)); if (a.length) el.lineSeries = a; else delete el.lineSeries; }  // 콤보 선 계열(이름 또는 번호)
     else if (k === "secondaryAxis") { if (v === "on") el.secondaryAxis = true; else delete el.secondaryAxis; }
     else if (k === "title") { const t = String(v || "").trim(); if (t) el.title = t; else delete el.title; }
-    else if (k === "link") { const t = String(v || "").trim(); if (t) el.link = t; else delete el.link; }
+    else if (k === "link") { const t = NexaShape.linkSafe(String(v || "")); if (el.link && typeof el.link === "object") return; if (t) el.link = t; else if (!String(v || "").trim()) delete el.link; }  // 못 쓰는 값(javascript: 등)은 그대로 둔다 · 시트 연결(객체)은 건드리지 않는다(0.26.61 공용 거르기)
     else if (v === "" && ["fill", "stroke", "radius", "effect", "frameColor", "tone"].includes(k)) delete el[k];
     else el[k] = v;
     if (isLine(el)) Object.assign(el, Render.lineBox(el));
@@ -1776,6 +1776,7 @@
       if (!n || (n.w === el.w && n.h === el.h)) { renderProps(); return; }  // 바뀌는 것이 없으면 실행 취소 단계를 만들지 않는다
       snapshot(); el.w = n.w; el.h = n.h; afterChange(); return;
     }
+    if (t.dataset.k === "link" && t.value.trim() && !NexaShape.linkSafe(t.value)) { toast(NexaShape.LINK_BAD, 4000); renderProps(); return; }  // 개체 링크 - 주소(http(s) · mailto) · #슬라이드만(javascript: 등은 저장하지 않는다 · 세 편집기 같은 거르기 · 0.26.61)
     snapshot();
     if (t.dataset.k) {  // 다중 선택이면 공통 속성으로 - 같은 종류 요소 모두(위치·크기·잠금은 선이 아닌 모든 요소). 글자 내용은 주 선택만
       const k = t.dataset.k, v = t.type === "checkbox" ? t.checked : t.dataset.pt && +t.value > 0 ? ptPx(+t.value) : t.value;  // data-pt = 공용 크기 칸(pt) → 저장은 px
@@ -2646,12 +2647,13 @@
       if (n >= 1 && n <= S.deck.slides.length) goSlide(n - 1); else toast(`없는 슬라이드: ${v}`);
       return;
     }
-    if (/^(https?:|mailto:)/i.test(v)) window.open(v, "_blank", "noopener"); else toast(`열 수 없는 링크: ${v}`);
+    const u = NexaShape.linkSafe(v); if (u) window.open(u, "_blank", "noopener"); else toast(`열 수 없는 링크: ${v}`);  // 거르기 = 공용(NexaShape.linkSafe - 페이지 · 시트 개체 링크와 같다)
   }
   function followLink(v) {
     if (!v || v === "[object Object]") return false;  // 시트 연결(객체)이 data-link 로 그려진 것은 링크가 아니다
     if (v.startsWith("#")) { const key = v.slice(1); const n = /^\d+$/.test(key) ? +key : S.deck.slides.findIndex((s) => s.id === key) + 1; if (n >= 1 && n <= S.deck.slides.length) { S.pIdx = n - 1; renderPresent(); return true; } toast(`없는 슬라이드: ${v}`); return true; }
-    window.open(v, "_blank", "noopener"); return true;
+    const u = NexaShape.linkSafe(v); if (u) window.open(u, "_blank", "noopener"); else toast(`열 수 없는 링크: ${v}`);  // 주소는 http(s) · mailto 만(javascript: 등은 열지 않는다 - 공용 거르기 · 0.26.61)
+    return true;
   }
   function endPresent() { INK.pen = INK.laser = false; $("#present").classList.remove("pen", "laser"); inkClear(); if (S.pch) { try { S.pch.close(); } catch (e) { /* 무시 */ } S.pch = null; } $("#present").classList.remove("show"); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); goSlide(S.pIdx); }
   function presentKey(e) {
@@ -3732,6 +3734,7 @@
       { id: "fwd", label: "앞으로", key: "Ctrl+]", kw: "z order forward 순서", disabled: !el, why: WHY_EL, run: () => zorder("fwd") },
       ...NexaShape.alignCommands(slideAlign()),
       NexaShape.lockCommand({ n: edit ? sel : 0, on: sel > 0 && selEls().every((x) => x.locked), run: () => toggleLock() }),
+      NexaShape.linkCommand({ n: edit && el && !el.locked && !isLine(el) && !(el.link && typeof el.link === "object") ? 1 : 0, run: () => { switchTab("props"); renderProps(); NexaShape.linkFocus($("#tab-props")); } }),  // 개체 링크…(0.26.61 - 세 편집기 같은 id objLink · 속성 탭의 링크 칸으로)
       ...NexaShape.flipCommands({ n: edit ? selEls().filter(TURNABLE).length : 0, run: (k) => mutate((x) => { if (x["flip" + k]) delete x["flip" + k]; else x["flip" + k] = true; }, TURNABLE) }),  // 뒤집기(0.26.59 - 세 편집기 같은 id flipH · flipV · 고른 것마다 제자리에서) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 고른 것이 조건에 안 맞으면 흐리게 + 까닭)
       { id: "bwd", label: "뒤로", key: "Ctrl+[", kw: "z order backward 순서", disabled: !el, why: WHY_EL, run: () => zorder("bwd") },
       { id: "modeEdit", label: "편집 모드", key: "E", kw: "edit mode 편집", run: () => setMode("edit") },
@@ -4572,6 +4575,7 @@
     // 오른쪽 패널
     $$(".tabs .chip").forEach((b) => (b.onclick = () => switchTab(b.dataset.tab)));
     const P = $("#tab-props"); P.addEventListener("change", onPropChange); P.addEventListener("search", (e) => { if (e.target.dataset.lang && !e.target.value) onPropChange(e); });  // ✕ 로 지우면 바로 반영
+    NexaShape.bindLink(P, { open: (v) => followEdit(v), toast });  // 링크 칸의 [열기](공용 칸 · 0.26.61) - 저장은 위 data-k="link"(onPropChange → setProp)
     P.addEventListener("click", onPropClick);
     NexaShape.bindSize(P);  // 크기 묶음(공용) - 🔗 비율 고정 기억(편집기 · 종류별) · 치는 동안 다른 쪽 · 배율 칸을 따라 보인다(저장은 onPropChange)
     P.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches && e.target.matches("input[type=number]")) { e.preventDefault(); e.stopPropagation(); e.target.blur(); } });  // stopPropagation - blur 뒤 초점이 body 라 문서의 Enter 단축키(글자 편집 시작)가 이 Enter 를 받아 편집 상자를 열었다(다음 누름이 그 상자를 닫는 데 쓰임)  // 숫자 칸 - Enter 로 바로 반영(페이지·시트 속성 탭과 같다 · 전에는 다른 곳을 눌러야 반영돼 그 누름이 한 번 먹혔다)

@@ -406,3 +406,45 @@ def grad_fill_xml(angle, stops):
     gs = "".join(f'<a:gs pos="{round(p * 100000)}"><a:srgbClr val="{rgb}">{a}</a:srgbClr></a:gs>' if a else f'<a:gs pos="{round(p * 100000)}"><a:srgbClr val="{rgb}"/></a:gs>'
                  for p, rgb, a in stops)
     return f'<a:gradFill rotWithShape="1"><a:gsLst>{gs}</a:gsLst><a:lin ang="{round(angle % 360 * 60000)}" scaled="0"/></a:gradFill>'
+
+
+# 개체 링크(link) 표기 - 슬라이드 요소 link 와 같다(nexa-shape.js linkSafe · setLink · 0.26.61):
+#   "https://…" · "http://…" · "mailto:…"(주소) | "#대상"(문서 안 - 페이지 #책갈피 · #제목 문단 id / 시트 #탭!A1 · #A1). 앞뒤 공백 · 제어 문자 · 2000자 넘음 · 그 밖의 꼴(javascript: 등)은 받지 않는다.
+#   페이지 · 시트의 그림 · 닫힌 도형 · 글 상자만(선 · 화살표 · 차트는 거절). DrawingML = 그 개체의 cNvPr(DOCX 는 wp:docPr) 안 a:hlinkClick r:id → 관계 hyperlink
+LINK_MAX = 2000
+HLINK_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
+
+
+def link_safe(v):
+    """개체 링크 값 → 깨끗한 글 | None(빈 값 · 못 쓰는 꼴) - 화면 nexa-shape.js linkSafe 와 같은 규칙("www." 는 https:// 를 붙인다)"""
+    if not isinstance(v, str):
+        return None
+    t = v.strip()
+    if not t or len(t) > LINK_MAX or re.search(r"[\x00-\x1f\x7f]", t):
+        return None
+    if t[0] == "#":
+        return t if len(t) > 1 else None
+    if re.match(r"(?i)www\.\S", t):
+        t = "https://" + t
+    return t if re.match(r"(?i)(https?:|mailto:)\S", t) else None
+
+
+def check_link(v, where=""):
+    """개체 link 검사 - 저장 꼴은 거른 값 그대로(link_safe(v) == v) · 아니면 까닭 글 · 맞으면 None"""
+    if link_safe(v) != v:
+        return f"{where}: link = 'https://…' · 'mailto:…' · '#대상'(앞뒤 공백 없이 · 2000자 이하 · javascript: 등은 안 됨)"
+    return None
+
+
+def hlink_xml(rid):
+    """그림 · 도형의 클릭 링크 a:hlinkClick(r 이름공간을 그 자리에 적는다 - 부모 문서가 r 을 선언하지 않아도 되게)"""
+    return f'<a:hlinkClick xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="{rid}"/>'
+
+
+def link_from_rel(target, external):
+    """a:hlinkClick 이 가리키는 관계(Target · TargetMode External 여부) → 개체 link | None.
+    "#…"(문서 안 - XLSX 는 TargetMode 없이 · DOCX 는 우리가 External 로 적는다)는 그대로 · 밖 주소는 External 이고 http(s) · mailto 일 때만(파일 경로 · javascript: 등은 버린다)"""
+    t = (target or "").strip()
+    if t.startswith("#"):
+        return link_safe(t)
+    return link_safe(t) if external and re.match(r"(?i)(https?:|mailto:)", t) else None

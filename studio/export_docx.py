@@ -547,6 +547,19 @@ def _flip_attrs(o):
     return (' flipH="1"' if o.get("flipH") is True else "") + (' flipV="1"' if o.get("flipV") is True else "")
 
 
+def _docpr(o, ctx, attrs):
+    """wp:docPr - 개체 링크(link - 0.26.61)가 있으면 안에 a:hlinkClick(관계 hyperlink · 슬라이드 PPTX 의 개체 링크와 같은 요소) · 없으면 전과 같은 닫힌 요소.
+    주소 = 바깥 관계(External) · 문서 안 "#대상" = 그 책갈피 이름(_anchor - 글자 링크 w:hyperlink w:anchor 와 같은 책갈피)의 "#이름" 관계(External - Word · LibreOffice 가 따라간다) ·
+    대상이 없으면 · 선 · 화살표 · 못 쓰는 값이면 링크 없이"""
+    lk = shape_style.link_safe(o.get("link"))
+    if lk and lk.startswith("#"):
+        name = _anchor(ctx, lk[1:])
+        lk = "#" + name if name else None
+    if not lk or o.get("shape") in page_doc.OBJ_LINES:
+        return f"<wp:docPr {attrs}/>"
+    return f"<wp:docPr {attrs}>{shape_style.hlink_xml(ctx.rel(shape_style.HLINK_REL, lk, True))}</wp:docPr>"
+
+
 def _object(o, ctx):
     """개체 → 떠 있는 도형(wp:anchor + wps:wsp). 자리 = 쪽의 왼쪽 위(rel page) 또는 매인 문단의 왼쪽 위(rel para)에서 잰 mm."""
     if o.get("type") == "image":
@@ -590,10 +603,11 @@ def _object(o, ctx):
         adj = int(min(50000, max(0, float(o["radius"]) / max(0.01, min(o["w"], o["h"])) * 100000)))
         prst, av = ("roundRect", f'<a:avLst><a:gd name="adj" fmla="val {adj}"/></a:avLst>') if adj > 0 else ("rect", "<a:avLst/>")
     shadow = shape_style.shadow_xml(o.get("shadow")) if not lined else ""  # true = 전과 같은 고정 글 · 객체 = {blur, dx, dy, color, alpha}(px - shape_style)
+    dp = _docpr(o, ctx, f'id="{ctx.pic}" name="Shape {ctx.pic}"')  # 개체 링크(0.26.61)가 있으면 안에 a:hlinkClick
     return (f'<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{251658240 + ctx.pic}" behindDoc="{1 if o.get("z") == "behind" else 0}" locked="0" layoutInCell="1" allowOverlap="1">'
             f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="{"column" if para else "page"}"><wp:posOffset>{int(o["x"] * EMU)}</wp:posOffset></wp:positionH>'
             f'<wp:positionV relativeFrom="{"paragraph" if para else "page"}"><wp:posOffset>{int(o["y"] * EMU)}</wp:posOffset></wp:positionV>'
-            f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="{ctx.pic}" name="Shape {ctx.pic}"/><wp:cNvGraphicFramePr/>'
+            f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>{dp}<wp:cNvGraphicFramePr/>'
             f'<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp>{"<wps:cNvCnPr/>" if lined else "<wps:cNvSpPr/>"}'
             f'<wps:spPr><a:xfrm{xattr}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="{prst}">{av}</a:prstGeom>'
             f'{fill_xml}{line}{shadow}</wps:spPr>{text}'
@@ -637,11 +651,12 @@ def _object_image(o, ctx):
     geom = shape_style.effect_geom_xml(eff, elv, float(o["w"]) * 96 / 25.4, float(o["h"]) * 96 / 25.4) or '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
     bd = o.get("border")  # 그림 테두리 - 도형 선(_object)과 같은 a:ln(굵기 pt × 12700 · 색 · 투명도 · 점선) · 없으면 넣지 않는다 · 시트 XLSX 그림과 같은 조립(shape_style.line_xml)
     line = shape_style.line_xml(bd, ctx.color_alpha) if isinstance(bd, dict) else ""
+    dp = _docpr(o, ctx, f'id="{ctx.pic}" name="Picture {ctx.pic}" descr="{alt}"')  # 개체 링크(0.26.61)가 있으면 안에 a:hlinkClick
     crop = shape_style.src_rect_xml(o)  # 그림 자르기 - blipFill 의 a:blip 뒤 · a:stretch 앞에 a:srcRect(슬라이드 export_pptx.do_image 의 crop 과 같은 뜻) · 없으면 "" (전과 같은 글)
     return (f'<w:r><w:drawing><wp:anchor distT="{dist[0]}" distB="{dist[1]}" distL="{dist[2]}" distR="{dist[3]}" simplePos="0" relativeHeight="{251658240 + ctx.pic}" behindDoc="{1 if o.get("z") == "behind" else 0}" locked="0" layoutInCell="1" allowOverlap="1">'
             f'<wp:simplePos x="0" y="0"/>{pos_h}'
             f'<wp:positionV relativeFrom="{"paragraph" if para else "page"}"><wp:posOffset>{pos_v}</wp:posOffset></wp:positionV>'
-            f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="{ee[0]}" t="{ee[1]}" r="{ee[0]}" b="{ee[1]}"/>{wrap}<wp:docPr id="{ctx.pic}" name="Picture {ctx.pic}" descr="{alt}"/><wp:cNvGraphicFramePr/>'
+            f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="{ee[0]}" t="{ee[1]}" r="{ee[0]}" b="{ee[1]}"/>{wrap}{dp}<wp:cNvGraphicFramePr/>'
             f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="{ctx.pic}" name="{name}"/><pic:cNvPicPr/></pic:nvPicPr>'
             f'<pic:blipFill>{f"<a:blip r:embed={chr(34)}{rid}{chr(34)}>{amt}</a:blip>" if amt else f"<a:blip r:embed={chr(34)}{rid}{chr(34)}/>"}{crop}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm{xattr}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
             f'{geom}{line}{shadow}</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')

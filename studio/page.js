@@ -2365,6 +2365,7 @@
   function elPos(el) { const y = (el.getBoundingClientRect().top - $("#ed").getBoundingClientRect().top) / edScale(); return { y, page: Math.max(0, Math.floor((y + 1) / (geo.H + geo.G))) }; }
   function objEl(o) {
     const el = P.objectEl(S.deck, o, { ...ctx, noText: true }); el._obj = o;
+    if (el.dataset.link) el.title = NexaShape.linkTip(el.dataset.link);  // 개체 링크(0.26.61) - Ctrl+클릭으로 연다(그냥 누르면 고르기)
     const body = el.querySelector(".pg-obj-body");
     if (body) {  // 안의 글 - 표 칸처럼 편집기를 붙이고 개체를 그 자리에서 고친다(개체 객체가 그대로라 다시 그리지 않아 초점이 남는다)
       if (!o.blocks.length) o.blocks = [newPara()];
@@ -2909,8 +2910,14 @@
       locked: (id) => objLocked(id),  // 잠긴 개체 - 공용 칸이 고치지 않는다(0.26.58)
     });
   }
+  /** 개체 링크 열기(0.26.61) - 주소는 새 창(noopener) · #책갈피 · #제목 문단 id 는 그 자리로(글자 링크 Ctrl+클릭과 같은 goRef) · 못 쓰는 값은 알림 */
+  function openObjLink(v) { if (!NexaShape.linkOpen(v, (to) => goRef(to))) toast(`열 수 없는 링크: ${v}`); }
   function bindObjects() {
     for (const layer of [$("#objs"), $("#objsBack")]) {
+      NexaShape.linkClick(layer, {  // Ctrl+누르기 = 개체 링크 열기(고르기 · 끌기보다 먼저 · Shift+누르기는 전처럼 여럿 고르기) - 글 상자 안의 글자 링크 · 상호 참조 · 손잡이 · 고치는 중인 글은 그쪽 몫
+        find: (e) => { const el = e.target.closest && e.target.closest(".pg-obj"); if (!el || e.target.closest(".nt-link, .nt-fld, .nx-h") || (e.target.closest(".pg-obj-body") && el.contains(document.activeElement))) return ""; const o = objAt(el.dataset.id); return o && typeof o.link === "string" ? o.link : ""; },
+        open: (v) => openObjLink(v),
+      });
       layer.addEventListener("contextmenu", (e) => { const el = e.target.closest(".pg-obj"); if (!el || (e.target.closest(".pg-obj-body") && !objLocked(el.dataset.id))) return; e.preventDefault(); pickObj(el.dataset.id); objMenu(el.dataset.id, { x: e.clientX, y: e.clientY }); });
     }
     // 글 뒤로 보낸 개체는 본문에 가려 눌리지 않는다 - Alt+클릭으로 고르고 Alt+오른쪽 클릭으로 메뉴
@@ -3204,6 +3211,11 @@
     pp.addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });  // 단추를 눌러도 본문 선택을 잃지 않게(서식 막대와 같다)
     pp.addEventListener("click", onPropsClick);
     NexaShape.bindSize(pp);  // 크기 묶음(공용) - 🔗 비율 고정 기억 · 치는 동안 다른 쪽 · 배율 칸을 따라 보인다(저장은 onPropsChange)
+    NexaShape.bindLink(pp, {  // 개체 링크 칸(공용 · 0.26.61) - 거른 값만 저장(빈 값 = 지움) · 문서 안 링크는 있는 책갈피 · 제목만 · [열기] = Ctrl+클릭과 같은 길
+      target: (el) => { const po = el.closest("[data-po]"); return po ? po.dataset.po : null; }, get: (id) => objAt(id), locked: (id) => objLocked(id), toast,
+      check: (v) => (v[0] === "#" && !P.refTarget(S.deck, v.slice(1)) ? "그런 책갈피 · 제목이 없습니다: " + v : ""),
+      set: (id, v) => changeObj(id, (x) => NexaShape.setLink(x, v) || x), open: (v) => openObjLink(v),
+    });
     pp.addEventListener("change", onPropsChange);
     pp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); e.target.blur(); } });
     pp.addEventListener("focusout", () => setTimeout(() => { if (propsPend && !pp.contains(document.activeElement)) renderProps(); }, 0));
@@ -3235,6 +3247,7 @@
         ${ordRow(o.id)}${NexaShape.alignRow({ ...pageAlignOpt(o.id), attr: (how) => `data-po-al="${how}"` })}
         ${NexaShape.rotRow(o, { rot: 'data-pn="rot"', disabled: !NexaShape.canTurn(o) })}
         ${NexaShape.rows(o, { kind: "image", tokens: [["accent", "강조"]], only: ["border"] })}${NexaShape.rows(o, { kind: "image", only: ["effect", "crop", "opacity"] })}${NexaShape.rows(o, { kind: "image", only: ["shadow", "alt"] })}
+        ${NexaShape.linkRow(o, { placeholder: "https://… · #책갈피 · #제목 문단 id", title: "누르면 이동하는 주소 또는 문서 안 대상(#책갈피 이름 · #제목 문단 id) - 편집 중에는 Ctrl+클릭 또는 [열기] · DOCX 도 같은 링크" })}
         <label>배치</label>${seg("po-place", PLACES, placeOf(o))}
         ${placeOf(o) === "square" ? `<label>놓는 쪽</label>${seg("po-side", [["left", "왼쪽"], ["right", "오른쪽"]], o.side === "right" ? "right" : "left")}` : ""}
         <div class="full"><button class="chip sm" data-po-more="1" data-nx-keep="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div>
@@ -3250,6 +3263,7 @@
         ${isLn ? `<label>기울기</label><label style="color:inherit"><input type="checkbox" data-pn="flip"${o.flip ? " checked" : ""}> 뒤집기(↗)</label>` : ""}
         ${isLn ? "" : NexaShape.rotRow(o, { disabled: !shapePeers(o.id).some(NexaShape.canTurn) })}${NexaShape.rows(o, { unit: "mm", tokens: [["accent", "강조"]], shape: SHAPES, shapeGroups: SHAPE_GROUPS, mixed: NexaShape.mixedOf(peers), no: ["rot"] })}
         ${box ? `<label>글 세로 정렬</label>${seg("po-va", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], o.valign === "middle" || o.valign === "bottom" ? o.valign : "top")}` : ""}
+        ${NexaShape.canLink(o) ? NexaShape.linkRow(o, { placeholder: "https://… · #책갈피 · #제목 문단 id", title: "누르면 이동하는 주소 또는 문서 안 대상(#책갈피 이름 · #제목 문단 id) - 편집 중에는 Ctrl+클릭 또는 [열기] · DOCX 도 같은 링크" }) : ""}
         <label>글과의 관계</label>${seg("po-z", [["", "글 앞"], ["behind", "글 뒤"]], o.z === "behind" ? "behind" : "")}
         <div class="full"><button class="chip sm" data-po-more="1" data-nx-keep="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div></div></div>`;
     } else if (pb && pb.type === "image") {
@@ -3638,6 +3652,7 @@
     const flIds = lkIds.filter((x) => NexaShape.canTurn(objAt(x)));  // 뒤집을 수 있는 것(닫힌 도형 · 글 상자 · 그림 - 선 · 화살표 · 잠긴 것 뺌 · 0.26.59)
     return [...ins, ...cmds, ...NexaShape.alignCommands({ ...pageAlignOpt(S.obj), group: "개체" }),
       NexaShape.lockCommand({ n: lkIds.length, on: !!S.obj && objLocked(S.obj), run: () => objLock(S.obj) }),
+      NexaShape.linkCommand({ n: S.obj && NexaShape.canLink(objAt(S.obj)) && !objLocked(S.obj) ? 1 : 0, run: () => { document.body.classList.remove("noside"); const tab = $("#sideTabs [data-stab=props]"); if (tab) tab.click(); renderProps(true); NexaShape.linkFocus($("#sp-props")); } }),  // 개체 링크…(0.26.61 - 세 편집기 같은 id objLink · 속성 탭의 링크 칸으로)
       ...NexaShape.flipCommands({ n: flIds.length, run: (k) => changeObjs(flIds, (x) => NexaShape.apply(x, "flip" + k, "toggle")) })];  // 뒤집기(0.26.59 - 고른 것마다 제자리에서 · 세 편집기 같은 id flipH · flipV) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개)
   }
   /** 화면 배치 초기화 - ⋯ 더보기 · 기능 찾기가 같이 쓴다 */
