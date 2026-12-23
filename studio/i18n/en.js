@@ -1082,8 +1082,7 @@
     "누르면 이동하는 주소 또는 문서 안 칸(#탭!A1 · #A1 · #이름 - 칸 링크와 같은 표기) - 편집 중에는 Ctrl+클릭 또는 [열기] · XLSX 도 같은 링크": "Address or in-document cell to go to when clicked (#Tab!A1 · #A1 · #name - same notation as cell links) - while editing, Ctrl+click or [Open] · same link in XLSX",
   });
   en.patterns.push(
-    [/^Ctrl\+클릭 = (.+) 로 이동$/, "Ctrl+click = go to $1", "whole"],
-    [/^Ctrl\+클릭 = (.+) 열기$/, "Ctrl+click = open $1", "whole"],
+    [/^Ctrl\+클릭 = (?!슬라이드 )(.+) 로 이동$/, "Ctrl+click = go to $1"],  // 개체 링크 풍선말(페이지 #책갈피 · 시트 #탭!A1) - whole 이 아니다(whole 은 조각 번역 · 일반 패턴보다 먼저라 위 슬라이드 전용 '슬라이드 … 로 이동' 을 가렸다) · '열기' 는 위의 기존 패턴
     [/^열 수 없는 링크: (.+)$/, "Cannot open link: $1", "whole"],
     [/^그런 슬라이드가 없습니다: (.+)$/, "No such slide: $1", "whole"],
     [/^그런 탭 · 칸이 없습니다: (.+)$/, "No such tab or cell: $1", "whole"],
