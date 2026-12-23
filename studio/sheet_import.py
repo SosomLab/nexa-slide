@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """엑셀 .xlsx → 시트 문서(kind sheet, docs/sheets.md) - 값·수식·표시 형식·글꼴·색·채움·맞춤·테두리·병합·열 너비·행 높이·틀 고정·눈금선.
 
-    python3 nexa.py sheet_import <파일.xlsx> [--id <id>] [--title "…"]     # → decks/<id>.json (id 를 비우면 짧은 해시)
+    python3 nexa.py sheet_import <파일.xlsx> [--id <id>] [--title "…"] [--no-limit]     # → decks/<id>.json (id 를 비우면 짧은 해시 · --no-limit = 5000행·200열 넘는 칸까지)
 
 표준 라이브러리(zipfile·ElementTree)만 쓴다. 공유 수식(shared formula)은 셀마다 상대 참조를 옮겨 풀고, 계산값은 v 에 캐시로 둔다.
 그림·도형은 작업 공간 assets/sheets/<id>/ 에 PNG 로 두고 탭 drawings 로 같은 자리에 놓는다 - Excel 이 있으면(Windows) 도형 묶음·글 상자까지
@@ -29,7 +29,12 @@ R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 BUILTIN_FMT = {1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%", 11: "0.00E+00", 14: "yyyy-mm-dd", 15: "d-mmm-yy", 16: "d-mmm",
                17: "mmm-yy", 18: "h:mm AM/PM", 19: "h:mm:ss AM/PM", 20: "h:mm", 21: "h:mm:ss", 22: "yyyy-mm-dd hh:mm", 37: "#,##0 ;(#,##0)",
                38: "#,##0 ;[Red](#,##0)", 39: "#,##0.00;(#,##0.00)", 40: "#,##0.00;[Red](#,##0.00)", 45: "mm:ss", 46: "[h]:mm:ss", 47: "mmss.0", 48: "##0.0E+0", 49: "@"}
-MAX_ROWS, MAX_COLS = 5000, 200
+MAX_ROWS, MAX_COLS = 5000, 200  # 기본 한도 - 넘는 칸은 옮기지 않고 경고(가져오기 '큰 파일도 전부 가져오기'를 켜면 FULL_LIMITS)
+FULL_LIMITS = (1048576, 16384)  # 엑셀 시트 끝(화면 SHEET_MAX 와 같다) - 사실상 제한 없음
+HIDDEN_ROWS_CAP, LINK_CELLS_CAP = 2000, 5000  # 기본 한도일 때 숨긴 행 · 범위 링크 칸 상한(전체일 때는 숨긴 행 무제한 · 링크 FULL_LINK_CAP)
+FULL_LINK_CAP = 200000  # 전체 가져오기의 범위 링크 칸 상한 - 열 전체에 건 링크가 백만 칸을 돌지 않게
+REF_SCAN_CAP = 20000  # 한도 밖 참조를 세어 볼 수식 수(넘으면 "이상")
+REF_ANY = re.compile(r"(?<![A-Za-z0-9_.$])\$?([A-Z]{1,3})\$?(\d{1,7})(?![A-Za-z0-9_(])")  # 다른 탭 참조(탭!A1)도 - 한도는 모든 탭에 같다
 REF = re.compile(r"(?<![A-Za-z0-9_.$!])(\$?)([A-Z]{1,3})(\$?)(\d{1,7})(?![A-Za-z0-9_(])")
 
 
@@ -100,6 +105,18 @@ def shift_formula(f, dr, dc):
     return "".join(p if p.startswith('"') else REF.sub(mv, p) for p in parts)
 
 
+def refs_beyond(f, max_rows, max_cols):
+    """수식 글이 한도(max_rows 행 · max_cols 열) 밖의 칸을 가리키는가 - A1 참조와 범위 끝(A1:Z9000 의 Z9000). 따옴표 글은 보지 않는다.
+    열 전체 · 행 전체 참조(A:A · 1:1)는 A1 꼴이 아니라 세지 않는다. 이름 정의가 A1 꼴(TAX2024)이면 참조로 볼 수 있다(어림)."""
+    for p in re.split(r'("(?:[^"]|"")*")', f):
+        if p.startswith('"'):
+            continue
+        for m in REF_ANY.finditer(p):
+            if int(m.group(2)) > max_rows or col_index(m.group(1)) >= max_cols:
+                return True
+    return False
+
+
 # 칸 테두리 style → 셀 키 bd 의 변(PG-194) - 가는 실선(thin · hair)은 색 글(전과 같다) · 그 밖은 {c, w(pt), dash}
 BORDER_W = {"medium": (1.5, None), "thick": (2.25, None), "double": (2.25, None), "dashed": (0.75, "dash"), "mediumDashed": (1.5, "dash"),
             "dotted": (0.75, "dot"), "dashDot": (0.75, "dash"), "dashDotDot": (0.75, "dash"), "mediumDashDot": (1.5, "dash"),
@@ -122,8 +139,13 @@ INDEXED = ["000000", "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00", "FF00FF",
 UNDERLINES = {"double": "double", "singleAccounting": "singleAccounting", "doubleAccounting": "doubleAccounting"}  # <u val> → 셀 키 u(한 줄은 true)
 
 
-def import_xlsx(src, title=None):
-    """xlsx → (시트 문서 dict 의 sheets 목록, warnings)."""
+def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=None):
+    """xlsx → (시트 문서 dict 의 sheets 목록, warnings).
+    max_rows · max_cols = 옮길 칸의 한도(기본 5000 × 200 - 넘는 칸은 버리고 경고 · FULL_LIMITS = 전부).
+    stats(목록)를 주면 탭마다 {name, rows, cols, cells, cut, dropped, srcRows, srcCols} 를 더한다(가져온 크기 · 잘렸으면 원본 크기 - 서버 응답용)."""
+    default_lim = (max_rows, max_cols) == (MAX_ROWS, MAX_COLS)
+    hidden_cap = HIDDEN_ROWS_CAP if default_lim else None
+    link_cap = LINK_CELLS_CAP if default_lim else FULL_LINK_CAP
     z = zipfile.ZipFile(src)
     names = z.namelist()
     if "xl/workbook.xml" not in names:
@@ -286,6 +308,7 @@ def import_xlsx(src, title=None):
             rels[r.get("Id")] = t.lstrip("/") if t.startswith("/") else "xl/" + t
     persons = xlsx_comments.persons_of(z, _rels_of(z, "xl/workbook.xml"))  # 댓글(스레드) 작성자 - person id → 이름
     tabs, warnings = [], []
+    any_cut, ref_scan, ref_late = False, [0], []  # 잘린 탭이 있었는가 · 한도 밖 참조를 세어 본 수식 수 · 앞 탭이 안 잘려 미뤄 둔 참조 경고 [(자리, 탭 이름, 개수, 다 셌는가)]
     for k, sh in enumerate(wb.iter(N + "sheet")):
         part = rels.get(sh.get(R + "id"))
         if not part or part not in names:
@@ -294,12 +317,16 @@ def import_xlsx(src, title=None):
         cells, shared, arrays, spills = {}, {}, 0, []
         maxr = maxc = 0
         cut = False
+        dropped = src_r = src_c = 0  # 한도 밖이라 버린 칸 수 · 원본의 실제 크기(버린 칸까지)
+        far, far_all = 0, True  # 한도 밖을 가리키는 수식 수 · 모든 수식을 다 세어 봤는가(REF_SCAN_CAP)
         for c in x.iter(N + "c"):
             r0, c0 = split_ref(c.get("r"))
             if r0 is None:
                 continue
-            if r0 >= MAX_ROWS or c0 >= MAX_COLS:
+            if r0 >= max_rows or c0 >= max_cols:
                 cut = True
+                dropped += 1
+                src_r, src_c = max(src_r, r0 + 1), max(src_c, c0 + 1)
                 continue
             t, v, f = c.get("t"), c.find(N + "v"), c.find(N + "f")
             val = v.text if v is not None else None
@@ -337,6 +364,12 @@ def import_xlsx(src, title=None):
                     o["f"] = re.sub(r"_xl(?:fn|ws|pm|eta)\.", "", o["f"])  # 새 함수 접두사(_xlfn.TEXTJOIN) - 화면·계산기는 맨 이름을 쓴다(내보낼 때 XlsxWriter 가 다시 붙인다)
                     o["f"] = o["f"].replace("[#This Row],", "@")  # 파일 형식 표1[[#This Row],[열]] → 화면 형식 표1[@[열]]
                     o["f"] = re.sub(r"ANCHORARRAY\(((?:'[^']+'|[^\W\d][\w.]*)!)?(\$?[A-Z]{1,3}\$?\d+)\)", r"\1\2#", o["f"])  # 넘친 범위 참조 - 화면에서 쓰는 H2#
+                    if (max_rows, max_cols) != FULL_LIMITS:  # 옮기지 않은 칸을 가리키는 수식 - 다시 계산하면 엑셀 값과 달라질 수 있다(경고용으로 세기만)
+                        if ref_scan[0] < REF_SCAN_CAP:
+                            ref_scan[0] += 1
+                            far += refs_beyond(o["f"], max_rows, max_cols)
+                        else:
+                            far_all = False
                 if f.get("t") == "array":
                     if c.get("cm") or ":" in str(f.get("ref") or ""):  # 동적 배열(넘침) · 여러 칸 배열 수식 - 넘친 칸은 아래에서 sp 로
                         o["da"] = True
@@ -353,8 +386,8 @@ def import_xlsx(src, title=None):
         for ref, anchor in spills:  # 넘친 칸 = 엑셀이 저장한 값 + 기준 칸(sp) - 계산기가 다시 채운다
             a, _, b = ref.partition(":")
             (r1, c1), (r2, c2) = split_ref(a), split_ref(b or a)
-            for rr in range(r1, min(r2, MAX_ROWS - 1) + 1):
-                for cc in range(c1, min(c2, MAX_COLS - 1) + 1):
+            for rr in range(r1, min(r2, max_rows - 1) + 1):
+                for cc in range(c1, min(c2, max_cols - 1) + 1):
                     key = f"{col_name(cc)}{rr + 1}"
                     if key != anchor and key in cells:
                         cells[key] = {**(cells[key] if isinstance(cells[key], dict) else {"v": cells[key]}), "sp": anchor}
@@ -368,6 +401,7 @@ def import_xlsx(src, title=None):
         if tcol:  # 탭 색
             tab["tabColor"] = tcol
         cols = {}
+        col_cap = max_cols if default_lim else min(max_cols, max(MAX_COLS, maxc + 2))  # 전체 가져오기 - <col max="16384"> 같은 끝까지의 열 설정이 열 1만6천 개로 불지 않게(쓴 열 + 2 · 적어도 200)
         fp0 = x.find(N + "sheetFormatPr")
         def_w = col_px(fp0.get("defaultColWidth"), mdw) if fp0 is not None and fp0.get("defaultColWidth") else DEF_COL_PX.get(mdw, 64)
         def_h = {base_font["rowPx"]} | ({round(float(fp0.get("defaultRowHeight")) / 0.75)} if fp0 is not None and fp0.get("defaultRowHeight") else set())
@@ -376,16 +410,19 @@ def import_xlsx(src, title=None):
                 w = col_px(cc.get("width"), mdw)
                 if w == def_w or (w == 0 and cc.get("hidden") in ("1", "true")):  # 기본 너비와 같거나 숨김 때문에 0 으로 적힌 너비는 적지 않는다
                     continue
-                for ci in range(int(cc.get("min")) - 1, min(int(cc.get("max")), MAX_COLS)):
+                for ci in range(int(cc.get("min")) - 1, min(int(cc.get("max")), col_cap)):
                     cols[col_name(ci)] = w
         if cols:
             tab["cols"] = cols
         rows = {r.get("r"): round(float(r.get("ht")) / 0.75) for r in x.iter(N + "row") if r.get("ht") and r.get("customHeight") in ("1", "true")}
         rows = {k: h for k, h in rows.items() if h not in def_h}  # 기본 높이와 같은 값(숨긴 행에 엑셀 · XlsxWriter 가 적어 둔 것 포함)은 적지 않는다
-        hr = [r.get("r") for r in x.iter(N + "row") if r.get("hidden") in ("1", "true")][:2000]
+        hr = [r.get("r") for r in x.iter(N + "row") if r.get("hidden") in ("1", "true")]
+        if hidden_cap is not None and len(hr) > hidden_cap:  # 기본 한도 - 숨긴 행은 앞의 2000개만(전에는 말없이 잘랐다)
+            warnings.append(f"{tab['name']}: 숨긴 행 {len(hr)}개 중 앞의 {hidden_cap}개만 숨겼다(나머지는 보인다)")
+            hr = hr[:hidden_cap]
         if hr:
             tab["hiddenRows"] = hr
-        hc = [col_name(ci) for cc in x.iter(N + "col") if cc.get("hidden") in ("1", "true") for ci in range(int(cc.get("min")) - 1, min(int(cc.get("max")), MAX_COLS))]
+        hc = [col_name(ci) for cc in x.iter(N + "col") if cc.get("hidden") in ("1", "true") for ci in range(int(cc.get("min")) - 1, min(int(cc.get("max")), col_cap))]
         if hc:
             tab["hiddenCols"] = hc
         if rows:
@@ -417,8 +454,17 @@ def import_xlsx(src, title=None):
         tab["_part"] = part
         if arrays:
             warnings.append(f"{tab['name']}: 배열 수식 {arrays}개는 일반 수식으로 옮겼다")
-        if cut:
-            warnings.append(f"{tab['name']}: {MAX_ROWS}행·{MAX_COLS}열을 넘는 칸은 옮기지 않았다")
+        if cut:  # 앞부분 "{이름}: 5000행·200열을 넘는 칸" 은 전과 같다(찾는 글이 있을 수 있다) - 버린 칸 수 · 원본 크기를 덧붙인다
+            any_cut = True
+            warnings.append(f"{tab['name']}: {max_rows}행·{max_cols}열을 넘는 칸 {dropped:,}개는 옮기지 않았다(원본 {max(maxr, src_r):,}행 × {max(maxc, src_c):,}열)")
+        if far:  # 옮기지 않은 칸을 가리키는 수식 - 이 탭이 안 잘렸으면 뒤 탭이 잘렸는지 보고 나서(다른 탭 참조)
+            if any_cut:
+                warnings.append(far_text(tab["name"], far, far_all))
+            else:
+                ref_late.append((len(warnings), tab["name"], far, far_all))
+        if stats is not None:
+            stats.append({"name": tab["name"], "rows": maxr, "cols": maxc, "cells": len(cells), "cut": cut,
+                          **({"dropped": dropped, "srcRows": max(maxr, src_r), "srcCols": max(maxc, src_c)} if cut else {})})
         conds, skipped, approx = [], 0, []
         ext = cf_ext(x)
         rules = [(r, cf.get("sqref")) for cf in x.iter(N + "conditionalFormatting") for r in cf.findall(N + "cfRule")]
@@ -502,19 +548,22 @@ def import_xlsx(src, title=None):
                 tables.append(t)
         if tables:
             tab["tables"] = tables
-        read_links(z, x, part, cells, tc)
+        read_links(z, x, part, cells, tc, max_rows, max_cols, link_cap)
         pr = print_of(x)
         if pr:
             tab["print"] = pr
         pt = protect_of(x.find(N + "sheetProtection"))
         if pt:
             tab["protect"] = pt
-        ol = outline_of(x, sp)
+        ol = outline_of(x, sp, col_cap)
         if ol:
             tab["outline"] = ol
         sheet_border.fold_tab(tab)  # 칸 테두리 - 병합 안 가려진 칸의 bd 는 버리고 바깥 변만 왼쪽 위 칸에 · Excel 이 두 칸에 겹쳐 쓴 맞닿은 변은 소유 칸 하나로(PG-194)
 
         tabs.append(tab)
+    if any_cut:  # 앞 탭(안 잘림)의 수식이 뒤에 잘린 탭을 가리킬 수 있다 - 미뤄 둔 경고를 제자리에(뒤에서부터 넣어 자리가 밀리지 않게)
+        for at, name, nf, whole in reversed(ref_late):
+            warnings.insert(at, far_text(name, nf, whole))
     import sheet_chart
     read = sheet_chart.read_charts(z, tabs, warnings, _rels_of, _offset_px)  # 차트 XML → 시트 차트 개체(Excel 없이 - 계열이 한 덩어리 범위면 range · 아니면 값) · 못 읽은 종류는 아래 경고 · 그림 분기
     book_warnings(z, wb, warnings, read)
@@ -699,7 +748,7 @@ def protect_of(sp):
     return out
 
 
-def outline_of(x, sp):
+def outline_of(x, sp, max_cols=MAX_COLS):
     """행 · 열 그룹(윤곽) → 탭 outline {rows{"5": 수준}, cols{"B": 수준}, closedRows, closedCols, above, left}(export_xlsx.outline_set 의 짝)"""
     ol = {}
     rows = {r.get("r"): int(r.get("outlineLevel")) for r in x.iter(N + "row") if (r.get("outlineLevel") or "0").isdigit() and int(r.get("outlineLevel") or 0) > 0 and r.get("r")}
@@ -707,7 +756,7 @@ def outline_of(x, sp):
     cols, cc = {}, []
     for c in x.iter(N + "col"):
         lv = int(c.get("outlineLevel")) if (c.get("outlineLevel") or "").isdigit() else 0
-        for ci in range(int(c.get("min")) - 1, min(int(c.get("max")), MAX_COLS)):
+        for ci in range(int(c.get("min")) - 1, min(int(c.get("max")), max_cols)):
             if lv > 0:
                 cols[col_name(ci)] = lv
             if c.get("collapsed") in ("1", "true"):
@@ -763,9 +812,14 @@ def book_warnings(z, wb, warnings, charts_read=0):
         warnings.append(f"통합 문서 사용자 지정 보기 {ncv}개는 옮기지 않았다")
 
 
-def read_links(z, x, part, cells, tc):
+def far_text(name, n, whole=True):
+    """옮기지 않은 칸(한도 밖)을 가리키는 수식 경고 한 줄 - whole 이 거짓이면 수식을 다 세지 못했다(REF_SCAN_CAP)."""
+    return f"{name}: 옮기지 않은 칸을 참조하는 수식 {n:,}개{'' if whole else ' 이상'} - 다시 계산하면 값이 달라질 수 있다"
+
+
+def read_links(z, x, part, cells, tc, max_rows=MAX_ROWS, max_cols=MAX_COLS, cap=LINK_CELLS_CAP):
     """시트 <hyperlinks> → 셀 키 link("https://…" · "mailto:…" · 문서 안 위치 "#탭!A1" · 다른 파일 경로) · linkTip(풍선말).
-    주소(r:id → 시트 rels 의 Target) + 위치(location)면 "주소#위치". 범위(ref="A1:B2")에 건 링크는 칸마다(5000칸까지).
+    주소(r:id → 시트 rels 의 Target) + 위치(location)면 "주소#위치". 범위(ref="A1:B2")에 건 링크는 칸마다(cap 칸까지 - 기본 5000 · 전체 가져오기 FULL_LINK_CAP).
     링크 칸의 기본 모양(엑셀 '하이퍼링크' 스타일 - 테마 링크 색 · #0563C1 · #0000FF 에 밑줄 한 줄)은 떼어 둔다 - 화면 · 내보내기가 link 만 보고 그 모양을 다시 입힌다"""
     rels = {r.get("Id"): r.get("Target") or "" for r in _rels_of(z, part) if r.get("Type", "").endswith("/hyperlink")}
     plain = {"#0563C1", "#0000FF"} | ({"#" + tc["hlink"].upper()} if tc.get("hlink") else set())
@@ -777,10 +831,10 @@ def read_links(z, x, part, cells, tc):
         (r1, c1), (r2, c2) = split_ref(a), split_ref(b or a)
         if not link or r1 is None or r2 is None:
             continue
-        for rr in range(r1, min(r2, MAX_ROWS - 1) + 1):
-            for cc in range(c1, min(c2, MAX_COLS - 1) + 1):
+        for rr in range(r1, min(r2, max_rows - 1) + 1):
+            for cc in range(c1, min(c2, max_cols - 1) + 1):
                 n += 1
-                if n > 5000:
+                if n > cap:
                     return
                 ref = f"{col_name(cc)}{rr + 1}"
                 c0 = cells.get(ref)
@@ -1313,10 +1367,12 @@ def import_names(z, doc, warnings):
         warnings.append(f"이름 정의 {skipped}개는 다른 통합 문서를 가리키거나 깨져 있어 옮기지 않았다(그 이름을 쓰는 수식은 엑셀 값을 그대로 둔다)")
 
 
-def to_doc(i, title, src, asset_root=None):
-    """xlsx·xlsm → (문서, warnings). asset_root(작업 공간 assetRoot)를 주면 매크로(VBA)를 assets/sheets/<id>/vbaProject.bin 으로 둔다."""
+def to_doc(i, title, src, asset_root=None, limits=None, stats=None):
+    """xlsx·xlsm → (문서, warnings). asset_root(작업 공간 assetRoot)를 주면 매크로(VBA)를 assets/sheets/<id>/vbaProject.bin 으로 둔다.
+    limits = (행, 열) 옮길 칸의 한도(None = 기본 5000 × 200 · FULL_LIMITS = 전부). stats(목록)를 주면 탭마다 가져온 크기를 더한다(import_xlsx)."""
     import datetime as dt
-    tabs, warnings, font = import_xlsx(src)
+    mr, mc = limits or (MAX_ROWS, MAX_COLS)
+    tabs, warnings, font = import_xlsx(src, max_rows=mr, max_cols=mc, stats=stats)
     if not tabs:
         raise ValueError("시트가 없다")
     doc = {"id": i, "title": title, "kind": "sheet", "version": "0.1", "updated": dt.datetime.now().isoformat(timespec="seconds"), "slides": [], "sheets": tabs,
@@ -1374,6 +1430,7 @@ def main():
     ap.add_argument("file")
     ap.add_argument("--id", default="")
     ap.add_argument("--title")
+    ap.add_argument("--no-limit", action="store_true", help=f"{MAX_ROWS}행·{MAX_COLS}열을 넘는 칸까지 전부 가져온다(느릴 수 있다)")
     a = ap.parse_args()
     import deck_admin
     from ledger import atomic_write
@@ -1384,7 +1441,7 @@ def main():
         sys.exit(f"이미 있는 덱: {i}")
     from common import ASSET_ROOT
     try:
-        doc, warnings = to_doc(i, a.title or Path(a.file).stem, a.file, ASSET_ROOT)
+        doc, warnings = to_doc(i, a.title or Path(a.file).stem, a.file, ASSET_ROOT, FULL_LIMITS if a.no_limit else None)
     except (OSError, ValueError, zipfile.BadZipFile) as e:
         sys.exit(f"가져오지 못했다: {e}")
     deck_admin.DECKS.mkdir(parents=True, exist_ok=True)

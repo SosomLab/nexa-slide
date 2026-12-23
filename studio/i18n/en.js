@@ -1050,4 +1050,18 @@
     [/^이 칸에는 (.+)만 넣을 수 있습니다$/, "This cell only accepts $1", "whole"],
     [/^([\s\S]+)\n\n계속할까요\?$/, (m, a) => `${t(a)}\n\nContinue?`, "whole"],
   );
+  // ---- 0.26.60 엑셀 가져오기 한도(5000행·200열) 옵션 - 새 문서 창(nexa-newdoc.js) · 시트 '자세히'(sheetnew.js) · 시작 페이지(home.html) · 열린 시트의 띠(sheet.js #importNotice)
+  Object.assign(en.dict, {
+    "큰 파일도 전부 가져오기": "Import large files in full",
+    "5,000행 · 200열을 넘는 칸까지 읽습니다. 가져오기와 편집이 느려질 수 있습니다": "Also reads cells beyond 5,000 rows · 200 columns. Importing and editing may be slower",
+    "5,000행 · 200열을 넘는 칸까지 같은 문서로 다시 가져옵니다(가져온 뒤 고치지 않았을 때만)": "Re-imports into the same document including cells beyond 5,000 rows · 200 columns (only if it has not been edited since the import)",
+    "다시 가져오는 중… 큰 파일은 몇 분 걸릴 수 있습니다": "Re-importing… large files can take a few minutes",
+    "큰 파일이라 5,000행 · 200열까지만 가져왔습니다": "This file is large - only 5,000 rows · 200 columns were imported",
+    "엑셀에서 가져올 때 5,000행 · 200열 한도로 잘린 시트를, 고치기 전에 다시 가져올 수 있습니다": "A sheet cut at the 5,000-row · 200-column import limit can be re-imported before it is edited",
+    "고친 것이 있어 다시 가져오지 않습니다 - 고친 것을 잃지 않도록(새 문서 창에서 '큰 파일도 전부 가져오기'를 켜고 새로 가져오세요)": "Not re-importing because there are edits - so they are not lost (turn on 'Import large files in full' in the New deck dialog and import again)",
+  });
+  en.patterns.push(
+    [/^칸 ([\d,]+)개 · ([\d,]+)행 × ([\d,]+)열 - 큰 문서라 느릴 수 있습니다$/, "$1 cells · $2 rows × $3 columns - large document, may be slow", "whole"],
+    [/^다시 가져오지 못했습니다: ([\s\S]+)$/, "Could not re-import: $1", "whole"],
+  );
 })();

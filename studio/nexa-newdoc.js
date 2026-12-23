@@ -30,9 +30,24 @@
 .nd-foot button { border: 1px solid #d9d6d0; background: #fff; border-radius: 8px; padding: 7px 16px; font: inherit; cursor: pointer; }
 .nd-foot button.primary { background: #c8553d; border-color: #c8553d; color: #fff; } .nd-foot button:disabled { opacity: .5; cursor: default; }
 .nd-err { color: #a3301c; padding: 0 20px; min-height: 1.2em; }
+.nd-body label.nd-nolimit { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; margin: 6px 0 0; cursor: pointer; }
+.nd-nolimit-hint { display: block; color: #7a756d; font-size: 11px; margin: 2px 0 0 22px; }
+.nd-big { color: #7a5a00; }
 `;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const DESC = { deck: "발표 자료", sheet: "표 · 계산", page: "문서" };
+  // 엑셀 가져오기 '큰 파일도 전부 가져오기'(5000행·200열 한도 없이 - 0.26.60) - 고른 값을 기억하는 키(시트 '자세히' 창 sheetnew.js 도 같은 키)
+  const NOLIMIT_KEY = "nexa-import-nolimit", CUT_KEY = "nexaImportCut";
+  const lsGet = (k) => { try { return root.localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { root.localStorage.setItem(k, v); } catch (e) { /* 저장소 없음 - 이번 창에서만 */ } };
+  /** 가져오기 응답의 크기(stats.tabs) → 큰 문서 안내 한 줄("" = 작다). 전체로 가져왔거나(noLimit) 칸 20만 개 이상 · 열 500 이상이면 */
+  function bigLine(d) {
+    const tabs = (d && d.stats && Array.isArray(d.stats.tabs)) ? d.stats.tabs : [];
+    if (!tabs.length) return "";
+    const cells = tabs.reduce((a, t) => a + (t.cells || 0), 0), rows = Math.max(...tabs.map((t) => t.rows || 0)), cols = Math.max(...tabs.map((t) => t.cols || 0));
+    if (!d.noLimit && cells < 200000 && cols < 500) return "";
+    return `칸 ${cells.toLocaleString("en-US")}개 · ${rows.toLocaleString("en-US")}행 × ${cols.toLocaleString("en-US")}열 - 큰 문서라 느릴 수 있습니다`;
+  }
 
   async function open(opts = {}) {
     const api = opts.api, doc = document;
@@ -73,7 +88,9 @@
         }
         html += `</div><p style="margin:8px 0 0"><button type="button" class="nd-tpl" id="ndImport" style="min-height:0;display:inline-block">${esc(src.file[1])}</button><input type="file" id="ndFile" accept="${src.file[0]}" hidden>`;
         if (kind === "sheet" && root.NexaSheetNew) html += ` <button type="button" class="nd-tpl" id="ndMore" style="min-height:0;display:inline-block" title="넣을 페이지 · 문서 정보(과제명·고객사·작성자·버전)까지 고른다">자세히…</button>`;
-        box.innerHTML = html + `</p>`;
+        html += `</p>`;
+        if (kind === "sheet") html += `<label class="nd-nolimit"><input type="checkbox" id="ndNoLimit"${lsGet(NOLIMIT_KEY) === "1" ? " checked" : ""}><span>큰 파일도 전부 가져오기</span></label><small class="nd-nolimit-hint">5,000행 · 200열을 넘는 칸까지 읽습니다. 가져오기와 편집이 느려질 수 있습니다</small>`;
+        box.innerHTML = html;
       }
       async function create() {
         if (imported) { end(imported); return; }
@@ -93,26 +110,51 @@
         else if (tp) { pick[kind] = tp.dataset.tpl; back.querySelectorAll(".nd-tpl[data-tpl]").forEach((x) => x.classList.toggle("on", x === tp)); }
         else if (e.target.id === "ndImport") q("#ndFile").click();
         else if (e.target.id === "ndMore") { end(null); root.NexaSheetNew.open().then((id) => resolve(id ? { id, kind: "sheet" } : null)); }
+        else if (e.target.id === "ndReimport") reimport();
         else if (e.target.id === "ndCancel") end(null);
         else if (e.target.id === "ndOk") create();
       });
       // 파일 가져오기 - 파일을 고르면 바로 올려 그 종류의 문서를 만든다(제목 칸이 비어 있으면 문서의 제목·파일 이름). .pptx → 슬라이드 · .xlsx/.xlsm → 시트 · .docx → 페이지
       back.addEventListener("change", async (e) => {
+        if (e.target.id === "ndNoLimit") { lsSet(NOLIMIT_KEY, e.target.checked ? "1" : "0"); return; }
         if (e.target.id !== "ndFile") return;
         const f = e.target.files[0]; if (!f) return;
         const exts = SRC[kind].file[0].split(",");
         if (!exts.some((x) => f.name.toLowerCase().endsWith(x))) { q("#ndErr").textContent = `${exts.join(" · ")} 파일만 가져올 수 있습니다`; return; }
         q("#ndErr").textContent = "가져오는 중…"; q("#ndOk").disabled = true;
         const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.onerror = rej; fr.readAsDataURL(f); });
-        const r = await api("POST", "/api/decks", { action: "import", name: f.name, title: title.value.trim(), data });
+        const body = { action: "import", name: f.name, title: title.value.trim(), data };
+        const nl = q("#ndNoLimit"); if (kind === "sheet" && nl && nl.checked) body.noLimit = true;  // 큰 파일도 전부(서버 sheet_import FULL_LIMITS)
+        const r = await api("POST", "/api/decks", body);
         if (!r.ok || !r.data || !r.data.id) { q("#ndErr").textContent = "가져오지 못했습니다: " + ((r.data && r.data.error) || r.status); q("#ndOk").disabled = false; return; }
-        const done = { id: r.data.id, kind: r.data.kind || kind, title: r.data.title, decks: r.data.decks, warnings: r.data.warnings || [] };
-        if (!done.warnings.length) { end(done); return; }
-        // 옮기지 못한 것이 있으면 여기서 알리고 [열기]로 넘어간다
+        const done = { id: r.data.id, kind: r.data.kind || kind, title: r.data.title, decks: r.data.decks, warnings: r.data.warnings || [], cut: !!r.data.cut, noLimit: !!r.data.noLimit, stats: r.data.stats || null };
+        if (!done.warnings.length && !bigLine(done)) { end(done); return; }
+        // 옮기지 못한 것이 있거나 큰 문서면 여기서 알리고 [열기]로 넘어간다 - 한도로 잘렸으면 [제한 없이 다시 가져오기]
         imported = done;
-        q("#ndErr").innerHTML = `<b>가져왔습니다.</b> 그대로 옮기지 못한 것:<br>` + done.warnings.slice(0, 12).map((w) => "· " + esc(w)).join("<br>");
+        showImported();
         q("#ndOk").textContent = "열기"; q("#ndOk").disabled = false; q("#ndOk").focus();
       });
+      /** 가져온 결과(경고 · 큰 문서 한 줄 · 잘렸으면 다시 가져오기 단추) - 다시 가져온 뒤에도 같은 함수로 고쳐 그린다 */
+      function showImported() {
+        const d = imported, big = bigLine(d);
+        q("#ndErr").innerHTML = (d.warnings.length ? `<b>가져왔습니다.</b> 그대로 옮기지 못한 것:<br>` + d.warnings.slice(0, 12).map((w) => "· " + esc(w)).join("<br>") : `<b>가져왔습니다.</b>`)
+          + (big ? `<br><span class="nd-big" id="ndBig">${esc(big)}</span>` : "");
+        let rb = q("#ndReimport");
+        if (d.cut && d.kind === "sheet" && !rb) { rb = doc.createElement("button"); rb.id = "ndReimport"; rb.type = "button"; rb.textContent = "제한 없이 다시 가져오기"; rb.title = "5,000행 · 200열을 넘는 칸까지 같은 문서로 다시 가져옵니다(가져온 뒤 고치지 않았을 때만)"; q("#ndOk").before(rb); }
+        if (rb) rb.hidden = !d.cut;
+        try { if (d.cut) root.sessionStorage.setItem(CUT_KEY, d.id); else if (root.sessionStorage.getItem(CUT_KEY) === d.id) root.sessionStorage.removeItem(CUT_KEY); } catch (e) { /* 열린 시트의 띠만 안 뜬다 */ }
+      }
+      /** 제한 없이 다시 가져오기 - 방금 만든 문서(같은 id)를 서버가 out/import 의 원본으로 다시 만든다(가져온 뒤 고치지 않았을 때만 - 아니면 409 까닭) */
+      async function reimport() {
+        const rb = q("#ndReimport"); if (!imported || !rb) return;
+        rb.disabled = true; q("#ndOk").disabled = true;
+        const keep = q("#ndErr").innerHTML; q("#ndErr").textContent = "다시 가져오는 중… 큰 파일은 몇 분 걸릴 수 있습니다";
+        const r = await api("POST", "/api/decks", { action: "reimport", id: imported.id, noLimit: true });
+        rb.disabled = false; q("#ndOk").disabled = false;
+        if (!r.ok || !r.data || !r.data.id) { q("#ndErr").innerHTML = keep + `<br><span id="ndReErr">다시 가져오지 못했습니다: ${esc((r.data && r.data.error) || r.status)}</span>`; return; }
+        Object.assign(imported, { warnings: r.data.warnings || [], cut: !!r.data.cut, noLimit: !!r.data.noLimit, stats: r.data.stats || null, decks: r.data.decks || imported.decks });
+        showImported(); q("#ndOk").focus();
+      }
       drawKinds(); drawExtra(); title.focus();
     });
   }
@@ -124,5 +166,5 @@
       ...list.map((d) => { const k = K.of(d); return { label: `${d.start ? "★ " : ""}${k.icon} ${d.title || d.id}${k.kind === "deck" && d.slides != null ? ` (${d.slides}장)` : ""}`, on: d.id === o.id, act: () => { if (d.id !== o.id) o.go(d); } }; }),
       "-", { label: "새 덱…", act: () => o.make() }];
   }
-  root.NexaNewDoc = { open, menu };
+  root.NexaNewDoc = { open, menu, bigLine, NOLIMIT_KEY, CUT_KEY };
 })(typeof window !== "undefined" ? window : globalThis);

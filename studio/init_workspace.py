@@ -819,6 +819,7 @@ def main():
     ap.add_argument("--page-template", help="페이지 템플릿(studio/page_templates.py - report·minutes·study-guide …), 없으면 빈 문서")
     ap.add_argument("--sheet-theme", help="시트 테마 - 첫 시트를 이 테마의 페이지로(엔진 studio/sheet_themes 또는 --sheet-theme-from 작업 공간의 테마를 복사)")
     ap.add_argument("--sheet-import", help="첫 시트를 이 엑셀 파일(.xlsx·.xlsm)에서 - 값·수식·서식·그림·매크로까지(sheet_import.py)")
+    ap.add_argument("--sheet-import-no-limit", action="store_true", help="--sheet-import 를 5000행·200열 한도 없이 전부(sheet_import.py --no-limit - 느릴 수 있다)")
     ap.add_argument("--pptx-import", help="첫 덱을 이 PowerPoint 파일(.pptx)에서 - 글·글머리·표·그림·차트·도형(import_pptx.py --deck). 시작용 내용 대신")
     ap.add_argument("--sheet-theme-from", help="테마를 가져올 작업 공간 폴더(assets/sheet-themes/<이름>/ 을 새 작업 공간으로 복사)")
     ap.add_argument("--asset-root", default=".", help="덱 그림 경로의 기준 폴더(작업 공간 기준). 저장소 루트 자산을 쓰려면 ..")
@@ -965,7 +966,8 @@ def main():
         copy_sheet_theme(ws, cfg, a.sheet_theme, a.sheet_theme_from)
     if a.kind == "sheet" and a.sheet_import:  # 엑셀 파일로 시작 - 가져온 시트가 첫 문서(시작 덱)
         env = {**os.environ, "NEXA_SLIDE_WORKSPACE": str(ws), "PYTHONIOENCODING": "utf-8"}
-        r = subprocess.run([sys.executable, str(ENGINE / "studio" / "sheet_import.py"), str(a.sheet_import), "--id", a.deck, "--title", cfg.get("title", ws.name)],
+        r = subprocess.run([sys.executable, str(ENGINE / "studio" / "sheet_import.py"), str(a.sheet_import), "--id", a.deck, "--title", cfg.get("title", ws.name)]
+                           + (["--no-limit"] if a.sheet_import_no_limit else []),
                            cwd=str(ws), env=env, capture_output=True)
         print((r.stdout or b"").decode("utf-8", "replace").strip() or (r.stderr or b"").decode("utf-8", "replace").strip()[-300:])
     if a.pptx_import:  # PPT 파일로 시작 - 가져온 덱이 첫 덱(content 원본 없이 decks/ 에)

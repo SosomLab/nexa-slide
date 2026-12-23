@@ -836,6 +836,8 @@ def plan(b):
         sf = b.get("sheetFrom") if isinstance(b.get("sheetFrom"), dict) else {}
         if re.fullmatch(r"[\w.-]+\.(xlsx|xlsm)", str(sf.get("name") or "")) and (NEW_ATTACH / sf["name"]).is_file():  # 엑셀 파일로 시작 - 테마 대신
             args += ["--sheet-import", NEW_ATTACH / sf["name"]]
+            if sf.get("noLimit") is True:  # 큰 파일도 전부(5000행·200열 한도 없이)
+                args += ["--sheet-import-no-limit"]
         st = b.get("sheetTheme") if isinstance(b.get("sheetTheme"), dict) and not sf else {}
         if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}", str(st.get("name") or "")):
             args += ["--sheet-theme", st["name"]]
