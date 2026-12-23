@@ -64,6 +64,8 @@ ST_A_CUT, ST_A_FULL, ST_B_CUT, ST_B_FULL = stats(CELLS_A, True), stats(CELLS_A, 
 W_CUT = f"{TAB}: {MR}행·{MC}열을 넘는 칸 3개는 옮기지 않았다(원본 6,000행 × 250열)"
 W_FAR = f"{TAB}: 옮기지 않은 칸을 참조하는 수식 1개 - 다시 계산하면 값이 달라질 수 있다"
 R_EDIT = "가져온 뒤 문서를 고쳤다 - 고친 것을 잃지 않도록 다시 가져오지 않는다(새로 가져오기로 새 문서를 만든다)"
+R_CHG = "가져온 뒤 문서가 바뀌었다 - 다시 가져오면 그 뒤에 고친 내용은 사라진다(이전 판은 기록에 남는다)"   # 409 code changed(0.26.60 보완 b0e5a9e)
+REIMPORT_ASK = "가져온 뒤 문서가 바뀌었습니다. 다시 가져오면 그 뒤에 고친 내용은 사라집니다(이전 판은 기록에 남습니다). 계속할까요?"   # 화면 확인 창(sheet.js · nexa-newdoc.js 같은 글)
 R_SRC = "가져온 원본이 작업 공간 out/import 에 없다(이 편집기에서 가져온 문서만 다시 가져온다)"
 R_MARK = "이 문서를 가져온 기록이 없다"
 R_KIND = "시트 문서가 아니다"
@@ -86,6 +88,8 @@ const srv=async(id)=>{ const r=await fetch('/api/deck/'+encodeURIComponent(id),{
 const post=async(u,b)=>{ const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:J(b||{})}); let j=null; try{ j=await r.json(); }catch(e){} return {st:r.status,j}; };
 const putDoc=async(id,d)=>(await fetch('/api/deck/'+encodeURIComponent(id)+'?force=1',{method:'PUT',headers:{'Content-Type':'application/json'},body:J(d)})).status;
 const FP=(d)=>{ const o={...(d||{})}; delete o.updated; return JK(o); };
+const NRM=(d)=>{ const o={...(d||{})}; delete o.updated; delete o.id; if(Array.isArray(o.sheets)) o.sheets=o.sheets.map(t=>{ if(!t||typeof t!=='object') return t; const cells={};
+  for(const [k,c0] of Object.entries(t.cells||{})){ let c=c0; if(c&&typeof c==='object'&&(c.f||c.sp)){ c=Object.fromEntries(Object.entries(c).filter(([kk])=>!(kk==='v'||(kk==='sp'&&!c0.f)))); if(!Object.keys(c).length) continue; } cells[k]=c; } return {...t,cells}; }); return o; };
 const CV0=(c)=>c&&typeof c==='object'?(c.v===undefined?null:c.v):(c===undefined?null:c);
 const DIFF=(a,b)=>{ const o=[]; if(!a||!b) return ['문서 없음']; for(const k of new Set([...Object.keys(a),...Object.keys(b)])){ if(k==='updated'||k==='sheets') continue; if(JK(a[k])!==JK(b[k])) o.push(k); }
   (a.sheets||[]).forEach((s,i)=>{ const t=(b.sheets||[])[i]||{}; for(const k of new Set([...Object.keys(s),...Object.keys(t)])){ if(k==='cells') continue; if(JK(s[k])!==JK(t[k])) o.push('sheets['+i+'].'+k); }
@@ -184,10 +188,10 @@ r.notice=!!el; r.msg=m&&m.textContent; r.go=!!(go&&!go.hidden&&!go.disabled&&go.
 r.inR=V(__IN_R__); r.outR=V(__OUT_R__); r.far=V(__FAR__);
 """ + extra_r + r"""
 await w(5000); r.dirty=!!S.dirty; r.edit=!!S.edit;
-const d=await srv(ID), d0=SJ('inl_doc_'+TAG); r.same=FP(d.j)===FP(d0); if(!r.same) r.diff=DIFF(d0,d.j);
+const d=await srv(ID), d0=SJ('inl_doc_'+TAG); r.same=FP(NRM(d.j))===FP(NRM(d0)); if(FP(d.j)!==FP(d0)) r.diff=DIFF(d0,d.j);
 const base=r.notice&&r.msg===__NOTICE__&&r.go&&r.cut&&r.inR==='끝행'&&r.outR===null&&r.far===null""" + extra_ok + r""";
 if(base&&!r.dirty&&r.same) return true;
-return (r.same?'':'결함 - 열고 5초 기다리는 사이 서버 문서가 가져온 때와 달라졌다(자동 저장 · 해시가 바뀌어 다시 가져오기가 409 가 된다) 달라진 곳 '+J(r.diff)+' / ')+(r.dirty?'저장 대기 중(S.dirty) / ':'')+J(r);""",
+return (r.same?'':'결함 - 열고 5초 기다리는 사이 서버 문서가 가져온 때와 달라졌다(다시 계산 말고 - 해시가 바뀌어 다시 가져오기가 409 가 된다) 달라진 곳 '+J(r.diff)+' / ')+(r.dirty?'저장 대기 중(S.dirty) / ':'')+J(r);""",
                                 IN_R=IN_R, OUT_R=OUT_R, FAR=FAR, NOTICE=NOTICE))
 
 
@@ -216,13 +220,13 @@ return (r.fresh&&r.res.cut===false&&r.res.noLimit===true&&r.res.re===true&&r.res
 P0 = [
     step("⓪ (준비) 브라우저에서 XLSX 를 만들어(무압축 zip · 칸 A1 B1 C1(=B1*2) A5000 GR1 + 한도 밖 A5001 GS1 IP6000) POST /api/decks import - a · c 기본(잘림: stats 5000행 × 200열 · 칸 5 · dropped 3 · 원본 6000 × 250 · 경고 '큰표: 5000행·200열을 넘는 칸 3개는 옮기지 않았다(원본 6,000행 × 250열)') · b = 그 + A2 =IP6000(경고 '옮기지 않은 칸을 참조하는 수식 1개' 도) · f = noLimit(잘리지 않음 · 6000 × 250 · 칸 8) · source = out/import 의 '<시각>-inl-a-….xlsx'", S0, timeout=120000),
     nav("a", True),
-    step("① 잘린 시트(a) 열기 - 띠 #importNotice '큰 파일이라 5,000행 · 200열까지만 가져왔습니다' · [제한 없이 다시 가져오기] · S.importCut · A5000 있음 · A5001 · IP6000 없음 / 5초 기다린 뒤 저장 대기 없음 · 서버 문서 = 가져온 때 그대로(updated 빼고 - 다르면 자동 저장 결함으로 달라진 곳을 적는다)", open_wait("a", "", ""), timeout=60000),
+    step("① 잘린 시트(a) 열기 - 띠 #importNotice '큰 파일이라 5,000행 · 200열까지만 가져왔습니다' · [제한 없이 다시 가져오기] · S.importCut · A5000 있음 · A5001 · IP6000 없음 / 5초 기다린 뒤 저장 대기 없음 · 서버 문서 = 가져온 때 그대로(updated · 수식 칸 v 빼고 - 다르면 결함으로 달라진 곳을 적는다)", open_wait("a", "", ""), timeout=60000),
     step("① 띠 [제한 없이 다시 가져오기] → POST reimport {id, noLimit:true} = 200 · reimported(409 면 결함: 고치지 않았는데 거절) → 문서 다시 읽기(location.reload)", click_go("a"), timeout=240000, wait=1500),
     step("① 다시 읽은 시트 - 새 쪽(새로 고침) · 응답 cut false · noLimit · stats 6000 × 250 · 칸 8 · '넘는 칸' 경고 없음 / A5001 '넘은행' · GS1 '넘은열' · IP6000 6000250 · 띠 없음 · nexaImportCut 지움 · S.importCut 아님 · 서버도 · source 그대로", verify_re("a", ST_A_FULL, ""), timeout=60000),
 ]
 P1 = [
     nav("b", True),
-    step("①-2 한도 밖을 가리키는 수식이 든 잘린 시트(b · A2 =IP6000 엑셀 값 6000250) 열기 - 띠 · A2 수식 있음 / 5초 뒤 서버 문서 그대로인가(열 때 다시 계산되어 A2 가 바뀌고 자동 저장되면 결함 - 다시 가져오기 409)",
+    step("①-2 한도 밖을 가리키는 수식이 든 잘린 시트(b · A2 =IP6000 엑셀 값 6000250) 열기 - 띠 · A2 수식 있음 / 5초 뒤 서버 문서가 다시 계산(수식 칸 v)말고는 그대로인가(서버 해시도 그것을 뺀다 - b0e5a9e · 수식 v 가 바뀌어 자동 저장돼도 다시 가져오기 200)",
          open_wait("b", "&&r.a2f==='='+" + jd(FAR), "r.a2f=(raw('A2')||{}).f; r.a2=V('A2');"), timeout=60000),
     step("①-2 띠 [제한 없이 다시 가져오기] → 200(409 면 결함 - 열기만 했는데 거절)", click_go("b"), timeout=240000, wait=1500),
     step("①-2 다시 읽은 시트 - stats 6000 × 250 · 칸 9 · 한도 밖 칸 · A2 = 6000250(IP6000 을 다시 가리킴)", verify_re("b", ST_B_FULL, "&&V('A2')===6000250"), timeout=60000),
@@ -238,22 +242,50 @@ r.oneRow=Math.abs(R(go).top-R(cl).top)<3&&Math.abs((R(m).top+R(m).bottom)/2-(R(g
 r.order=R(m).right<=R(go).left+0.5&&R(go).right<=R(cl).left+0.5; r.gwIn=g.bottom<=innerHeight+1&&g.height>100; r.cl=cl.title;
 return (r.prev==='engNotice'&&r.vis&&r.above&&r.role==='status'&&r.inBox&&r.oneRow&&r.noOv&&r.order&&r.gwIn&&r.cl==='닫기')||J(r);""")
 
-S3B = sheet_js("c", sub(r"""const r={}; tap(); const n0=window.__X.length;
+S3B = sheet_js("c", sub(r"""const K='inl_re_'+ID, K3='inl_3b'; let p1=SJ(K3);
+if(p1){ const rec=SJ(K); if(rec&&rec.st===200&&rec.j&&rec.j.reimported===true) return true; return '다시 가져오기(예) 실패 '+J(rec)+' · '+J(p1); }
+const r={}; tap(); const n0=window.__X.length; const reN=()=>window.__X.slice(n0).filter(x=>x.act==='reimport');
 await sel('B1'); X.startEdit('enter','77'); await w(60); KD(ED(),'Enter'); await w(10);
-r.dirtyAtClick=!!(S.dirty||S.edit); q('#importNoticeGo').click(); await w(250); r.t1=TOAST(); r.sentDirty=window.__X.slice(n0).filter(x=>x.act==='reimport').length;
+r.dirtyAtClick=!!(S.dirty||S.edit); q('#importNoticeGo').click(); await w(250); r.t1=TOAST(); r.sentDirty=reN().length;
 r.saved=await saved(); r.srvB1=CV0(((await srv(ID)).j.sheets[0].cells||{}).B1);
-q('#importNoticeGo').click(); await until(()=>/못했습니다/.test((q('#importNoticeMsg')||{}).textContent||''),30000);
-const rec=SJ('inl_re_'+ID)||{}; r.st=rec.st; r.err=rec.j&&rec.j.error; r.msg=(q('#importNoticeMsg')||{}).textContent; r.goHidden=!!(q('#importNoticeGo')&&q('#importNoticeGo').hidden);
-r.cut=S.importCut; r.ss=SS('nexaImportCut'); r.b1=V('B1'); r.again=window.__X.slice(n0).filter(x=>x.act==='reimport').length;
-return ((!r.dirtyAtClick||(r.t1===__DT__&&r.sentDirty===0))&&r.saved&&r.srvB1===77&&r.st===409&&r.err===__RE__&&r.msg==='다시 가져오지 못했습니다: '+__RE__
- &&r.goHidden&&r.cut===false&&r.ss===null&&r.b1===77&&r.again===1)||J(r);""", DT=DIRTY_TOAST, RE=R_EDIT))
+const hl=await (await fetch('/api/history/'+encodeURIComponent(ID),{cache:'no-store'})).json(); r.h0=Array.isArray(hl)?hl.length:-1;
+const DLG=()=>{ const b=q('.nx-dlg-back'); if(!b) return null; const ok=b.querySelector('[data-nx="ok"]'), ca=b.querySelector('[data-nx="cancel"]'); return {t:(b.querySelector('h3')||{}).textContent, x:(b.querySelector('.nx-dlg-text')||{}).textContent, ok:ok&&ok.textContent, ca:ca&&ca.textContent}; };
+q('#importNoticeGo').click(); await until(()=>q('.nx-dlg-back'),30000); r.dlg=DLG();
+const rec=SJ(K)||{}; r.st=rec.st; r.code=rec.j&&rec.j.code; r.err=rec.j&&rec.j.error; r.n1=reN().length; r.msg1=(q('#importNoticeMsg')||{}).textContent;
+const go=()=>q('#importNoticeGo'); r.go1=!!go()&&[go().hidden,go().disabled];
+if(r.dlg) q('.nx-dlg-back [data-nx="cancel"]').click(); await w(700);
+r.gone=!q('.nx-dlg-back'); r.n2=reN().length; r.msg2=(q('#importNoticeMsg')||{}).textContent; r.go2=!!go()&&[go().hidden,go().disabled]; r.cut=S.importCut; r.ss=SS('nexaImportCut')===ID; r.b1=V('B1'); r.srvB1b=CV0(((await srv(ID)).j.sheets[0].cells||{}).B1);
+const ok1=(!r.dirtyAtClick||(r.t1===__DT__&&r.sentDirty===0))&&r.saved&&r.srvB1===77&&r.h0>=0&&!!r.dlg&&r.dlg.t==='제한 없이 다시 가져오기'&&r.dlg.x===__ASK__&&r.dlg.ok==='다시 가져오기'&&r.dlg.ca==='취소'
+ &&r.st===409&&r.code==='changed'&&r.err===__RC__&&r.n1===1&&r.msg1===__NOTICE__&&J(r.go1)===J([false,false])
+ &&r.gone&&r.n2===1&&r.msg2===__NOTICE__&&J(r.go2)===J([false,false])&&r.cut===true&&r.ss&&r.b1===77&&r.srvB1b===77;
+if(!ok1) return '아니오 단계까지 어긋남 '+J(r);
+SSset(K3,r); SSdel(K); go().click(); await until(()=>q('.nx-dlg-back'),30000); r.dlg2=DLG(); if(!r.dlg2) return '두 번째 확인 창 없음 '+J(r);
+r.ask2=reN().slice(-1).map(x=>[x.st,x.j&&x.j.code,!!x.body.force]); if(J(r.ask2)!==J([[409,'changed',false]])) return '두 번째 누름이 먼저 보통 요청(409 changed)을 보내지 않음 '+J(r);
+SSdel(K); q('.nx-dlg-back [data-nx="ok"]').click(); await until(()=>SJ(K)||/못했습니다/.test((q('#importNoticeMsg')||{}).textContent||''),180000);
+const rec2=SJ(K); r.force=reN().slice(-1).map(x=>x.body.force); if(rec2&&rec2.st===200){ SSset(K3,r); await w(8000); }
+if(rec2&&rec2.st===200&&rec2.j&&rec2.j.reimported===true) return true;
+return '다시 가져오기(예) 실패 '+J(rec2)+' · '+J(r);""", DT=DIRTY_TOAST, ASK=REIMPORT_ASK, RC=R_CHG, NOTICE=NOTICE))
+
+S3V = sheet_js("c", sub(r"""const rec=SJ('inl_re_'+ID), p1=SJ('inl_3b'); if(!(rec&&rec.st===200)||!p1) return '앞 단계(다시 가져오기 예)가 실패해 건너뜀 '+J(rec);
+const r={fresh:!window.__inlTap, force:p1.force}; await w(500); const j=rec.j||{};
+r.res={cut:j.cut,noLimit:j.noLimit,re:j.reimported,tabs:JK((j.stats&&j.stats.tabs)||[])===JK([__ST__])};
+r.vals=[V('B1'),V(__FAR__)]; r.notice=!!q('#importNotice'); r.cut=!!S.importCut; r.ss=SS('nexaImportCut'); r.dirty=!!S.dirty;
+const hl=await (await fetch('/api/history/'+encodeURIComponent(ID),{cache:'no-store'})).json(); r.h=[p1.h0,hl.length];
+let hit=null; for(const h of hl.slice(0,4)){ const d=await (await fetch('/api/history/'+encodeURIComponent(ID)+'?f='+encodeURIComponent(h.file),{cache:'no-store'})).json(); if(CV0(((d.sheets||[{}])[0].cells||{}).B1)===77){ hit=h; break; } }
+r.hit=hit&&{kind:hit.kind,file:hit.file};
+document.body.classList.remove('noside'); NexaSheetSide.showTab('hist'); await until(()=>q('#sp-hist .hist'),8000); await w(300);
+const row=hit&&[...qa('#sp-hist .hist')].find(x=>x.querySelector('[data-hf="'+hit.file+'"]')); r.row=row?[(row.querySelector('.k')||{}).textContent,(row.querySelector('[data-hf]')||{}).textContent]:null;
+NexaSheetSide.showTab('props'); await w(200);
+return (r.fresh&&r.res.cut===false&&r.res.noLimit===true&&r.res.re===true&&r.res.tabs&&J(r.vals)===J([1,6000250])&&!r.notice&&!r.cut&&r.ss===null&&!r.dirty
+ &&r.h[1]>r.h[0]&&!!r.hit&&r.hit.kind==='save'&&J(r.row)===J(['저장 전','되돌리기']))||J(r);""", ST=ST_A_FULL, FAR=FAR))
 
 S3C = sheet_js("c", r"""const r={}; const el=q('#importNotice'), gw=q('#gridWrap'); if(!el) return '띠 없음';
-const nh=R(el).height+parseFloat(getComputedStyle(el).marginTop||'0')+parseFloat(getComputedStyle(el).marginBottom||'0'), h0=R(gw).height, t0=R(gw).top, c0=gw.clientHeight;
+const nh=R(el).height+parseFloat(getComputedStyle(el).marginTop||'0')+parseFloat(getComputedStyle(el).marginBottom||'0'), h0=R(gw).height, t0=R(gw).top, c0=gw.clientHeight, cut0=S.importCut;
 el.querySelector('#importNoticeClose').click(); await w(500);
 const g=R(gw); r.gone=!q('#importNotice'); r.nh=Math.round(nh); r.grew=Math.round(g.height-h0); r.up=Math.round(t0-g.top); r.bottom=g.bottom<=innerHeight+1; r.ch=gw.clientHeight-c0>=Math.floor(nh-3);
-r.cut=S.importCut; r.dirty=!!S.dirty;
-return (r.gone&&Math.abs(r.grew-r.nh)<=3&&Math.abs(r.up-r.nh)<=3&&r.bottom&&r.ch&&r.cut===false&&!r.dirty)||J(r);""")
+r.cut=[cut0,S.importCut]; r.dirty=!!S.dirty;
+return (r.gone&&Math.abs(r.grew-r.nh)<=3&&Math.abs(r.up-r.nh)<=3&&r.bottom&&r.ch&&r.cut[0]===true&&r.cut[1]===true&&!r.dirty)||J(r);""")
+
 
 ND = r"""if(!window.NexaNewDoc) return 'NexaNewDoc 없음';
 const openND=async()=>{ window.__ndP=NexaNewDoc.open({api:X.api,kind:'sheet'}); await until(()=>q('.nd-back #ndNoLimit'),10000); return q('.nd-back'); };
@@ -303,22 +335,35 @@ return (r.busy[0]&&r.busy[1]&&r.req&&r.st===200&&r.prog&&!r.reErr&&r.big===__BIG
 S4D = sheet_js("c", ND + sub(r"""const r={}; tap(); localStorage.setItem('nexa-import-nolimit','0');
 await openND(); const {id}=await pickND('n2',CELLS_A); if(!id) return '가져오지 못함 '+q('#ndErr').textContent;
 const d=(await srv(id)).j; d.sheets[0].cells.B1=99; r.put=await putDoc(id,d);
-q('#ndReimport').click(); await until(()=>q('#ndReErr'),30000);
-r.reErr=q('#ndReErr')&&q('#ndReErr').textContent; r.keep=q('#ndErr').textContent.includes('그대로 옮기지 못한 것:'); const rb=q('#ndReimport'); r.rb=[rb.hidden,rb.disabled]; r.ok=q('#ndOk').disabled;
-const rec=window.__X.filter(x=>x.act==='reimport').pop()||{}; r.st=rec.st; r.ss=SS('nexaImportCut')===id; r.b1=CV0(((await srv(id)).j.sheets[0].cells||{}).B1);
+const DLG=()=>{ const b=q('.nx-dlg-back'); if(!b) return null; return {t:(b.querySelector('h3')||{}).textContent, x:(b.querySelector('.nx-dlg-text')||{}).textContent, ok:(b.querySelector('[data-nx="ok"]')||{}).textContent}; };
+const reN=()=>window.__X.filter(x=>x.act==='reimport'&&x.body.id===id);
+q('#ndReimport').click(); await until(()=>q('.nx-dlg-back')||q('#ndReErr'),30000); r.dlg=DLG();
+const rec=reN().pop()||{}; r.st=rec.st; r.code=rec.j&&rec.j.code; r.err=rec.j&&rec.j.error;
+if(r.dlg) q('.nx-dlg-back [data-nx="cancel"]').click(); await w(600);
+r.gone=!q('.nx-dlg-back'); r.n1=reN().length; r.reErr=!!q('#ndReErr'); r.keep=q('#ndErr').textContent.includes('그대로 옮기지 못한 것:'); const rb=q('#ndReimport'); r.rb=[rb.hidden,rb.disabled]; r.ok=q('#ndOk').disabled;
+r.ss=SS('nexaImportCut')===id; r.b1=CV0(((await srv(id)).j.sheets[0].cells||{}).B1);
+const ok1=r.put===200&&!!r.dlg&&r.dlg.t==='제한 없이 다시 가져오기'&&r.dlg.x===__ASK__&&r.dlg.ok==='다시 가져오기'&&r.st===409&&r.code==='changed'&&r.err===__RC__
+ &&r.gone&&r.n1===1&&!r.reErr&&r.keep&&J(r.rb)===J([false,false])&&r.ok===false&&r.ss&&r.b1===99;
+if(ok1){ q('#ndReimport').click(); await until(()=>q('.nx-dlg-back'),30000); r.dlg2=!!DLG(); if(r.dlg2) q('.nx-dlg-back [data-nx="ok"]').click();
+  await until(()=>q('#ndReimport').hidden||q('#ndReErr'),180000); const L=reN(), last=L[L.length-1]||{}, mid=L[L.length-2]||{}; r.n2=L.length; r.mid=[mid.st,mid.j&&mid.j.code,!!(mid.body&&mid.body.force)]; r.force=last.body&&last.body.force; r.st2=last.st;
+  r.hidden=q('#ndReimport').hidden; r.reErr2=q('#ndReErr')&&q('#ndReErr').textContent; r.big=!!q('#ndBig'); r.ss2=SS('nexaImportCut');
+  const c=((await srv(id)).j.sheets[0].cells||{}); r.srv=[CV0(c.B1),CV0(c[__FAR__])]; }
 const v=await closeND(); r.close=v&&v.id===id; SSdel('nexaImportCut'); localStorage.removeItem('nexa-import-nolimit');
-return (r.put===200&&r.reErr==='다시 가져오지 못했습니다: '+__RE__&&r.keep&&J(r.rb)===J([false,false])&&r.ok===false&&r.st===409&&r.ss&&r.b1===99&&r.close)||J(r);""", RE=R_EDIT))
+return (ok1&&r.dlg2&&r.n2===3&&J(r.mid)===J([409,'changed',false])&&r.force===true&&r.st2===200&&r.hidden&&!r.reErr2&&r.big&&r.ss2===null&&J(r.srv)===J([1,6000250])&&r.close)||J(r);""", ASK=REIMPORT_ASK, RC=R_CHG, FAR=FAR))
 
 P2 = [
     nav("c", True),
     step("③ 띠 자리 - #engNotice 바로 뒤 · role status · 격자(#gridWrap) 위 · 글 · [제한 없이 다시 가져오기] · ✕(닫기) 가 띠 안 한 줄(글 → 단추 → ✕ 차례 · 넘침 없음) · 격자 아래 끝이 창 안", S3A),
-    step("③ B1 에 77 입력 → 저장 대기 중 띠 단추 = 알림 '고친 것이 있어 다시 가져오지 않습니다 - …'(요청 안 보냄) / 저장 뒤 다시 누름 → 409 '가져온 뒤 문서를 고쳤다 - …' · 띠 글 '다시 가져오지 못했습니다: …' · 단추 숨김 · S.importCut 거짓 · nexaImportCut 지움 · B1 그대로 77", S3B, timeout=90000),
-    step("③ 띠 ✕ → 띠 없어짐 · 격자 높이가 띠 높이(바깥 여백 포함)만큼 커지고 위로 올라감 · 아래 끝은 창 안 · 저장 대기 없음", S3C),
+    step("③ 띠 ✕ → 띠 없어짐 · 격자 높이가 띠 높이(바깥 여백 포함)만큼 커지고 위로 올라감 · 아래 끝은 창 안 · 저장 대기 없음 · S.importCut 그대로(참 - 닫기만)", S3C),
+    nav("c", True),
+    step("③ B1 에 77 입력 → 저장 대기 중 띠 단추 = 알림 '고친 것이 있어 다시 가져오지 않습니다 - …'(요청 안 보냄) / 저장 뒤 다시 누름 → 409 code changed → 확인 창(NexaDialog '제한 없이 다시 가져오기' · '가져온 뒤 문서가 바뀌었습니다 … 계속할까요?' · [취소] [다시 가져오기]) · 띠 글 그대로 · 단추 남음 → 취소 = 요청 더 없음 · B1 77 · S.importCut 참 / 다시 눌러 [다시 가져오기] → force:true 200 → 다시 읽기", S3B, timeout=240000, wait=1500),
+    step("③ 다시 읽은 시트 - 응답 cut false · noLimit · stats 6000 × 250 · B1 = 1(엑셀 값 - 고친 77 은 사라짐) · IP6000 6000250 · 띠 없음 · nexaImportCut 지움 / 기록(/api/history) 이 늘고 최근 판 하나가 B1 77(저장 전 백업) · 기록 탭(#sp-hist)에 그 줄 '저장 전' · [되돌리기]", S3V, timeout=60000),
     step("② 새 문서 창(NexaNewDoc.open kind sheet) - '큰 파일도 전부 가져오기' 체크 · 안내 글 / 기억 값 없음 = 꺼짐 → 켜면 localStorage nexa-import-nolimit 1 → 다시 열면 켜짐 → '자세히' 창(NexaSheetNew) #snNoLimit 도 켜짐(같은 키) · 끄면 0 → 새 문서 창도 꺼짐", S4A, timeout=60000),
     step("② 새 문서 창에서 XLSX 고르기(체크 끔 · noLimit 안 보냄) → '가져오는 중…' → '가져왔습니다. 그대로 옮기지 못한 것:' + 잘림 경고 · #ndBig 없음 · [제한 없이 다시 가져오기](보임 · 풍선말) · [열기] · nexaImportCut = 그 id / .nd-foot 단추 셋 [취소 · 다시 가져오기 · 열기] 한 줄 · 넘침 · 줄바꿈 없음 · 창이 화면 안", S4B, timeout=90000),
     step("② [제한 없이 다시 가져오기] → 누르는 동안 단추 · 열기 잠금 · '다시 가져오는 중… 큰 파일은 몇 분 걸릴 수 있습니다' → reimport {id, noLimit:true} 200 → '가져왔습니다.' + #ndBig '칸 8개 · 6,000행 × 250열 - 큰 문서라 느릴 수 있습니다' · 경고 없음 · 단추 숨김 · nexaImportCut 지움 · 서버 IP6000 · 취소 = 만든 문서로 닫힘", S4C, timeout=240000),
-    step("② 새 문서 창에서 (잘린) 가져오기 뒤 서버에서 고침(PUT B1 99) → [제한 없이 다시 가져오기] → 409 · #ndReErr '다시 가져오지 못했습니다: 가져온 뒤 문서를 고쳤다 - …' · 앞 경고 남음 · 단추 남음(잠금 풀림) · B1 99 그대로", S4D, timeout=120000),
+    step("② 새 문서 창에서 (잘린) 가져오기 뒤 서버에서 고침(PUT B1 99) → [제한 없이 다시 가져오기] → 409 code changed → 확인 창 → 취소 = #ndReErr 없음 · 앞 경고 남음 · 단추 남음(잠금 풀림) · B1 99 / 다시 누름(보통 요청 409 changed → 확인 창) [다시 가져오기] → force:true 200 · 단추 숨김 · #ndBig · nexaImportCut 지움 · 서버 B1 1 · IP6000 6000250", S4D, timeout=240000),
 ]
+
 
 # ---------------------------------------------------------------- P3 - ④ 전체 가져오기
 S5A = sheet_js("f", sub(r"""const r={}; await w(300);
