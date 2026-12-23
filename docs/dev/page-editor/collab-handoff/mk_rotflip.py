@@ -200,10 +200,10 @@ def mixed_steps(a):
              MIXH + r"""r.dis=FST(P()); r.ok=await fl('H'); r.f=IDS.map(id=>HASF(E(id))); r.lk=same('LK'); r.ln=same('LN');
 """ + MIXEND + r"""return (r.ok&&J(r.f)===J([[true,'-'],[true,'-'],['-','-'],['-','-']])&&r.lk&&r.ln&&r.back)||J(r);""",
              pre=MIXPRE),
-        step(a, "⑤-2 섞어 고름 → 패널 회전 칸(input[data-k=rot]) 30 → R1.rot 30 만(패널 칸 = 주 선택과 같은 종류 · IM 은 image 라 그대로) · LK · LN · IM 통째로 그대로 · 실행 취소 한 번 → 처음",
+        step(a, "⑤-2 섞어 고름 → 패널 회전 칸(input[data-k=rot]) 30 → R1 · IM rot 30(돌릴 수 있는 것 전부 - 개발 답 0.26.59) · LK · LN 통째로 그대로 · 실행 취소 한 번 → 처음",
              MIXH + r"""const i=q('#tab-props .nx-rotrow input[data-k="rot"]'); if(!i) return 'no rot input'; r.dis=i.disabled; i.value='30'; i.dispatchEvent(new Event('change',{bubbles:true})); await w(450); blur();
-r.rot=IDS.map(id=>PK(id,'rot')); r.im=same('IM'); r.lk=same('LK'); r.ln=same('LN');
-""" + MIXEND + r"""return (!r.dis&&J(r.rot)===J([30,'-','-','-'])&&r.im&&r.lk&&r.ln&&r.back)||J(r);""",
+r.rot=IDS.map(id=>PK(id,'rot')); r.lk=same('LK'); r.ln=same('LN');
+""" + MIXEND + r"""return (!r.dis&&J(r.rot)===J([30,30,'-','-'])&&r.lk&&r.ln&&r.back)||J(r);""",
              pre=MIXPRE),
         step(a, "⑤-3 섞어 고름 → 서식 줄 ↻ ▾(#ftb [data-f=rot]) → '오른쪽으로 15°' → R1 · IM rot 15 · LK · LN 통째로 그대로 · 실행 취소 한 번 → 처음",
              MIXH + r"""const b=q('#ftb [data-f="rot"]'); if(!b) return 'no rot btn'; b.click(); await until(()=>q('.menu'),2000); r.m=!!q('.menu'); r.ok=MCLICK('오른쪽으로 15°'); await w(500); await closeAll();
