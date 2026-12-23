@@ -739,6 +739,9 @@ def _check_objects(objs, anchor_ids, styles):
         lined = o.get("shape") in OBJ_LINES
         if "rot" in o and (lined or not num(o["rot"], -3600, 3600)):
             return f"{w}: rot(도 · 시계 방향 · 선·화살표에는 쓰지 않는다)"
+        for fk in ("flipH", "flipV"):  # 좌우 · 상하 뒤집기(0.26.59 - 슬라이드와 같은 필드 · 켤 때만 true · 선·화살표의 기울기는 flip)
+            if fk in o and (lined or o[fk] is not True):
+                return f"{w}: {fk} = true(닫힌 도형 · 글 상자 · 그림만 · 선·화살표는 flip)"
         if "radius" in o and (o.get("shape") not in ("rect", "round") or not num(o["radius"], 0, 1000)):
             return f"{w}: radius(mm 0~1000 · rect | round 만)"
         if "opacity" in o and (not is_img or shape_style.check_opacity(o)):  # 그림 투명도(0~1) - 시트 그림과 같은 검사(shape_style.check_opacity)

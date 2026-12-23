@@ -614,6 +614,12 @@
     }
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f2(w)} ${f2(h)}" width="${f2(w)}mm" height="${f2(h)}mm" aria-hidden="true">${defs}${body}</svg>`;
   }
+  /** 좌우 · 상하 뒤집기(flipH · flipV - 슬라이드와 같은 필드 · 0.26.59)를 개체 안쪽 그림(도형 SVG · 그림 래퍼)에 - 바깥 상자(.pg-obj)의 rotate 와 합치면
+   *  슬라이드 render.js 의 rotate → scaleX(-1) → scaleY(-1)(가운데 기준)과 같은 결과. 상자째 뒤집지 않는 까닭 = 손잡이(.nx-h · .pg-rot)가 상자 안에 있다 · 글은 뒤집지 않는다 */
+  function flipInto(node, o) {
+    const fx = [o.flipH ? "scaleX(-1)" : "", o.flipV ? "scaleY(-1)" : ""].filter(Boolean).join(" ");
+    if (fx) { node.style.transform = fx; node.style.transformOrigin = "50% 50%"; }
+  }
   /** 개체의 요소(자리는 부르는 쪽이 잡는다) - 모양(SVG) + 안의 글(.pg-obj-text > .pg-obj-body). ctx.noText 면 글은 그리지 않는다(편집기가 붙인다) */
   function objectEl(doc, o, ctx = {}) {
     const d = ctx.document || document, el = d.createElement("div");
@@ -630,6 +636,7 @@
       // 그림 개체의 회전·그림자 - 도형과 같은 필드 · 같은 방식(상자를 통째로 돌린다 · 그림에 drop-shadow)
       const irot = typeof o.rot === "number" && o.rot % 360 ? o.rot : 0;
       if (irot) { el.style.transform = `rotate(${f2(irot)}deg)`; el.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(irot)); }
+      flipInto(box, o);  // 뒤집기 - 상자 안 그림(래퍼)만(손잡이 · 고른 테두리는 그대로)
       if (o.shadow) box.style.filter = shadowCss(o.shadow);
       if (typeof o.opacity === "number" && o.opacity >= 0 && o.opacity < 1) box.style.opacity = String(f2(o.opacity));  // 투명도 - 슬라이드 그림의 opacity 와 같은 뜻
       return el;
@@ -641,12 +648,14 @@
     //   그림자(shadow) = 도형 그림에 drop-shadow(shadowCss - true = 슬라이드 요소의 기본 그림자와 같은 값: 번짐 6px · 2px, 3px · 검정 30% · 객체 = 그 값)
     const rot = !OBJ_LINES.includes(o.shape) && typeof o.rot === "number" && o.rot % 360 ? o.rot : 0, svg = el.firstElementChild;
     if (rot) { el.style.transform = `rotate(${f2(rot)}deg)`; el.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(rot)); }
+    if (svg && !OBJ_LINES.includes(o.shape)) flipInto(svg, o);  // 뒤집기 - 도형 그림만(안의 글은 읽히게 · 선은 기울기 flip 으로 따로)
     if (svg && o.shadow && !OBJ_LINES.includes(o.shape)) svg.style.filter = shadowCss(o.shadow);
     if (Array.isArray(o.blocks) && !OBJ_LINES.includes(o.shape)) {
       const t = d.createElement("div"); t.className = "pg-obj-text"; t.style.padding = (o.pad === undefined ? 1.5 : o.pad) + "mm";
       t.style.justifyContent = { middle: "center", bottom: "flex-end" }[o.valign] || "flex-start";
       const inner = d.createElement("div"); inner.className = "pg-obj-body"; if (!ctx.noText) renderInto(inner, doc, o.blocks, ctx);
       t.appendChild(inner); el.appendChild(t);
+      if (o.flipV) { t.style.transform = "scaleY(-1)"; t.style.transformOrigin = "50% 50%"; }  // 상하 뒤집기의 글 = 슬라이드 · 시트와 같게(좌우 뒤집기만 글을 되돌린다 - 슬라이드 [data-fliph] .rs-box)
     }
     return el;
   }

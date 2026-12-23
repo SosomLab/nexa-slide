@@ -130,6 +130,7 @@
         <label>칸 안 위치</label><div class="two"><input type="number" data-d="dx" value="${esc(+d.dx || 0)}" title="가로 px"><span>,</span><input type="number" data-d="dy" value="${esc(+d.dy || 0)}" title="세로 px"></div>
         ${NexaShape.sizeRows({ w: +d.w || 120, h: +d.h || 60, crop: d.crop }, { unit: "px", ed: "sheet", kind: "image", lock: LOCK(d), min: 8, attr: (k) => `data-d="${k}"`, picture: true, nat, natFail: failed, naturalAttr: 'data-da="natural"' })}
         <label>순서</label>${ord}
+        ${NexaShape.rotRow(d)}
         ${NexaShape.rows(d, { kind: "image", only: ["border"] })}${NexaShape.rows(d, { kind: "image", only: ["effect", "crop", "opacity"] })}${NexaShape.rows(d, { kind: "image", only: ["shadow"] })}
         <label>대체 텍스트</label><input type="text" data-d="alt" value="${esc(d.alt || "")}" placeholder="그림 설명(엑셀 대체 텍스트)"></div>
       <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 그림에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
@@ -146,7 +147,7 @@
         ${NexaShape.sizeRows({ w: lined ? +d.w || 0 : +d.w || 120, h: lined ? +d.h || 0 : +d.h || 60 }, { unit: "px", ed: "sheet", kind: "shape", lock: lined ? null : LOCK(d), min: lined ? 0 : 8, label: lined ? "가로 × 세로" : "크기", attr: (k) => `data-d="${k}"` })}
         <label>순서</label>${ord}
         ${lined ? `<label>기울기</label><label style="color:inherit"><input type="checkbox" data-d="flip"${d.flip ? " checked" : ""}> 뒤집기(↗)</label>` : ""}
-        ${NexaShape.rows(d, { unit: "px" })}
+        ${lined ? "" : NexaShape.rotRow(d)}${NexaShape.rows(d, { unit: "px", no: ["rot"] })}
         ${lined ? "" : `<label>글</label><textarea data-d="text" rows="2" placeholder="도형 안의 글(가운데)">${esc(d.text || "")}</textarea>`}</div>
       <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 도형에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
   }
@@ -322,8 +323,8 @@
       { label: one ? `이 ${word}에 요청 메모` : `고른 ${list.length}개에 요청 메모`, keep: true, act: () => drawAct("req") },
       ...(src ? [{ label: "그림 새 탭에서 열기", keep: true, act: () => window.open(src, "_blank") }] : []));
     x.openMenu({ x: e.clientX, y: e.clientY }, NexaShape.menu(anyChart ? { shape: "chart" } : d0, {  // 차트가 섞이면 채움 · 선 · 테두리 · 그림자 항목 없이(차트 모양은 속성 패널) - 공용 메뉴는 shape 가 있으면 그림 테두리를 넣지 않는다
-      kind: allShape ? "shape" : "image", rotate: allShape, shadow: !anyChart, title: one ? `${word} ${list[0][0]}` : `${word} ${list.length}개`,
-      set: (fn) => drawEdit((d) => { if (d.type !== "shape" && !NexaShape.canBorder(d)) return; const n = fn(d); if (n === d) return; for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),  // 고른 도형 모두에 · 그림은 테두리 · 그림자 항목만(회전은 없다 - 공용 apply 가 못 고치는 값은 그대로 돌려준다)
+      kind: allShape ? "shape" : "image", rotate: !anyChart, shadow: !anyChart,  // 회전 = 도형 · 그림(0.26.59 - 차트가 섞이면 없음 · 선은 공용 메뉴가 뺀다) title: one ? `${word} ${list[0][0]}` : `${word} ${list.length}개`,
+      set: (fn) => drawEdit((d) => { if (d.type !== "shape" && !NexaShape.canBorder(d)) return; const n = fn(d); if (n === d) return; for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),  // 고른 도형 모두에 · 그림은 테두리 · 그림자 · 회전 항목(공용 apply 가 못 고치는 값은 그대로 돌려준다 - 선의 회전 등)
       dup: () => drawAct("dup"), del: locked ? null : () => drawAct("del"), delLabel: one ? "지우기" : `지우기 (${list.length}개)`, order: drawOrder, align: NexaShape.alignMenu(x.sheetAlignOpt()), extra: NexaShape.lockExtra(extra, locked),
       locked, lock: () => x.drawLock(),  // 잠금 / 잠금 풀기(0.26.58)
       props: () => { document.body.classList.remove("noside"); showTab("props"); },

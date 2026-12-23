@@ -141,6 +141,10 @@ header .sp { flex: 1; }
 .nx-ord-b:hover:not(:disabled) { background: var(--tone); border-color: var(--ink2); }
 .nx-ord-b:disabled { opacity: .35; cursor: default; }
 .nx-ord-b > svg, .nx-ord-i { flex: none; pointer-events: none; vertical-align: -3px; }
+/* 회전 · 뒤집기 한 줄(NexaShape.rotRow - 세 편집기 같은 꼴 · 0.26.59) - 숫자 칸 + 좌우 · 상하 뒤집기 단추(눌림 = 켜짐) */
+.nx-rotrow { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.nx-ord-b.nx-flip-b.on { background: var(--tone); border-color: var(--ink); }
+.menu button .nx-fl-i { margin-right: 6px; vertical-align: -3px; }
 /* 개체 잠금(NexaShape.lockBtn - 속성 패널 머리 오른쪽 자물쇠 · 눌림 = 잠김 · 0.26.58) · 잠긴 개체를 고르면 손잡이를 감추고 고른 테두리는 점선(슬라이드 .selbox.locked 와 같은 표시) */
 .nx-lockb { float: right; margin-left: auto; width: 28px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 6px; background: var(--card, #fff); color: var(--ink2); cursor: pointer; }
 .nx-lockb:hover { background: var(--tone); border-color: var(--ink2); color: var(--ink); }

@@ -3233,7 +3233,7 @@
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
         ${NexaShape.sizeRows({ w: r1(o.w), h: r1(o.h), crop: o.crop }, { unit: "mm", ed: "page", kind: "image", attr: sizeAttr, picture: true, nat: objNat(o.id) })}
         ${ordRow(o.id)}${NexaShape.alignRow({ ...pageAlignOpt(o.id), attr: (how) => `data-po-al="${how}"` })}
-        <label>회전(°)</label>${num("rot", o.rot || 0, 1)}
+        ${NexaShape.rotRow(o, { rot: 'data-pn="rot"' })}
         ${NexaShape.rows(o, { kind: "image", tokens: [["accent", "강조"]], only: ["border"] })}${NexaShape.rows(o, { kind: "image", only: ["effect", "crop", "opacity"] })}${NexaShape.rows(o, { kind: "image", only: ["shadow", "alt"] })}
         <label>배치</label>${seg("po-place", PLACES, placeOf(o))}
         ${placeOf(o) === "square" ? `<label>놓는 쪽</label>${seg("po-side", [["left", "왼쪽"], ["right", "오른쪽"]], o.side === "right" ? "right" : "left")}` : ""}
@@ -3248,7 +3248,7 @@
         ${NexaShape.sizeRows({ w: r1(o.w), h: r1(o.h) }, { unit: "mm", ed: "page", kind: box ? "text" : "shape", attr: sizeAttr, lock: isLn ? null : undefined, min: isLn ? 0 : 1, label: isLn ? "가로 × 세로" : "크기" })}
         ${ordRow(o.id)}${NexaShape.alignRow({ ...pageAlignOpt(o.id), attr: (how) => `data-po-al="${how}"` })}
         ${isLn ? `<label>기울기</label><label style="color:inherit"><input type="checkbox" data-pn="flip"${o.flip ? " checked" : ""}> 뒤집기(↗)</label>` : ""}
-        ${NexaShape.rows(o, { unit: "mm", tokens: [["accent", "강조"]], shape: SHAPES, shapeGroups: SHAPE_GROUPS, mixed: NexaShape.mixedOf(peers) })}
+        ${isLn ? "" : NexaShape.rotRow(o)}${NexaShape.rows(o, { unit: "mm", tokens: [["accent", "강조"]], shape: SHAPES, shapeGroups: SHAPE_GROUPS, mixed: NexaShape.mixedOf(peers), no: ["rot"] })}
         ${box ? `<label>글 세로 정렬</label>${seg("po-va", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], o.valign === "middle" || o.valign === "bottom" ? o.valign : "top")}` : ""}
         <label>글과의 관계</label>${seg("po-z", [["", "글 앞"], ["behind", "글 뒤"]], o.z === "behind" ? "behind" : "")}
         <div class="full"><button class="chip sm" data-po-more="1" data-nx-keep="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div></div></div>`;
@@ -3635,8 +3635,10 @@
       { id: "help", group: "도움말", label: "단축키 도움말", key: "F1", kw: "help shortcuts 단축키", run: () => NexaKeys.show() },
     ];
     const lkIds = S.obj ? (OBJ && OBJ.selection().includes(S.obj) ? OBJ.selection() : [S.obj]).filter((x) => objAt(x)) : [];
+    const flIds = lkIds.filter((x) => !lined(objAt(x)) && !objLocked(x));  // 뒤집을 수 있는 것(닫힌 도형 · 글 상자 · 그림 - 선 · 화살표 · 잠긴 것 뺌 · 0.26.59)
     return [...ins, ...cmds, ...NexaShape.alignCommands({ ...pageAlignOpt(S.obj), group: "개체" }),
-      NexaShape.lockCommand({ n: lkIds.length, on: !!S.obj && objLocked(S.obj), run: () => objLock(S.obj) })];  // 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개)
+      NexaShape.lockCommand({ n: lkIds.length, on: !!S.obj && objLocked(S.obj), run: () => objLock(S.obj) }),
+      ...NexaShape.flipCommands({ n: flIds.length, run: (k) => changeObjs(flIds, (x) => NexaShape.apply(x, "flip" + k, "toggle")) })];  // 뒤집기(0.26.59 - 고른 것마다 제자리에서 · 세 편집기 같은 id flipH · flipV) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개)
   }
   /** 화면 배치 초기화 - ⋯ 더보기 · 기능 찾기가 같이 쓴다 */
   function resetPageLayout() { try { ["nexaPageSide", "nexaPageSideW", "nexaPageRail", "nexaPageRailW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); }

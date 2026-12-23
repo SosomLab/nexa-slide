@@ -542,6 +542,11 @@ def _srgb(val, alpha=""):
     return f'<a:srgbClr val="{val}">{alpha}</a:srgbClr>' if alpha else f'<a:srgbClr val="{val}"/>'
 
 
+def _flip_attrs(o):
+    """닫힌 도형 · 글 상자 · 그림의 좌우 · 상하 뒤집기 → a:xfrm 속성 글(flipH="1" · flipV="1" - 슬라이드 PPTX apply_xfrm 과 같은 속성) · 없으면 ""(전과 같은 글)"""
+    return (' flipH="1"' if o.get("flipH") is True else "") + (' flipV="1"' if o.get("flipV") is True else "")
+
+
 def _object(o, ctx):
     """개체 → 떠 있는 도형(wp:anchor + wps:wsp). 자리 = 쪽의 왼쪽 위(rel page) 또는 매인 문단의 왼쪽 위(rel para)에서 잰 mm."""
     if o.get("type") == "image":
@@ -579,7 +584,7 @@ def _object(o, ctx):
     anchor = {"middle": "ctr", "bottom": "b"}.get(o.get("valign"), "t")
     # 회전(a:xfrm rot = 도 × 60000 · 글 상자의 글도 같이 돈다) · 둥근 모서리(roundRect 의 adj = 반지름 / 짧은 변 × 100000 · 최대 50000) · 그림자(a:effectLst/a:outerShdw - shape_style.shadow_xml · PPTX 와 같은 기본값)
     rot = 0 if lined else round(float(o.get("rot", 0)) % 360 * 60000)
-    xattr = (f' rot="{rot}"' if rot else "") + (' flipV="1"' if lined and o.get("flip") else "")
+    xattr = (f' rot="{rot}"' if rot else "") + (' flipV="1"' if lined and o.get("flip") else "") + ("" if lined else _flip_attrs(o))  # 닫힌 도형 · 글 상자의 좌우 · 상하 뒤집기(0.26.59) - 선의 기울기 flip(flipV)과 섞지 않는다
     prst, av = PRST[shape], "<a:avLst/>"
     if shape in ("rect", "round") and "radius" in o:
         adj = int(min(50000, max(0, float(o["radius"]) / max(0.01, min(o["w"], o["h"])) * 100000)))
@@ -622,7 +627,7 @@ def _object_image(o, ctx):
     alt = escape(str(o.get("alt") or ""), {'"': "&quot;"})
     # 회전·그림자 - 도형(_object)과 같은 값(a:xfrm rot = 도 × 60000 · a:effectLst/a:outerShdw)
     rot = round(float(o.get("rot", 0)) % 360 * 60000)
-    xattr = f' rot="{rot}"' if rot else ""
+    xattr = (f' rot="{rot}"' if rot else "") + _flip_attrs(o)  # 뒤집기(0.26.59) - 도형과 같은 속성(둘러싸기 상자는 뒤집기와 무관)
     ee = rot_effect_extent(o["w"], o["h"], rot / 60000) if rot else (0, 0)  # 돌린 외곽 상자만큼 둘러싸기 상자를 넓힌다(돌리지 않은 그림은 0 - 전과 같은 글)
     amt = shape_style.alpha_mod_xml(o)  # 그림 투명도 - a:blip 안 a:alphaModFix(시트 XLSX 그림과 같은 글) · 없거나 1 이면 ""
     # 그림자 + 그림 효과 - 도형과 같은 그림자(shape_style.shadow_xml) 뒤에 부드러운 가장자리(a:softEdge) · 둥근 모서리 · 원은 prstGeom(슬라이드 그림 export_pptx.apply_effect 와 같은 값 ·

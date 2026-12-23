@@ -263,6 +263,22 @@ check("그림 개체 회전·그림자 왕복 - 30° · 그림자 / 270° · 위
       len(_gro) == 2 and _gro[0].get("rot") == 30 and _gro[0].get("shadow") is True and _gro[1].get("rot") == 270 and "shadow" not in _gro[1] and _gro[1].get("wrap") == "topbottom"
       and _P2.validate(_P2.normalize(_grr)) is None, [{k: o.get(k) for k in ("w", "rot", "shadow", "wrap")} for o in _gro])
 
+# 좌우 · 상하 뒤집기 왕복(0.26.59) - 닫힌 도형 · 글 상자 · 그림의 flipH · flipV(a:xfrm 속성) · 선의 기울기 flip(flipV)은 그대로 다른 필드
+_fl = _P2.new_page("fl", "뒤집기")
+_fl["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "첫 문단"}]}]
+_fl["objects"] = [{"id": "f1", "type": "shape", "shape": "rect", "anchor": "p1", "x": 10, "y": 10, "w": 50, "h": 20, "flipH": True, "rot": 30},
+                  {"id": "f2", "type": "shape", "shape": "rect", "anchor": "p1", "x": 10, "y": 40, "w": 40, "h": 20, "flipV": True, "blocks": [{"id": "ft", "type": "p", "runs": [{"t": "뒤집은 상자"}]}]},
+                  {"id": "f3", "type": "shape", "shape": "arrow", "anchor": "p1", "x": 10, "y": 70, "w": 40, "h": 10, "flip": True},
+                  {"id": "f4", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 80, "y": 100, "w": 50, "h": 25, "flipH": True, "flipV": True}]
+check("뒤집기 - 형식 검사 통과(닫힌 도형 · 글 상자 · 그림 flipH · flipV · 선 flip) · 선에 flipH 는 막음",
+      _P2.validate(_P2.normalize(_fl)) is None and _P2.validate(_P2.normalize({**_fl, "objects": [{**_fl["objects"][2], "flipH": True}]})) is not None, _P2.validate(_P2.normalize(_fl)))
+_flr, _, _ = I.read(_X2.build(_fl, images={"assets/a.png": (png(4, 2), 400, 200)}), doc_id="fl", title="뒤집기")
+_flo = sorted(_flr.get("objects") or [], key=lambda o: (o["y"], o["x"]))
+check("뒤집기 왕복 - 도형 flipH(+rot 30) · 글 상자 flipV(글 그대로) · 화살표 flip(flipH · flipV 없음) · 그림 flipH + flipV · 형식 검사 통과",
+      [(o.get("type"), o.get("flipH"), o.get("flipV"), o.get("flip"), o.get("rot")) for o in _flo] == [("shape", True, None, None, 30), ("shape", None, True, None, None), ("shape", None, None, True, None), ("image", True, True, None, None)]
+      and _flo[1]["blocks"][0]["runs"][0]["t"] == "뒤집은 상자" and _P2.validate(_P2.normalize(_flr)) is None,
+      [{k: o.get(k) for k in ("type", "shape", "flipH", "flipV", "flip", "rot")} for o in _flo])
+
 # 돌린 그림 자리 왕복(Word 규칙) - Word 도 wp:posOffset 을 돌리기 전 w×h 상자 기준으로 쓰므로(가운데가 같다 - Word 16.0 PDF 대조) 내보내기 · 가져오기 모두 환산 없이 같은 값.
 #   가로세로 바꿈 범위(45 ≤ r < 135 · 225 ≤ r < 315)와 경계 · 넓은 · 세로로 긴 그림 · 위아래 · 옆으로 흐름(왼쪽/오른쪽) · 쪽 기준 글 앞
 _rw = _P2.new_page("rw", "돌린 그림 자리")

@@ -132,6 +132,17 @@ def main():
     body = lambda b: re.sub(r"^<xdr:(twoCellAnchor|absoluteAnchor)[^>]*>(<xdr:from>.*?</xdr:to>|<xdr:pos[^>]*/><xdr:ext[^>]*/>)", "", b, flags=re.S).rsplit("</xdr:", 1)[0]  # noqa: E731
     check("⑥ 돌린 도형의 앵커 안쪽(xdr:sp · clientData)은 예전과 같다",
           all(body(new[i][0]) == body(old[i][0]) for i in range(len(new)) if i not in keep), [i for i in range(len(new)) if i not in keep])
+    # ⑦ 그림(0.26.59) - 돌린 그림(xdr:pic)도 도형과 같은 앵커 규칙 · xfrm 에 rot · ext 는 돌리기 전
+    pd = [{"type": "image", "id": f"g{a}", "src": "assets/images/p.png", "at": f"C{6 + i * 12}", "dx": 10, "dy": 5, "w": 160, "h": 40, **({"rot": a} if a else {})} for i, a in enumerate(angs)]
+    export_xlsx.export({"id": "pq", "title": "그림 회전", "kind": "sheet", "sheets": [{**sheet, "drawings": pd}]}, TMP / "pic.xlsx")
+    pa = [(b, k) for b, k in anchors(TMP / "pic.xlsx") if "<xdr:pic>" in b]
+    pgot = [fromto(b) for b, _ in pa]
+    pwant = [expect(2, 5 + i * 12, 10, 5, 160, 40, a) for i, a in enumerate(angs)]
+    prot = [(re.search(r'<a:xfrm(?: rot="(\d+)")?>', b) or [None, "?"])[1] for b, _ in pa]
+    pext = [re.search(r'<a:ext cx="(\d+)" cy="(\d+)"/>', b).groups() for b, _ in pa]
+    check("⑦ 그림 0 · 30 · 60 · 90 · 120 · 240 · 300° - 앵커 모두 twoCellAnchor · from/to = 도형과 같은 셈(45~134° · 225~314° 는 돌린 뒤 상자) · xfrm rot = 도 × 60000 · ext 는 돌리기 전",
+          [k for _, k in pa] == ["twoCellAnchor"] * len(angs) and pgot == pwant and prot == [str(a * 60000) if a else None for a in angs] and all(e == ("1524000", "381000") for e in pext),
+          {"got": pgot, "want": pwant, "rot": prot, "ext": pext})
     print("\n실패:", FAILS or "없음")
     sys.exit(1 if FAILS else 0)
 

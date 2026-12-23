@@ -925,7 +925,7 @@ def _import_shapes(src, tmp, tabs, dest, dest_rel, warnings):
 
 
 def _pic_props(pic, d, A):
-    """그림(xdr:pic)의 투명도 · 자르기 · 그림 효과 → 그림 칸 d 에 더한다(페이지 DOCX 가져오기와 같은 shape_style 역계산 · 우리가 만든 수준과 멀면 읽지 않는다).
+    """그림(xdr:pic)의 투명도 · 자르기 · 그림 효과 · 회전 · 뒤집기(xfrm rot · flipH · flipV - 0.26.59) → 그림 칸 d 에 더한다(페이지 DOCX 가져오기와 같은 shape_style 역계산 · 우리가 만든 수준과 멀면 읽지 않는다).
     opacity = a:blip 안 a:alphaModFix · crop = blipFill 의 a:srcRect · effect = prstGeom ellipse(원) · roundRect adj(둥근 모서리 - 크기 = 그림 w · h px) ·
     a:effectLst 의 a:softEdge(부드러운 가장자리) · 수준 2(기본)는 키를 적지 않는다. 셋 다 없으면 d 는 그대로(전과 같은 결과)"""
     import shape_style
@@ -941,6 +941,67 @@ def _pic_props(pic, d, A):
         d["effect"] = eff[0]
         if eff[1]:
             d["effectLevel"] = eff[1]
+    rot = _xfrm_rot(pic, A)
+    if rot:  # 회전(0.26.59 - 시트 그림 회전 · 도 · 0.1 단위) - 0 이면 적지 않는다
+        d["rot"] = rot
+    xf = pic.find("{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}spPr/" + A + "xfrm")
+    for k in ("flipH", "flipV"):  # 좌우 · 상하 뒤집기(0.26.59 - 슬라이드와 같은 필드 · "1" · "true" 만 켬)
+        if xf is not None and xf.get(k) in ("1", "true"):
+            d[k] = True
+
+
+def _xfrm_rot(pic, A):
+    """그림 · 도형의 spPr a:xfrm rot(60000분의 1도) → 도(0~360 미만 · 0.1 단위) · 없거나 0 이면 0"""
+    XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+    xf = pic.find(f"{XD}spPr/{A}xfrm")
+    try:
+        r = round((int(xf.get("rot", "0")) / 60000) % 360, 1) if xf is not None else 0
+    except ValueError:
+        return 0
+    return 0 if r >= 360 else (int(r) if r == int(r) else r)
+
+
+def _rot_swapped(rot):
+    """회전이 45°~134° · 225°~314° 인가 - 엑셀이 앵커를 "돌린 뒤 상자"(가로 · 세로가 바뀐 것)로 쓰는 범위(export_xlsx._shape_anchor 와 같은 판정)"""
+    a = float(rot or 0) % 360
+    return 45 <= a < 135 or 225 <= a < 315
+
+
+def _px_cell(tab, x, y):
+    """탭 왼쪽 위에서 (x, y) px → (행, 열, 칸 안 dx, dy) - _offset_px 의 거꾸로(숨긴 열 · 행 = 0 폭은 건너뛴다 · 음수는 A1 의 0)"""
+    from sheet_calc import col_name as cn
+    cols, rows = tab.get("cols") or {}, {**(tab.get("_rowsAll") or {}), **(tab.get("rows") or {})}
+    hc, hr = set(tab.get("hiddenCols") or []), set(tab.get("hiddenRows") or [])
+    x, y = max(0, int(round(x))), max(0, int(round(y)))
+    c = acc = 0
+    while c < 16383:
+        cw = 0 if cn(c) in hc else cols.get(cn(c), tab["_defW"])
+        if acc + cw > x:
+            break
+        acc, c = acc + cw, c + 1
+    dx, r, acc = x - acc, 0, 0
+    while r < 1048575:
+        rh = 0 if str(r + 1) in hr else rows.get(str(r + 1), tab["_defH"])
+        if acc + rh > y:
+            break
+        acc, r = acc + rh, r + 1
+    return r, c, dx, y - acc
+
+
+def _pic_unrot(tab, pic, A, r0, c0, dx, dy, w, h):
+    """돌린 그림(45°~134° · 225°~314°)의 앵커는 돌린 뒤 상자(가로 · 세로가 바뀜 · 가운데 같음 - export_xlsx._shape_anchor) → 돌리기 전 상자(행, 열, dx, dy, w, h).
+    크기 = spPr xfrm ext(돌리기 전 크기 · 없으면 앵커의 가로 · 세로를 바꾼 것) · 자리 = 앵커 상자 가운데에서 반씩. 그 밖의 각도는 받은 그대로"""
+    if not _rot_swapped(_xfrm_rot(pic, A)):
+        return r0, c0, dx, dy, w, h
+    XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+    xe = pic.find(f"{XD}spPr/{A}xfrm/{A}ext")
+    try:
+        nw, nh = (int(xe.get("cx")) // 9525, int(xe.get("cy")) // 9525) if xe is not None and xe.get("cx") else (h, w)
+    except ValueError:
+        nw, nh = h, w
+    x0, y0 = _offset_px(tab, r0, c0)
+    r, c, ndx, ndy = _px_cell(tab, x0 + dx + (w - nw) / 2, y0 + dy + (h - nh) / 2)
+    return r, c, ndx, ndy, max(nw, 1), max(nh, 1)
 
 
 def _import_pictures(z, tabs, dest, dest_rel, warnings):
@@ -986,6 +1047,7 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
             else:
                 skipped += 1
                 continue
+            r0, c0, dx, dy, w, h = _pic_unrot(tab, pic, A, r0, c0, dx, dy, w, h)  # 돌린 그림(45°~134° · 225°~314°) - 앵커는 돌린 뒤 상자라 돌리기 전 상자로(0.26.59)
             dest.mkdir(parents=True, exist_ok=True)
             name = f"d{ti + 1:02d}-{len(tab.get('drawings') or []) + 1:02d}{Path(media).suffix.lower()}"
             (dest / name).write_bytes(z.read(media))

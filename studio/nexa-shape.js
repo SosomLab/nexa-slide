@@ -27,6 +27,7 @@
 //   NexaShape.orderRow(opt) · orderCan(on) · orderIcon(how) → 배치 순서 그림 단추 4개(맨 앞 · 앞 · 뒤 · 맨 뒤 - 메뉴 orderItems 와 같은 그림 · 문구 · 단축키)
 //   NexaShape.alignRow(opt) · alignMenu(opt) · alignCommands(opt) · alignIcon(how) · alignTo(ed) → 맞춤 6 + 간격 같게 2(속성 패널 · 메뉴 '맞춤 ›' · 기능 찾기 - 0.26.57 · 계산은 NexaObjects.alignPlan)
 //   NexaShape.lockBtn(on, opt) · lockPanel(host, on) · lockItem · lockExtra · lockCommand → 개체 잠금(locked: true - 패널 머리 자물쇠 · 칸 끄기 · 메뉴 '잠금 / 잠금 풀기' · 기능 찾기 - 0.26.58)
+//   NexaShape.rotRow(o, opt) · flipIcon(k) · flipItems(f) · flipCommands(opt) · rotItems(now, abs, rel, flip) → 회전 · 뒤집기 한 줄(회전(°) + 좌우 ⇋ · 상하 ⇅ 단추 · 메뉴 회전 묶음 · 기능 찾기 - 0.26.59 · 필드 flipH · flipV = 슬라이드와 같다)
 //   NexaShape.lwPt(px) · lwPx(pt, old) → 선 굵기 px ↔ pt(슬라이드 저장 px · 패널 pt - 같은 pt 를 다시 고르면 old 그대로) · seriesRow · seriesColors → 차트 '계열 색' 칸 · colors 배열(0.26.58)
 //   NexaShape.menu(o, a)              → 개체 오른쪽 메뉴의 항목(두 화면 같은 순서 - 아래 menu 주석 · a.lock() = 잠금 토글 항목 · a.locked = 잠김)
 //   NexaShape.bind(host, a)           → host 안의 칸을 연결. a = { target(el) → 도형 id | null · get(id) → 도형 · set(id, fn) 저장(fn(도형) → 새 도형) · color(c) → CSS 색 · groups(key) → 색 창의 테마 색 묶음
@@ -185,6 +186,11 @@
     }
     if (key === "lw") { const v = +value; if (!isFinite(v)) return o; return setLine((l) => { l.w = Math.max(0, Math.min(20, Math.round(v * 100) / 100)); }); }
     if (key === "rot") { const v = +value; if (lined || !isFinite(v)) return o; const r = ((Math.round(v * 10) / 10) % 360 + 360) % 360; if (r) y.rot = r; else delete y.rot; return y; }
+    if (key === "flipH" || key === "flipV") {  // 좌우 · 상하 뒤집기(0.26.59 - 닫힌 도형 · 글 상자 · 그림 · 슬라이드와 같은 필드) - "toggle" = 지금의 반대 · "1" = 켬 · 그 밖 = 끔(키 삭제) · 선 · 화살표는 그대로(기울기는 flip)
+      if (lined || o.type === "chart") return o;
+      if (value === "toggle" ? !o[key] : value === "1" || value === true) y[key] = true; else delete y[key];
+      return y;
+    }
     if (key === "radius") {
       const v = +value; if (!isFinite(v) || !(o.shape === "rect" || o.shape === "round")) return o;
       y.radius = Math.max(0, Math.min(r1(Math.min(+o.w || 0, +o.h || 0) / 2), r1(v))); return y;
@@ -399,7 +405,7 @@
       it.push("-", ...[["none", "테두리 없음"], ["solid", "테두리 실선"], ["dash", "테두리 긴 점선"], ["dot", "테두리 점선"]].map(([v, l]) => ({ label: l, on: bk === v, act: set("bdash", v) })));
     }
     const rotOn = a.rotate !== false && !lined, shOn = (a.shadow === undefined ? a.rotate !== false : !!a.shadow) && !lined;
-    if (rotOn) { const now = +o.rot || 0; it.push("-", ...rotItems(now, (r) => set("rot", r)(), (d) => set("rot", now + d)())); }
+    if (rotOn) { const now = +o.rot || 0; it.push("-", ...rotItems(now, (r) => set("rot", r)(), (d) => set("rot", now + d)(), a.flip === false ? null : { h: !!o.flipH, v: !!o.flipV, act: (k) => set("flip" + k, "toggle")() })); }  // 뒤집기 = 고른 것마다 제자리에서(a.set 이 고른 것 모두에)
     if (shOn) { if (!rotOn) it.push("-"); it.push({ label: "그림자", on: !!o.shadow, act: set("shadow", o.shadow ? "" : "1") }); }  // 켜고 끄기만(값은 속성 칸)
     if (a.locked) for (const x of it) if (x && x.act && x.act !== a.dup && x.act !== a.del && x.act !== a.lock) x.disabled = true;  // 잠긴 개체 - 순서·채움·선·회전·그림자는 못 바꾼다(복제 · 잠금 풀기는 된다)
     if (a.locked && a.align) a.align.disabled = true;  // 맞춤 › 묶음도(잠긴 것은 맞추지 않는다)
@@ -629,9 +635,36 @@
   }
   /** 회전 항목(세 화면 같은 문구 · 차례 - 개체 메뉴 · 슬라이드 서식 줄 ↻ ▾) - 머리 '회전 N°' → 0 · 90 · 180 · 270° → 오른쪽 · 왼쪽으로 15°.
    *  abs(도) = 그 각도로 · rel(±15) = 지금에서 더하기(여럿을 고른 화면은 요소마다 더할 수 있게 따로 받는다). 각도는 시계 방향 · 중심 기준 */
-  function rotItems(now, abs, rel) {
+  function rotItems(now, abs, rel, flip) {
     return [{ h: "회전 " + now + "°" }, ...[0, 90, 180, 270].map((r) => ({ label: "회전 " + r + "°", on: now === r, act: () => abs(r) })),
-      { label: "오른쪽으로 15°", act: () => rel(15) }, { label: "왼쪽으로 15°", act: () => rel(-15) }];
+      { label: "오른쪽으로 15°", act: () => rel(15) }, { label: "왼쪽으로 15°", act: () => rel(-15) }, ...(flip ? ["-", ...flipItems(flip)] : [])];
+  }
+  // ---------------------------------------------------------------- 회전 · 뒤집기 한 줄(0.26.59 - 세 편집기 같은 꼴 · 자리 = 순서 · 맞춤 아래)
+  /** 뒤집기 [축, 이름] - H = 좌우(flipH) · V = 상하(flipV) - 슬라이드 · 페이지 · 시트 같은 필드 · 문구 */
+  const FLIPS = [["H", "좌우 뒤집기"], ["V", "상하 뒤집기"]];
+  /** 뒤집기 그림(16px · 인라인 SVG · currentColor) - 가운데 점선 축 + 양쪽 삼각형(한쪽은 강조색 = 뒤집힌 쪽) */
+  function flipIcon(k) {
+    const body = k === "V"
+      ? '<path d="M2 8.5h13" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 1.5"/><path d="M8.5 1.5l5 5h-10z" style="fill:var(--card,#fff);stroke:currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M8.5 15.5l5-5h-10z" style="fill:var(--p,#A91F24);stroke:currentColor" stroke-width="1.2" stroke-linejoin="round"/>'
+      : '<path d="M8.5 2v13" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 1.5"/><path d="M1.5 8.5l5-5v10z" style="fill:var(--card,#fff);stroke:currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M15.5 8.5l-5-5v10z" style="fill:var(--p,#A91F24);stroke:currentColor" stroke-width="1.2" stroke-linejoin="round"/>';
+    return `<svg class="nx-fl-i" viewBox="0 0 17 17" width="16" height="16" aria-hidden="true" focusable="false">${body}</svg>`;
+  }
+  /** 메뉴 뒤집기 항목 - f = { h, v(지금 켜짐) · act(k: "H" | "V") } */
+  const flipItems = (f) => FLIPS.map(([k, label]) => ({ svg: flipIcon(k), label, on: !!f[k.toLowerCase()], act: () => f.act(k) }));
+  /** 회전 · 뒤집기 한 줄 - 회전(°) 숫자 칸 + 좌우 · 상하 뒤집기 아이콘 단추(켜짐 = .on · aria-pressed). 닫힌 도형 · 글 상자 · 그림(선 · 화살표 · 차트는 부르지 않는다).
+   *  opt: rot(숫자 칸에 더할 속성 글 · 기본 data-ns="rot" - 슬라이드 data-k="rot" · 페이지 그림 data-pn="rot") · flip(k → 단추 속성 글 · 기본 data-ns="flipH|V" data-v="toggle" - 슬라이드 data-flip="H|V") ·
+   *       mixed(회전이 섞임 - 빈 값 · placeholder 섞임) · title(숫자 칸 풍선말) · label(이름표 - 기본 "회전(°)") · bare(이름표 없이 칸 묶음만) · noFlip(뒤집기 단추 없이) */
+  /** 기능 찾기 항목 - 좌우 뒤집기 · 상하 뒤집기(세 편집기 같은 id · 이름 · 낱말) · opt: n(뒤집을 수 있는 고른 개체 수 - 잠긴 것 · 선 · 표 · 차트 뺌) · run(k: "H" | "V") · group */
+  function flipCommands(opt = {}) {
+    const n = opt.n || 0, kw = { H: "flip horizontal mirror 좌우 뒤집기 대칭 반전", V: "flip vertical mirror 상하 뒤집기 대칭 반전" };
+    return FLIPS.map(([k, label]) => ({ id: "flip" + k, label, group: opt.group || "개체", kw: kw[k], disabled: !n, why: n ? "" : "뒤집을 수 있는 개체(도형 · 글 상자 · 그림 - 잠기지 않은 것)를 고른 뒤 쓸 수 있습니다", run: () => opt.run && opt.run(k) }));
+  }
+  function rotRow(o, opt = {}) {
+    const ra = opt.rot || 'data-ns="rot"', fa = opt.flip || ((k) => `data-ns="flip${k}" data-v="toggle"`), x = o || {};
+    const inp = `<input type="number" ${ra} step="1" value="${opt.mixed ? "" : esc(+x.rot || 0)}"${opt.mixed ? ' placeholder="섞임" data-mixed="rot"' : ""} title="${esc(opt.title || "시계 방향, 가운데 기준")}" style="width:64px">`;
+    const btn = ([k, label]) => { const on = !!x["flip" + k]; return `<button type="button" class="nx-ord-b nx-flip-b${on ? " on" : ""}" ${fa(k)} title="${esc(label)}" aria-label="${esc(label)}" aria-pressed="${on ? "true" : "false"}">${flipIcon(k)}</button>`; };
+    const box = `<div class="nx-rotrow" role="group" aria-label="회전 · 뒤집기">${inp}${opt.noFlip ? "" : `<span class="nx-ord">${FLIPS.map(btn).join("")}</span>`}</div>`;
+    return opt.bare ? box : `<label>${esc(opt.label || "회전(°)")}</label>${box}`;
   }
 
   /** host 안의 칸 연결 - 단추(data-ns + data-v)는 누를 때, 숫자 칸 · 글 칸(data-ns)은 값이 바뀔 때(change), [색…](data-ns-more)은 공용 색 고르기 창 */
@@ -694,6 +727,6 @@
     }, true);
   }
 
-  root.NexaShape = { KINDS, PRESET_CATS, presetCats, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, EFFECT_LIST, orderItems, rotItems, swapShape,
+  root.NexaShape = { KINDS, PRESET_CATS, presetCats, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, EFFECT_LIST, orderItems, rotItems, FLIPS, flipIcon, flipItems, flipCommands, rotRow, swapShape,
     ORDERS, orderIcon, orderRow, orderCan, ALIGNS, alignIcon, alignRow, alignItems, alignMenu, alignCommands, alignTo, setAlignTo, ALIGN_TO_LS, LOCK_TIP, lockIcon, lockBtn, lockItem, lockPanel, lockExtra, lockCommand, lwPt, lwPx, seriesRow, seriesColors, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);
