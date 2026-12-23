@@ -31,7 +31,7 @@ NS = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xm
       'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"')
 PRST = {"rect": "rect", "round": "roundRect", "ellipse": "ellipse", "line": "line", "arrow": "line",
         "bracket-l": "leftBracket", "bracket-r": "rightBracket", "brace-l": "leftBrace", "brace-r": "rightBrace"}  # 개체 모양 → Word 기본 도형
-DASH = {"dash": "dash", "dot": "sysDot"}
+DASH = shape_style.LN_DASH  # 선 모양 → a:prstDash(dash · dot 은 전과 같은 값 · 0.26.62 부터 슬라이드와 같은 9가지)
 XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 DEFAULT_FONTS = {"body": "맑은 고딕", "title": "맑은 고딕", "heading": "맑은 고딕", "mono": "Consolas"}
 DEFAULT_COLORS = {"accent": "C8553D", "muted": "7A756D", "ink": "1F1F1F"}
@@ -581,7 +581,7 @@ def _object(o, ctx):
         line = "<a:ln><a:noFill/></a:ln>"
     else:
         dash = f'<a:prstDash val="{DASH[ln["dash"]]}"/>' if ln.get("dash") in DASH else ""
-        tail = shape_style.arrow_ends_xml(o) if shape == "arrow" else ""  # 화살표 머리(head - 시작 a:headEnd · 끝 a:tailEnd) · 없거나 end 면 전과 같은 tailEnd 글
+        tail = shape_style.ends_xml(o) if lined else ""  # 화살표 머리(head - 시작 a:headEnd · 끝 a:tailEnd) · 없거나 end 면 전과 같은 tailEnd 글 · 화살촉을 고른 선 · 화살표는 type · w · len(0.26.62)
         lc, lc_a = ctx.color_alpha(ln.get("c"))
         line = f'<a:ln w="{int(float(ln.get("w", 1)) * 12700)}"><a:solidFill>{_srgb(lc or "333333", lc_a if lc else "")}</a:solidFill>{dash}{tail}</a:ln>'
     text = ""

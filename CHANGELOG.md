@@ -1,5 +1,18 @@
 # 변경 이력
 
+## 0.26.62 - 2026-12-24 · 선 모양 · 화살촉을 세 편집기에 같게 - 공용 그림 단추(무늬 8종 · 화살촉 6종 × 3크기) · 탭 이름 바꾸기가 개체 링크도 고침
+
+- 세 편집기: **선 모양 · 화살촉**(445a690 · 속성 통일 2단계 · PG-230 '선 모양') - 공용 `nexa-shape.js` 의 그림(SVG) 단추 `dashRow`(선 모양) · `arrowRow`(화살촉) · `arrowOf` · `setArrow` · `swapEnds` · `endsOf` · `lineFocus` · `lineCommands`. 슬라이드 선 칸의 선 모양 · 화살촉 고르기(select)도 같은 공용 칸으로(슬라이드 고유 칸은 선 경로만 남김) · 어댑터 `toShape`/`fromShape` 가 `head` · `arrowStart` · `arrowEnd` 를 넘긴다.
+- **선 모양**: 실선 · 파선 · 점선 · 짧은 파선 · 파선-점선 · 긴 파선 · 긴 파선-점선 · 긴 파선-점선-점선 **8가지 단추**(슬라이드 `LINE_DASHES` 와 같은 이름 · 같은 무늬 · 닫힌 도형은 맨 앞에 '없음') - 페이지 · 시트 도형 `line.dash` 도 9가지 값(`sysDot` 은 `dot` 과 같은 무늬라 단추 없음 · 읽으면 '점선' 켜짐). 옛 '긴 점선'(`dash`) · '점선'(`dot`)은 값 그대로 = 파선 · 점선. 풍선말 = 이름 · `data-ns="dash"` 그대로 · 마지막 선 모양 기억(`NexaColor` 목록)은 전처럼 세 가지만.
+- **화살촉**: 선 · 화살표에 끝마다(시작 · 끝) 종류 6(없음 · 삼각형 · 열린 화살표 · 스텔스 · 마름모 · 원) + 크기 3(작게 · 보통 · 크게) 단추 - 저장 필드 `arrowStart` · `arrowEnd` `{type, size}`(슬라이드 필드 그대로)를 페이지 `objects[]` · 시트 `drawings[]` 선 · 화살표에도. 종류가 '없음'이면 크기 단추가 꺼진다. 필드가 없으면 전처럼 `head`(삼각 · 크게)로 그리고, 한 끝을 고치면 `head` 도 맞춘다(화살표는 늘 · 선은 `head` 가 이미 있을 때만 = 슬라이드 선) · 옛 꼴과 같아지면 키를 지운다(문서 JSON · 내보낸 XML 이 전과 같다). 슬라이드 '머리' 칸은 그대로 두고 머리를 바꾸면 어긋난 끝의 화살촉은 옛 꼴로(`setHead` 와 같다).
+- 함께 따라가는 것: **끝점 끌기**로 두 끝이 바뀌면 화살촉도 옮긴다(`swapEnds` - 페이지 · 시트) · **잠금**이면 칸이 꺼짐 · **복사 · 붙여넣기**에 화살촉이 실린다(`endsOf` · `nexa-clip` 공용 꼴) · 기능 찾기 **선 모양…**(`lineDash`) · **화살촉…**(`arrowHeads`)(세 편집기 같은 id - 속성 탭의 그 칸으로) · 영어 사전 · **실행 취소** 한 단계.
+- 화면 · 내보내기 · 가져오기: 페이지 `page-render` 가 화살촉 종류별 꼴과 새 무늬를 그린다(시트 `shapeHtml` 이 화살촉을 넘김) · DOCX · XLSX `a:prstDash` 같은 이름 · `a:headEnd`/`a:tailEnd` `type · w · len`(PPTX 와 같은 꼴) · XLSX 도형 테두리 `dash_type` 9가지 / DOCX 가져오기 = `prstDash` 이름 그대로 · 화살촉 `ends_from_ln`(옛 `type="triangle"` 만이면 적지 않음) · 검사 `shape_style.DASHES` 9가지 · `check_arrows`(page_doc · sheet_doc - 선 · 화살표만).
+- 고침: 시트 끝점 끌기로 두 끝이 바뀌면 미리 보기만 화살촉을 따라가고 저장은 `flip` · `head` 만 옮기던 것(e58ee1f - commit 이 `lineAfter` 결과의 `arrowStart` · `arrowEnd` 도 옮김 · 같은 실행 취소 한 단계). 슬라이드 선의 head 없는 화살촉(공용 칸)과 옛 고르기 칸(head 를 늘 적음)이 render.js · PPTX 에서 같게 그려지는지 확인(의도대로 - DP-P204).
+- **탭 이름 바꾸기가 개체 링크도 고침**(7e67190 · PG-234): 시트 탭 이름을 바꾸면 모든 탭의 그림 · 도형 링크 `#옛탭!A1` 도 새 이름으로(칸 링크와 같은 규칙 - 공백 있는 이름은 따옴표 `#'자료 2'!B3` · 대소문자 무시) · **Ctrl+Z 한 번에** 칸 링크와 함께 돌아간다(`renameRefs` · `renameTab` 의 같은 mutate). 탭 삭제 · 복제는 칸 링크처럼 그대로 · 페이지 책갈피 이름 바꾸기는 글자 링크처럼 따라가지 않음.
+- 렌더 규칙 그대로(render.js · common.py · export_pptx.py 안 건드림 - 슬라이드 렌더 · PPTX 같음 · check_parity 같음). 필드가 없는 문서는 화면 SVG · DOCX · XLSX `a:ln` 이 전과 같다.
+- 시험: 새 단위 `linestyle`(line_style_test - 순수 16 + 5절 head 없는 선 · 화살표 6사례) · 새 `xlsxlinestyle`(xlsx_line_style_test) · nexa_props_check 16 · 17절(134) · sheet_tab_rename_check 3항목(개체 링크 · 따옴표 없는 이름 · 탭 삭제 배선) · 새 시나리오 linestyle 42단계(3215395 · a580a8a - 세 편집기 단추 → 저장 · 무늬 · 촉 · none 크기 꺼짐 · 머리 칸 · 끝점 끌기 · 잠금 · 복사 · 명령 · 키 삭제 · 실행 취소 · 다시 열기) · shapes2 ③a ③c 선 고르기 → 공용 단추 · objlink ⑨-2 탭 이름 바꾸기 → 개체 · 칸 링크 새 이름 · Ctrl+Z 함께 복귀(fe63630 · 44단계).
+- 검증(feat/linestyle-collab fe63630): 배치 b2666 - regress same 36(기준 84168d5) · parity 같음 · units 11 묶음 전부 통과(nexaprops 134/134) · 시나리오 48 전부 OK · quick 51/51(out/verify/20261224-010635) · full 160/160 통과 · 건너뜀 8(Office)(out/verify/20261224-011015).
+
 ## 0.26.61 - 2026-12-23 · 개체 링크를 세 편집기에 같게 - 페이지 · 시트 그림 · 도형 · 글 상자에도 링크 · 없는 #대상은 저장 전에 거절
 
 - 세 편집기: **개체 링크**(65b7f9d · 속성 통일 2단계 · PG-230) - 슬라이드 요소에만 있던 링크를 페이지 · 시트의 그림 · 도형 · 글 상자에(선 · 화살표 · 페이지 · 시트 차트 제외 - `canLink`). 저장 필드 `link`(글 · 슬라이드와 같은 필드) - 페이지 `objects[]` · 시트 `drawings[]` · 없으면 전과 같다(문서 JSON · 내보내기 글 같음). 공용 `nexa-shape.js` - `linkSafe`(거르기) · `linkWhy`(받지 않는 까닭) · `setLink` · `linkRow`(칸 `input[data-nx-link]` + **[열기]** `button[data-nx-linkopen]`) · `bindLink` · `linkOpen` · `linkClick` · `linkCommand`.

@@ -2354,7 +2354,7 @@
   function lineAfter(o, r) {
     const n = { ...o, w: r.w, h: r.h }; if (r.flip) n.flip = true; else delete n.flip;
     if (r.swap && o.shape === "arrow") { const hd = NexaObjects.headSwap(o.head); if (hd === "end") delete n.head; else n.head = hd; }
-    return n;
+    return r.swap ? NexaShape.swapEnds(n) : n;  // 화살촉 종류 · 크기도 끝을 따라(0.26.62 - 시트 lineAfter 와 같다)
   }
   const r1 = (v) => Math.round(v * 10) / 10;
   // 본문의 배치 너비(px · 소수까지) - offsetWidth 는 정수로 반올림돼 배율이 0.07% 쯤 틀어진다. 쪽 나눔(page-flow.js layoutW)과 같은 값을 써야 쪽 높이 · 개체 자리 환산이 서로 맞는다(PG-188)
@@ -2714,7 +2714,7 @@
       else if (["rect", "round", "ellipse", "line", "arrow"].includes(o.shape)) {
         const t = objPlain(o), f = col(o.fill);
         out.push({ kind: "shape", ...base, shape: o.shape, ...(f ? { fill: f } : {}), line: o.line === null ? null : { c: col(o.line && o.line.c) || "#333333", w: o.line && typeof o.line.w === "number" ? o.line.w : 1, ...(o.line && o.line.dash ? { dash: o.line.dash } : {}) },
-          ...(o.flip ? { flip: true } : {}), ...(o.head ? { head: o.head } : {}), ...(t ? { text: t, ...objTextFmt(o, col) } : {}) });
+          ...(o.flip ? { flip: true } : {}), ...(o.head ? { head: o.head } : {}), ...NexaShape.endsOf(o), ...(t ? { text: t, ...objTextFmt(o, col) } : {}) });
       } else out.push({ kind: "other", ...base, label: o.shape || o.type });
     }
     const b = NexaClip.bounds(out); return out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y }));
@@ -2753,7 +2753,7 @@
         if (it.kind === "image") o = { ...g, type: "image", src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
         else if (it.kind === "shape") {
           const ln = it.shape === "line" || it.shape === "arrow";
-          o = { ...g, type: "shape", shape: it.shape, ...(it.fill && !ln ? { fill: it.fill } : {}), ...(it.line === null ? { line: null } : it.line ? { line: it.line } : {}), ...(ln && it.flip ? { flip: true } : {}), ...(ln && it.head ? { head: it.head } : {}),
+          o = { ...g, type: "shape", shape: it.shape, ...(it.fill && !ln ? { fill: it.fill } : {}), ...(it.line === null ? { line: null } : it.line ? { line: it.line } : {}), ...(ln && it.flip ? { flip: true } : {}), ...(ln && it.head ? { head: it.head } : {}), ...(ln ? NexaShape.endsOf(it) : {}),
             ...(it.text && !ln ? { blocks: paraOf(it) } : {}) };
           if (ln && !o.w && !o.h) o.w = 1;
         } else o = { ...g, type: "shape", shape: "rect", line: null, blocks: paraOf(it) };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
@@ -3652,6 +3652,7 @@
     const flIds = lkIds.filter((x) => NexaShape.canTurn(objAt(x)));  // 뒤집을 수 있는 것(닫힌 도형 · 글 상자 · 그림 - 선 · 화살표 · 잠긴 것 뺌 · 0.26.59)
     return [...ins, ...cmds, ...NexaShape.alignCommands({ ...pageAlignOpt(S.obj), group: "개체" }),
       NexaShape.lockCommand({ n: lkIds.length, on: !!S.obj && objLocked(S.obj), run: () => objLock(S.obj) }),
+      ...NexaShape.lineCommands({ nDash: lkIds.filter((x) => { const o = objAt(x); return o && o.type !== "image" && !!o.shape && !objLocked(x); }).length, nArrow: lkIds.filter((x) => { const o = objAt(x); return o && NexaShape.isLine(o) && !objLocked(x); }).length, run: (w) => { document.body.classList.remove("noside"); const tab = $("#sideTabs [data-stab=props]"); if (tab) tab.click(); renderProps(true); NexaShape.lineFocus($("#sp-props"), w); } }),  // 선 모양… · 화살촉…(0.26.62 - 세 편집기 같은 id lineDash · arrowHeads)
       NexaShape.linkCommand({ n: S.obj && NexaShape.canLink(objAt(S.obj)) && !objLocked(S.obj) ? 1 : 0, run: () => { document.body.classList.remove("noside"); const tab = $("#sideTabs [data-stab=props]"); if (tab) tab.click(); renderProps(true); NexaShape.linkFocus($("#sp-props")); } }),  // 개체 링크…(0.26.61 - 세 편집기 같은 id objLink · 속성 탭의 링크 칸으로)
       ...NexaShape.flipCommands({ n: flIds.length, run: (k) => changeObjs(flIds, (x) => NexaShape.apply(x, "flip" + k, "toggle")) })];  // 뒤집기(0.26.59 - 고른 것마다 제자리에서 · 세 편집기 같은 id flipH · flipV) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개)
   }

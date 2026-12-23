@@ -456,7 +456,136 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
       /check: \(v\) => \(v\[0\] === "#" && !P\.refTarget\(S\.deck, v\.slice\(1\)\) \? "그런 책갈피 · 제목이 없습니다: " \+ v : ""\)/.test(pg), en.includes("^그런 슬라이드가 없습니다: (.+)$") && en.includes("^그런 탭 · 칸이 없습니다: (.+)$")],
     [true, true, true, true, true, true, true]);
 }
-// ---- 16. 0.26.61 보완 - 링크 풍선말 영어(공용 linkTip → i18n.js 패턴 차례: whole 먼저 · 그다음 파일 차례) - 슬라이드 전용이 일반 패턴에 가리지 않는다
+// ---- 16. 0.26.62 선 모양 · 화살촉(공용 dashRow · arrowRow · setArrow · 슬라이드와 같은 필드 arrowStart · arrowEnd {type, size} · 기능 찾기 lineDash · arrowHeads)
+{
+  const P = (() => { require(path.join(dir, "page-render.js")); return globalThis.NexaPage; })();
+  const rect = { shape: "rect", w: 20, h: 10 }, line = { shape: "line", w: 20, h: 0 }, arrow = { shape: "arrow", w: 20, h: 0 };
+  const btns = (h, ns) => [...h.matchAll(new RegExp(`data-ns="${ns.replace(".", "\\.")}" data-v="([^"]+)"`, "g"))].map((m) => m[1]);
+  const onOf = (h, ns) => [...h.matchAll(new RegExp(`data-ns="${ns.replace(".", "\\.")}" data-v="([^"]+)" class="on"|class="[^"]*\\bon" data-ns="${ns.replace(".", "\\.")}" data-v="([^"]+)"`, "g"))].map((m) => m[1] || m[2]);
+  const dr = S.dashRow(rect), dl = S.dashRow(line);
+  eq("dashRow - 닫힌 도형 = 없음 + 8가지(슬라이드 LINE_DASH_KO 와 같은 차례) · 선 = 8가지(없음 없음) · 지금 실선 켜짐 · 그림 단추(svg) · 풍선말 = 이름",
+    [btns(dr, "dash"), btns(dl, "dash"), onOf(dr, "dash"), (dr.match(/<svg class="nx-dash-i"/g) || []).length, has(dr, 'title="긴 파선-점선"'), has(dr, '<div class="nx-dash" role="group" aria-label="선 모양">'), has(S.dashRow(rect, { label: "선" }), "<label>선</label>")],
+    [["none", "solid", "dash", "dot", "sysDash", "dashDot", "lgDash", "lgDashDot", "lgDashDotDot"], ["solid", "dash", "dot", "sysDash", "dashDot", "lgDash", "lgDashDot", "lgDashDotDot"], ["solid"], 9, true, true, true]);
+  eq("dashRow - 켜짐: 선 없음(null) = none · lgDash · sysDot = 점선(같은 무늬) · 섞임 = 켜짐 없음 · disabled",
+    [onOf(S.dashRow({ ...rect, line: null }), "dash"), onOf(S.dashRow({ ...rect, line: { dash: "lgDash" } }), "dash"), onOf(S.dashRow({ ...line, line: { dash: "sysDot" } }), "dash"), onOf(S.dashRow(rect, { mixed: true }), "dash"), (S.dashRow(rect, { disabled: true }).match(/ disabled>/g) || []).length],
+    [["none"], ["lgDash"], ["dot"], [], 9]);
+  eq("dashIcon - 무늬 = 굵기 2 × DASH_PAT(슬라이드 render.js LINE_DASHES 와 같다) · 실선은 무늬 없음",
+    [/stroke-dasharray="16 6 2 6"/.test(S.dashIcon("lgDashDot")), /stroke-dasharray="8 6"/.test(S.dashIcon("dash")), /dasharray/.test(S.dashIcon("solid")), J(Object.keys(S.DASH_PAT))],
+    [true, true, false, J(["solid", "dash", "dot", "sysDash", "sysDot", "dashDot", "lgDash", "lgDashDot", "lgDashDotDot"])]);
+  const rj = read("render.js"), cm = read("common.py"), lit = (src, re) => { const m = src.match(re); return m ? J(new Function("return " + m[1])()) : "없음"; };
+  eq("같은 이름 · 무늬 · 종류 · 크기 - render.js LINE_DASHES · ARROW_TYPES · ARROW_SIZES · common.py 원문과 같다",
+    [lit(rj, /const LINE_DASHES = (\{[^;]*\});/), lit(rj, /const ARROW_TYPES = (\[[^\]]*\])/), lit(rj, /ARROW_SIZES = (\{[^}]*\})/), lit(cm, /\nARROW_TYPES = (\[[^\]]*\])/), lit(cm, /\nLINE_DASHES = (\{[^}]*\})/)],
+    [J(S.DASH_PAT), J(S.ARROW_TYPES), J(S.ARROW_SIZES), J(S.ARROW_TYPES), J(S.DASH_PAT)]);
+  eq("apply dash - 9가지 이름을 그대로 · solid = 키 삭제 · 모르는 값 그대로 · 선은 '없음' 거절",
+    [J(S.apply(rect, "dash", "lgDashDotDot").line), J(S.apply({ ...rect, line: { dash: "dash", w: 2 } }, "dash", "solid").line), S.apply(rect, "dash", "zigzag") === rect, S.apply(line, "dash", "none") === line, J(S.apply(line, "dash", "sysDash").line)],
+    [J({ dash: "lgDashDotDot" }), J({ w: 2 }), true, true, J({ dash: "sysDash" })]);
+  // 화살촉 칸
+  const ar = S.arrowRow(arrow);
+  eq("arrowRow - 선 · 화살표만(닫힌 도형 · 그림 '') · 끝마다 종류 6 + 크기 3 · 기본 화살표 = 시작 없음 · 끝 삼각 크게(옛 head) · 시작 크기 단추 끔",
+    [S.arrowRow(rect), S.arrowRow({ w: 1, h: 1 }), btns(ar, "arrowStart.type"), btns(ar, "arrowEnd.size"), onOf(ar, "arrowStart.type"), onOf(ar, "arrowEnd.type"), onOf(ar, "arrowEnd.size"), onOf(ar, "arrowStart.size"),
+      (ar.match(/data-ns="arrowStart\.size"[^>]* disabled>/g) || []).length, (ar.match(/data-ns="arrowEnd\.size"[^>]* disabled>/g) || []).length, has(ar, 'title="끝 화살촉 · 스텔스"'), has(ar, 'title="시작 화살촉 · 크기 · 작게"'), has(ar, "<label>화살촉</label>")],
+    ["", "", ["none", "triangle", "arrow", "stealth", "diamond", "oval"], ["sm", "med", "lg"], ["none"], ["triangle"], ["lg"], [], 3, 0, true, true, true]);
+  eq("arrowRow - 선(기본 머리 없음) · 따로 고른 끝(arrowStart stealth sm) · 잠긴 칸 disabled",
+    [onOf(S.arrowRow(line), "arrowEnd.type"), onOf(S.arrowRow({ ...line, arrowStart: { type: "stealth", size: "sm" } }), "arrowStart.type"), onOf(S.arrowRow({ ...line, arrowStart: { type: "stealth", size: "sm" } }), "arrowStart.size"), (S.arrowRow(line, { disabled: true }).match(/ disabled>/g) || []).length],
+    [["none"], ["stealth"], ["sm"], 18]);
+  eq("rows - 선 · 화살표는 '선' 줄이 nx-dash + 화살촉 칸 · 닫힌 도형은 화살촉 없음 · no/only arrow · data-ns 그대로(옛 선택자 [data-ns=dash][data-v=solid])",
+    [has(S.rows(line, {}), 'class="nx-arrow"'), has(S.rows(rect, {}), 'class="nx-arrow"'), has(S.rows(arrow, { no: ["arrow"] }), "nx-arrow"), S.rows(arrow, { only: ["arrow"] }) === S.arrowRow(arrow), has(S.rows(rect, {}), 'data-ns="dash" data-v="solid" class="on"'), has(S.rows(rect, {}), "<label>선</label><div class=\"nx-dash\"")],
+    [true, false, false, true, true, true]);
+  // setArrow(apply "arrowStart.type" 등) - 슬라이드 setProp 와 같은 규칙 + 옛 꼴이면 키 삭제
+  const A = (o, k, v) => S.apply(o, k, v);
+  eq("setArrow - 화살표 끝 stealth → arrowEnd {stealth, lg}(지금 크기 그대로) · head 키 없음 · 다시 삼각형 → 키 삭제(전과 같은 저장 꼴)",
+    [J(A(arrow, "arrowEnd.type", "stealth")), J(A(A(arrow, "arrowEnd.type", "stealth"), "arrowEnd.type", "triangle"))], [J({ ...arrow, arrowEnd: { type: "stealth", size: "lg" } }), J(arrow)]);
+  eq("setArrow - 화살표 시작 삼각형 → arrowStart {triangle, med} + head both · 크기 lg 로 → 옛 꼴(head both)이라 키 삭제 · 끝 없음 → head none(키 없음)",
+    [J(A(arrow, "arrowStart.type", "triangle")), J(A(A(arrow, "arrowStart.type", "triangle"), "arrowStart.size", "lg")), J(A(arrow, "arrowEnd.type", "none"))],
+    [J({ ...arrow, arrowStart: { type: "triangle", size: "med" }, head: "both" }), J({ ...arrow, head: "both" }), J({ ...arrow, head: "none" })]);
+  eq("setArrow - 페이지 · 시트 선(head 없음)은 head 를 적지 않는다 · 끝 oval → {oval, med} · 없음 → 키 삭제 · 크기만(없음 끝) 그대로 · 닫힌 도형 · 모르는 값 · 같은 값 그대로",
+    [J(A(line, "arrowEnd.type", "oval")), J(A(A(line, "arrowEnd.type", "oval"), "arrowEnd.type", "none")), A(line, "arrowEnd.size", "sm") === line, A(rect, "arrowEnd.type", "oval") === rect, A(line, "arrowEnd.type", "zz") === line, A(line, "arrowEnd.size", "xl") === line, A(arrow, "arrowEnd.size", "lg") === arrow],
+    [J({ ...line, arrowEnd: { type: "oval", size: "med" } }), J(line), true, true, true, true, true]);
+  const sl = { shape: "line", w: 10, h: 0, head: "end" };
+  eq("setArrow - 슬라이드 선(head 가 있는 선 - toShape)은 head 도 맞춘다(선 기본 none 이라 지우지 않는다)",
+    [J(A(sl, "arrowEnd.size", "sm")), J(A(sl, "arrowEnd.type", "none")), J(A(sl, "arrowStart.type", "diamond"))],
+    [J({ ...sl, arrowEnd: { type: "triangle", size: "sm" } }), J({ ...sl, head: "none" }), J({ ...sl, arrowStart: { type: "diamond", size: "med" }, head: "both" })]);
+  eq("head - 새 방향과 어긋나는 따로 고른 끝은 지운다(슬라이드 setHead 와 같다) · 맞는 끝은 남긴다 · end(기본) = 키 삭제",
+    [J(A({ ...arrow, arrowEnd: { type: "oval", size: "sm" } }, "head", "start")), J(A({ ...arrow, arrowEnd: { type: "oval", size: "sm" } }, "head", "both")), J(A({ ...arrow, head: "both", arrowStart: { type: "oval", size: "sm" } }, "head", "end")), A(arrow, "head", "end") === arrow],
+    [J({ ...arrow, head: "start" }), J({ ...arrow, arrowEnd: { type: "oval", size: "sm" }, head: "both" }), J(arrow), true]);
+  eq("arrowOf · swapEnds · endsOf - 옛 head · 모르는 종류 = 없음 · 크기 없으면 med · 끝 바꾸기 · 복사 꼴(swap)",
+    [J(S.arrowOf(arrow, "end")), S.arrowOf(arrow, "start"), S.arrowOf(line, "end"), J(S.arrowOf({ ...line, arrowEnd: { type: "arrow" } }, "end")), S.arrowOf({ ...line, arrowEnd: { type: "zz" } }, "end"),
+      J(S.swapEnds({ ...line, arrowStart: { type: "oval", size: "sm" } })), S.swapEnds(line) === line, J(S.endsOf({ arrowStart: { type: "oval" }, arrowEnd: 3 })), J(S.endsOf({ arrowStart: { type: "oval" } }, true))],
+    [J({ type: "triangle", size: "lg" }), null, null, J({ type: "arrow", size: "med" }), null, J({ ...line, arrowEnd: { type: "oval", size: "sm" } }), true, J({ arrowStart: { type: "oval" } }), J({ arrowEnd: { type: "oval" } })]);
+  // 화면 그림(페이지 · 시트 공용 objectSvg)
+  const old = P.objectSvg({ ...arrow, w: 30, h: 10, head: "both" }), nu = P.objectSvg({ ...arrow, w: 30, h: 10, arrowStart: { type: "stealth", size: "sm" }, arrowEnd: { type: "oval", size: "lg" }, head: "both" });
+  eq("objectSvg - 화살촉을 고른 선 = 종류별 꼴(stealth 다각형 · oval 타원) · 선은 촉 안쪽까지 · 없는 선 = 전과 같은 삼각 머리 둘 · 새 선 모양 무늬",
+    [(old.match(/<polygon /g) || []).length, (nu.match(/<polygon /g) || []).length, (nu.match(/<ellipse /g) || []).length, /<line x1="0" y1="0"/.test(nu), /stroke-linecap="butt"/.test(nu),
+      /stroke-dasharray="2.82 1.06 0.35 1.06"/.test(P.objectSvg({ ...rect, line: { dash: "lgDashDot" } })), /stroke-dasharray="1.41 1.06"/.test(P.objectSvg({ ...rect, line: { dash: "dash" } })), /stroke-dasharray="0.35 0.71"/.test(P.objectSvg({ ...rect, line: { dash: "dot" } }))],
+    [2, 1, 1, false, true, true, true, true]);
+  // 기능 찾기 · 배선 · 사전
+  const lc = S.lineCommands({ nDash: 2, nArrow: 0, run: (w) => (lc.ran = w) });
+  lc[0].run();
+  eq("lineCommands - id lineDash · arrowHeads · 이름 · 못 쓰면 disabled + why · run(which)",
+    [lc.map((c) => c.id), lc.map((c) => c.label), lc.map((c) => c.disabled), !!lc[1].why, lc.ran], [["lineDash", "arrowHeads"], ["선 모양…", "화살촉…"], [false, true], true, "dash"]);
+  const st = read("studio.js"), pg = read("page.js"), sj = read("sheet.js"), css = read("nexa-shell.css"), en = read("i18n/en.js");
+  eq("세 편집기 배선 - lineCommands · lineFocus · 선 끝 바꾸기 swapEnds(페이지 · 시트) · 시트 shapeHtml 이 화살촉을 넘김 · 슬라이드 선 칸 = 공용 arrow(옛 고르기 칸 없음) · 슬라이드 어댑터 head · arrowStart · arrowEnd · 복사 꼴 endsOf · CSS",
+    [[st, pg, sj].every((s) => /\.\.\.NexaShape\.lineCommands\(\{ nDash: /.test(s) && /NexaShape\.lineFocus\(\$\("#(tab|sp)-props"\), w\)/.test(s)), /return r\.swap \? NexaShape\.swapEnds\(n\) : n;/.test(pg) && /return r\.swap \? NexaShape\.swapEnds\(n\) : n;/.test(sj),
+      /if \(lined\) for \(const k of \["arrowStart", "arrowEnd"\]\) if \(d\[k\] && typeof d\[k\] === "object"\) o\[k\] = d\[k\];/.test(sj), /NexaShape\.rows\(toShape\(el\), \{ only: \["arrow"\] \}\)/.test(st) && !/data-k="\$\{key\}\.type"/.test(st) && !/<select data-k="dash">/.test(st),
+      /for \(const k of \["head", "arrowStart", "arrowEnd"\]\) if \(!same\(o\[k\], y\[k\]\)\)/.test(st), [st, pg, sj].every((s) => s.includes("NexaShape.endsOf(")), css.includes(".nx-dash > button.on, .nx-ord-b.nx-arw-b.on")],
+    [true, true, true, true, true, true, true]);
+  eq("i18n - 0.26.62 새 글이 영어 사전에(단추 풍선말은 ' · ' 조각 - 시작 화살촉 · 끝 화살촉 · 크기 · 종류 이름 · 선 모양 이름)",
+    ["화살촉", "선 모양…", "화살촉…", lc[0].why || "선이나 도형(잠기지 않은 것)을 고른 뒤 쓸 수 있습니다", lc[1].why, "시작 화살촉", "끝 화살촉", "크기", "선 모양", ...S.DASH_LIST.map((x) => x[1]), ...S.ARROW_LIST.map((x) => x[1]), ...S.ARROW_SIZE_LIST.map((x) => x[1])].filter((k) => !en.includes(JSON.stringify(k) + ":")), []);
+  // 슬라이드 어댑터(toShape · fromShape) - 공용 화살촉 칸이 슬라이드 선 요소를 고친다(필드 이름 · 값 그대로)
+  const vm = require("vm"), grab = (src, name) => { const i = src.indexOf(`function ${name}(`); if (i < 0) return ""; let d = 0; const j = src.indexOf("{", i); for (let k = j; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); } } return ""; };
+  const ctx = { console }; ctx.window = ctx; vm.createContext(ctx);
+  vm.runInContext(read("nexa-shape.js"), ctx);
+  vm.runInContext(`const Render = { lineBox: (e) => e }; const isLine = (e) => e && (e.type === "line" || e.type === "arrow"); function boxOf(el) { return isLine(el) ? Render.lineBox(el) : el; }
+    const hasFill = (x) => ["rect", "ellipse", "pill", "text", "plan", "shape"].includes(x.type); const hasStroke = (x) => ["rect", "ellipse", "pill", "text", "shape"].includes(x.type);
+    const ROTATABLE = (x) => !isLine(x); const hasShadow = (x) => hasFill(x) || x.type === "image"; const NexaShape = window.NexaShape;
+    ${grab(st, "toShape")}
+    ${grab(st, "fromShape")}
+    ${grab(st, "imgBorderable")}
+    window.T = { toShape, fromShape };`, ctx);
+  const T = ctx.T, SS = ctx.NexaShape, step = (x, k, v) => T.fromShape(JSON.parse(J(x)), SS.apply(T.toShape(x), k, v));
+  const sa = { type: "arrow", x1: 0, y1: 0, x2: 100, y2: 0, width: 2 }, sline = { type: "line", x1: 0, y1: 0, x2: 100, y2: 0, head: "end" };
+  eq("슬라이드 어댑터 - 화살표 끝 stealth → arrowEnd {stealth, lg} · 시작 oval sm → head both · 되돌리면 전과 같은 요소 · 선 모양 lgDash → dash · 도형 테두리 → strokeDash",
+    [J(step(sa, "arrowEnd.type", "stealth")), J(step(step(sa, "arrowStart.type", "oval"), "arrowStart.size", "sm")), J(step(step(sa, "arrowEnd.type", "stealth"), "arrowEnd.type", "triangle")),
+      J(step(sline, "arrowEnd.type", "none")), J(step(sa, "dash", "lgDash")), J(step({ type: "rect", x: 0, y: 0, w: 10, h: 10, stroke: "#ff0000" }, "dash", "dashDot"))],
+    [J({ ...sa, arrowEnd: { type: "stealth", size: "lg" } }), J({ ...sa, head: "both", arrowStart: { type: "oval", size: "sm" } }), J(sa), J({ ...sline, head: "none" }), J({ ...sa, dash: "lgDash" }), J({ type: "rect", x: 0, y: 0, w: 10, h: 10, stroke: "#ff0000", strokeDash: "dashDot" })]);
+}
+// ---- 17. 0.26.62 보완 - 슬라이드 선의 화살촉: 공용 칸(head 없이 끝 값만 적을 수 있다)과 옛 고르기 칸(head 를 늘 적었다)의 그림이 render.js 에서 같다 · sysDot 보존
+{
+  const R = require(path.join(dir, "render.js")), st = read("studio.js"), vm = require("vm");
+  const grab = (src, name) => { const i = src.indexOf(`function ${name}(`); if (i < 0) return ""; let d = 0; const j = src.indexOf("{", i); for (let k = j; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (!d) return src.slice(i, k + 1); } } return ""; };
+  const ctx = { console }; ctx.window = ctx; vm.createContext(ctx);
+  vm.runInContext(read("nexa-shape.js"), ctx);
+  vm.runInContext(`const Render = { lineBox: (e) => e }; const isLine = (e) => e && (e.type === "line" || e.type === "arrow"); function boxOf(el) { return el; }
+    const hasFill = (x) => ["rect", "ellipse", "pill", "text", "plan", "shape"].includes(x.type); const hasStroke = (x) => ["rect", "ellipse", "pill", "text", "shape"].includes(x.type);
+    const ROTATABLE = (x) => !isLine(x); const hasShadow = (x) => hasFill(x); const NexaShape = window.NexaShape;
+    ${grab(st, "toShape")} ${grab(st, "fromShape")} ${grab(st, "imgBorderable")} window.T = { toShape, fromShape };`, ctx);
+  const T = ctx.T, SS = ctx.NexaShape, step = (x, k, v) => T.fromShape(JSON.parse(J(x)), SS.apply(T.toShape(x), k, v));
+  const oldSet = (el, k, v) => { const [key, part] = k.split("."), end = key === "arrowStart" ? "start" : "end", cur = R.arrowOf(el, end) || { type: "none", size: "med" }; const e = JSON.parse(J(el)); e[key] = { ...cur, [part]: v };
+    const hs = !!R.arrowOf(e, "start"), he = !!R.arrowOf(e, "end"); e.head = hs && he ? "both" : hs ? "start" : he ? "end" : "none"; return e; };  // 0.26.61 까지의 setProp(옛 고르기 칸)
+  const bases = [{ id: "a", type: "line", x1: 10, y1: 10, x2: 200, y2: 80, width: 2 }, { id: "b", type: "arrow", x1: 10, y1: 10, x2: 200, y2: 80, width: 3 }, { id: "c", type: "line", x1: 0, y1: 0, x2: 100, y2: 0, head: "end" }, { id: "d", type: "arrow", x1: 0, y1: 0, x2: 100, y2: 50, head: "none", route: "elbow" }];
+  const seqs = [[["arrowStart.type", "stealth"]], [["arrowEnd.type", "oval"]], [["arrowStart.type", "diamond"], ["arrowEnd.size", "sm"]], [["arrowEnd.type", "none"]], [["arrowStart.type", "arrow"], ["arrowStart.size", "lg"], ["arrowEnd.type", "stealth"]]];
+  const res = [];
+  for (const b of bases) for (const sq of seqs) { let nw = b, od = b; for (const [k, v] of sq) { nw = step(nw, k, v); od = oldSet(od, k, v); } res.push([nw, od]); }
+  const marks = (h) => (h.match(/<(polygon|ellipse|polyline) /g) || []).length;
+  const headless = res.filter(([nw]) => (nw.arrowStart || nw.arrowEnd) && !("head" in nw));
+  eq("슬라이드 화살촉 20사례 - 끝 값(render.js arrowOf)이 옛 고르기 칸과 같다 · head 없이 끝 값만 있는 선 포함(" + headless.length + "개)",
+    [res.every(([nw, od]) => ["start", "end"].every((e) => J(R.arrowOf(nw, e)) === J(R.arrowOf(od, e)))), headless.length > 0], [true, true]);
+  eq("슬라이드 화살촉 - 화살촉이 남은 선은 renderElement 글이 옛 꼴과 바이트까지 같다 · 둘 다 없음으로 돌아간 선은 둘 다 촉 없음(새 쪽은 화살촉 키가 없어 손대지 않은 선과 같은 글)",
+    [res.filter(([nw]) => nw.arrowStart || nw.arrowEnd).every(([nw, od]) => R.renderElement(nw, {}) === R.renderElement(od, {})),
+      res.filter(([nw]) => !nw.arrowStart && !nw.arrowEnd && !R.arrowOf(nw, "start") && !R.arrowOf(nw, "end")).every(([nw, od]) => marks(R.renderElement(nw, {})) === 0 && marks(R.renderElement(od, {})) === 0 && R.renderElement(nw, {}) === R.renderElement({ ...nw, head: nw.head }, {}))],
+    [true, true]);
+  // sysDot(점선 단추가 켜짐 · 저장값 보존) - 다른 칸을 고쳐도 dash 가 dot 으로 바뀌지 않는다
+  const pl = { shape: "line", w: 20, h: 0, line: { dash: "sysDot", w: 1 } }, pr = { shape: "rect", w: 20, h: 10, line: { dash: "sysDot" } };
+  const sdl = { type: "line", x1: 0, y1: 0, x2: 100, y2: 0, dash: "sysDot" }, sdr = { type: "rect", x: 0, y: 0, w: 10, h: 10, stroke: "#ff0000", strokeDash: "sysDot" };
+  eq("sysDot 보존 - 굵기 · 선 색 · 투명도 · 화살촉 · 그림자를 고쳐도 sysDot 그대로(페이지 · 시트 모형 · 슬라이드 선 dash · 도형 strokeDash) · 점선 단추가 켜짐",
+    [S.apply(pl, "lw", 3).line.dash, S.apply(pl, "lc", "#ff0000").line.dash, S.apply(pl, "lalpha", 40).line.dash, S.apply(pl, "arrowEnd.type", "oval").line.dash, S.apply(pr, "shadow", "1").line.dash, S.apply(pr, "lw", 2).line.dash,
+      step(sdl, "lw", 3).dash, step(sdl, "arrowEnd.type", "stealth").dash, step(sdl, "lc", "#00ff00").dash, step(sdr, "lw", 2).strokeDash, step(sdr, "lc", "#00ff00").strokeDash,
+      /data-ns="dash" data-v="dot" class="on"/.test(S.rows(pl, {}))],
+    ["sysDot", "sysDot", "sysDot", "sysDot", "sysDot", "sysDot", "sysDot", "sysDot", "sysDot", "sysDot", "sysDot", true]);
+  eq("시트 끝점 끌기 commit - lineAfter 결과의 flip · head · arrowStart · arrowEnd 를 저장(한 mutate = 실행 취소 한 단계) · 페이지는 lineAfter 결과 그대로",
+    [/const n = lineAfter\(d, r\); for \(const k2 of \["flip", "head", "arrowStart", "arrowEnd"\]\) \{ if \(k2 in n\) d\[k2\] = n\[k2\]; else delete d\[k2\]; \}/.test(read("sheet.js"))], [true]);
+}
+// ---- 17. 0.26.61 보완 - 링크 풍선말 영어(공용 linkTip → i18n.js 패턴 차례: whole 먼저 · 그다음 파일 차례) - 슬라이드 전용이 일반 패턴에 가리지 않는다
 {
   const vm = require("vm"), w = { addEventListener() {}, location: { search: "?lang=en" }, navigator: { language: "ko" }, localStorage: { getItem: () => null, setItem() {} },
     document: { body: null, addEventListener() {}, documentElement: {} }, confirm() {}, prompt() {}, alert() {}, MutationObserver: class { observe() {} }, CustomEvent: class {}, WeakMap, URLSearchParams };  // i18n_check 와 같은 가짜 창(?lang=en)

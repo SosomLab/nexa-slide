@@ -1,7 +1,7 @@
 # 슬라이드 도형 2(개발 feat/slide-shapes-2 · 701e01d 도형 43종 · 513343d 선 · 0b8d7f7 로마 숫자 · f3048c9/07cd9e6 쪽 번호 필드) → studio/tests/scenarios/shapes2_test.json
 #   ① 넣기 패널 - 도형 갈래 머리 6개(NexaShape.PRESET_CATS 차례) · 도형 타일 68개 · 속성 '모양' 고르기 68개 · 검색 '구름' · '순서도'(보이는 도형 타일 · 갈래) · 구름 타일 넣기 → 실행 취소
 #   ② 새 도형 5종(구름 · 하트 · 순서도: 판단 · 폭발 1 · 리본)을 넣기 패널로 넣고 속성 글 칸에 글 → 글 상자(.rs-box) 위치 · 크기 = render.js 글 영역(geoPaths 프리셋 r) 실측 · 도형 상자 안
-#   ③ 선 L1 속성 - 선 모양 8칸(LINE_DASH_KO - dot = sysDot 무늬라 sysDot 칸 없음) → stroke-dasharray · 선 경로 4종 → path d · 양 끝 화살촉 종류 · 크기 → 촉 모양 /
+#   ③ 선 L1 속성 - 선 모양 8칸(0.26.62 부터 공용 그림 단추 NexaShape.dashRow - .nx-dash > button[data-ns=dash] · dot = sysDot 무늬라 sysDot 칸 없음) → stroke-dasharray · 선 경로 4종 → path d · 양 끝 화살촉 종류 · 크기 → 촉 모양 /
 #      머리(head) 다시 고르기 → 어긋난 끝은 옛 꼴(삼각 · 크게)로 · 머리 없음 → 옛 직선(<line>)
 #   ④ 글머리 - 속성 항목 'I.' · 하위 'i)' → 기호 I. i) ii) II. III. / 글 앞 'I. II. III.' 자동 감지 = 로마(기호 칸 셋) / 'I. J.' = 알파벳
 #   ⑤ PPTX 내보내기 XML(prstGeom prst · prstDash · headEnd/tailEnd type · w · len · bentConnector3/curvedConnector3 · a:fld type="slidenum")
@@ -26,7 +26,7 @@ NAME_RT1, NAME_RT2 = "zshapes2-rt1.pptx", "zshapes2-rt2.pptx"
 
 NEW5 = [("cloud", "구름 글"), ("heart", "하트 글"), ("flowChartDecision", "판단 글"), ("irregularSeal1", "폭발 글"), ("ribbon2", "리본 글")]
 L1 = {"id": "L1", "type": "line", "x1": 100, "y1": 100, "x2": 400, "y2": 250, "width": 3, "color": "on-surface"}
-DASH_UI = ["solid", "dash", "dot", "sysDash", "dashDot", "lgDash", "lgDashDot", "lgDashDotDot"]  # 속성 '선 모양' 칸(studio.js LINE_DASH_KO 차례)
+DASH_UI = ["solid", "dash", "dot", "sysDash", "dashDot", "lgDash", "lgDashDot", "lgDashDotDot"]  # 속성 '선 모양' 단추(nexa-shape.js DASH_LIST 차례 - 0.26.62 전 studio.js LINE_DASH_KO 와 같다)
 ROUTES = ["elbow", "elbowV", "curved", "curvedV"]
 DASH9 = ["solid", "dash", "dot", "sysDash", "sysDot", "dashDot", "lgDash", "lgDashDot", "lgDashDotDot"]  # render.js LINE_DASHES 9종(덱에 미리 넣은 D1~D9)
 LINES = [
@@ -210,7 +210,7 @@ def _canon(deck, skip=("id", "src")):
     return walk([{"bg": s.get("bg"), "section": s.get("section"), "elements": s.get("elements") or []} for s in deck["slides"]])
 
 
-# 넣기 패널 묶음 차례(studio.js insertItems - 기본 · 데이터 · 미디어 · 도형 갈래 6 · 아이콘 · 다이어그램) · 화살촉 고르기(ARROW_KO · ARROW_SIZE_KO) - 제품 코드 그대로
+# 넣기 패널 묶음 차례(studio.js insertItems - 기본 · 데이터 · 미디어 · 도형 갈래 6 · 아이콘 · 다이어그램) · 화살촉 단추(nexa-shape.js ARROW_LIST · ARROW_SIZE_LIST - 0.26.62 전 studio.js ARROW_KO · ARROW_SIZE_KO) - 제품 코드 그대로
 GROUPS_HEAD, GROUPS_TAIL = ["기본", "데이터", "미디어"], ["아이콘", "다이어그램"]
 ARROW_UI, ARROW_SIZE_UI = ["none", "triangle", "arrow", "stealth", "diamond", "oval"], ["sm", "med", "lg"]
 
@@ -274,6 +274,8 @@ const SEL=async(id)=>{await esc(); const it=q('#tab-props [data-sel="'+id+'"]');
 const prop=async(k,v)=>{const i=q('#tab-props [data-k="'+k+'"]'); if(!i) return false; i.value=String(v); i.dispatchEvent(new Event('change',{bubbles:true})); await w(400); return true;};
 const optsOf=(k)=>{const s=q('#tab-props select[data-k="'+k+'"]'); return s?[...s.options].map(o=>o.value):null;};
 const segv=async(k,v)=>{const b=q('#tab-props .seg[data-k="'+k+'"] button[data-v="'+v+'"]'); if(!b) return false; b.click(); await w(400); return true;};
+const nsOpts=(k)=>qa('#tab-props [data-nsp] button[data-ns="'+k+'"]').map(b=>b.dataset.v); const nsOn=(k)=>qa('#tab-props [data-nsp] button[data-ns="'+k+'"].on').map(b=>b.dataset.v);
+const nsb=async(k,v)=>{const b=q('#tab-props [data-nsp] button[data-ns="'+k+'"][data-v="'+v+'"]'); if(!b||b.disabled) return false; b.click(); await w(400); return true;};
 const undo=async()=>{await closeM(); q('#undoBtn').click(); await w(450);};
 const openIns=async()=>{await closeM(); q('#addBtn').click(); return !!(await until(()=>q('#menu .insg .tile'),3000));};
 const visIns=(sel)=>qa('#menu '+sel).filter(b=>b.style.display!=='none'&&(!b.closest('.insg')||b.closest('.insg').style.display!=='none'));
@@ -350,23 +352,24 @@ const ids=JSON.parse(sessionStorage.getItem('s2_new')||'{}'); ids[k]=id; session
 return (e.text===t&&e.w===c.w&&e.h===c.h&&near&&inside&&scr&&bx.textContent.includes(t))||J({text:e.text,w:e.w,h:e.h,box,want:c.box,inside,scr,bt:bx&&bx.textContent});""".replace("__K__", k).replace("__T__", t))
             for i, (k, t) in enumerate(NEW5)]
 S3 = [
-    ("③a 선 L1 속성 '선 모양' 칸 = 8종(실선 · 파선 · 점선 · 짧은 파선 · 파선-점선 · 긴 파선 · 긴 파선-점선 · 긴 파선-점선-점선 - LINE_DASH_KO) → 하나씩 고르면 덱 dash · 화면 stroke-dasharray(굵기 3 배수: 12 9 · 3 3 · 9 3 …) · "
+    ("③a 선 L1 속성 '선 모양' 그림 단추(.nx-dash > button[data-ns=dash] · 0.26.62 공용 dashRow) = 8종(실선 · 파선 · 점선 · 짧은 파선 · 파선-점선 · 긴 파선 · 긴 파선-점선 · 긴 파선-점선-점선) → 하나씩 누르면 덱 dash · 켜짐(.on) 그 단추 하나 · 화면 stroke-dasharray(굵기 3 배수: 12 9 · 3 3 · 9 3 …) · "
      "실선으로 돌리면 dash 키 없음 / 덱에 미리 넣은 D1~D9(LINE_DASHES 9종 - sysDot 포함) 화면 무늬",
-     r"""await goS(2); if(!await SEL('L1')) return J({sel:S.sel}); const op=optsOf('dash'); const bad=[];
-for(const d of X.dashUi){ if(!await prop('dash',d)) return 'no dash field'; const e=EL('L1'), g=lineGeo('L1'); if((e.dash||'solid')!==d||J(g)!==J(X.lines['dash:'+d])) bad.push({d,dash:e.dash,g}); }
-await prop('dash','solid'); const dl={}; X.dash9.forEach((d,i)=>{const g=lineGeo('D'+(i+1)); if(J(g)!==J(X.lines['D:'+d])) dl[d]=g;});
+     r"""await goS(2); if(!await SEL('L1')) return J({sel:S.sel}); const op=nsOpts('dash'); const bad=[];
+for(const d of X.dashUi){ if(!await nsb('dash',d)) return 'no dash button '+d; const e=EL('L1'), g=lineGeo('L1'), on=nsOn('dash'); if((e.dash||'solid')!==d||J(on)!==J([d])||J(g)!==J(X.lines['dash:'+d])) bad.push({d,dash:e.dash,on,g}); }
+await nsb('dash','solid'); const dl={}; X.dash9.forEach((d,i)=>{const g=lineGeo('D'+(i+1)); if(J(g)!==J(X.lines['D:'+d])) dl[d]=g;});
 return (J(op)===J(X.dashUi)&&!bad.length&&!Object.keys(dl).length&&!('dash' in EL('L1'))&&J(lineGeo('L1'))===J(X.lines.base))||J({op,bad,dl,dash:EL('L1').dash});"""),
     ("③b L1 '선 경로' 칸 = 직선 · 꺾인 · 꺾인(세로 먼저) · 굽은 · 굽은(세로 먼저) → elbow · elbowV · curved · curvedV 마다 덱 route · 화면 path d(꺾임 50% - render.js routeGeom 실측) · 직선으로 돌리면 route 없음 · 옛 <line>",
      r"""await goS(2); if(S.sel!=='L1'&&!await SEL('L1')) return J({sel:S.sel}); const op=optsOf('route'); const bad=[];
 for(const r of X.routes){ await prop('route',r); const e=EL('L1'), g=lineGeo('L1'); if(e.route!==r||J(g)!==J(X.lines['route:'+r])) bad.push({r,route:e.route,g}); }
 await prop('route',''); const e=EL('L1');
 return (J(op)===J(['',...X.routes])&&!bad.length&&!('route' in e)&&J(lineGeo('L1'))===J(X.lines.base))||J({op,bad,route:e.route,g:lineGeo('L1')});"""),
-    ("③c L1 시작 화살촉 스텔스 · 작게 / 끝 화살촉 원 · 크게(고르기 = 없음 · 삼각형 · 열린 화살표 · 스텔스 · 마름모 · 원 / 작게 · 보통 · 크게) → 덱 arrowStart {stealth, sm} · arrowEnd {oval, lg} · head both · "
+    ("③c L1 시작 화살촉 스텔스 · 작게 / 끝 화살촉 원 · 크게(0.26.62 공용 화살촉 단추 .nx-arrow button[data-ns=arrowStart.type …] = 없음 · 삼각형 · 열린 화살표 · 스텔스 · 마름모 · 원 / 작게 · 보통 · 크게) → 덱 arrowStart {stealth, sm} · arrowEnd {oval, lg} · "
+     "head 키 없음(코드: 공용 setArrow 는 head 가 이미 있는 선만 맞춘다 - 0.26.62 전 select 길은 head both 를 적었다 · 그리기 · 내보내기는 arrowStart · arrowEnd 를 먼저 본다) · "
      "화면 촉 = 스텔스 polygon 4점 + 원 ellipse(rx 7.5) · 선 끝이 촉 안쪽까지",
-     r"""await goS(2); if(S.sel!=='L1'&&!await SEL('L1')) return J({sel:S.sel}); const ot=optsOf('arrowStart.type'), os=optsOf('arrowEnd.size');
-for(const [k,v] of [['arrowStart.type','stealth'],['arrowStart.size','sm'],['arrowEnd.type','oval'],['arrowEnd.size','lg']]) if(!await prop(k,v)) return 'no field '+k;
-const e=EL('L1'), g=lineGeo('L1');
-return (J(ot)===J(X.arrowUi)&&J(os)===J(X.arrowSizeUi)&&J(e.arrowStart)===J({type:'stealth',size:'sm'})&&J(e.arrowEnd)===J({type:'oval',size:'lg'})&&e.head==='both'&&J(g)===J(X.lines.arrows))||J({ot,os,a:e.arrowStart,b:e.arrowEnd,head:e.head,g});"""),
+     r"""await goS(2); if(S.sel!=='L1'&&!await SEL('L1')) return J({sel:S.sel}); const ot=nsOpts('arrowStart.type'), os=nsOpts('arrowEnd.size');
+for(const [k,v] of [['arrowStart.type','stealth'],['arrowStart.size','sm'],['arrowEnd.type','oval'],['arrowEnd.size','lg']]) if(!await nsb(k,v)) return 'no button '+k+' '+v;
+const e=EL('L1'), g=lineGeo('L1'), on=[nsOn('arrowStart.type'),nsOn('arrowStart.size'),nsOn('arrowEnd.type'),nsOn('arrowEnd.size')];
+return (J(ot)===J(X.arrowUi)&&J(os)===J(X.arrowSizeUi)&&J(e.arrowStart)===J({type:'stealth',size:'sm'})&&J(e.arrowEnd)===J({type:'oval',size:'lg'})&&!('head' in e)&&J(on)===J([['stealth'],['sm'],['oval'],['lg']])&&J(g)===J(X.lines.arrows))||J({ot,os,a:e.arrowStart,b:e.arrowEnd,head:e.head,on,g});"""),
     ("③d L1 머리(head) 다시 고르기 - '끝' → 어긋난 시작 화살촉 지움(끝 원 · 크게는 남음) · '양쪽' → 시작은 옛 꼴(삼각 · 크게 polygon) · '없음' → 화살촉 모두 지움 · 덱 head none · 화면 옛 직선(<line> · path 없음)",
      r"""await goS(2); if(S.sel!=='L1'&&!await SEL('L1')) return J({sel:S.sel}); const st={};
 for(const v of ['end','both','none']){ if(!await segv('head',v)) return 'no head seg '+v; const e=EL('L1'); st[v]={head:e.head,a:e.arrowStart||null,b:e.arrowEnd||null,g:lineGeo('L1')}; }

@@ -690,10 +690,8 @@ class Reader:
             except ValueError:
                 pass
             d = ln.find(A + "prstDash")
-            if d is not None and d.get("val") in ("dash", "lgDash", "sysDash"):
-                line["dash"] = "dash"
-            elif d is not None and d.get("val") in ("dot", "sysDot"):
-                line["dash"] = "dot"
+            if d is not None and d.get("val") in shape_style.DASH_FROM:  # 선 모양 - 0.26.62 부터 이름 그대로(슬라이드 import_pptx.DASH_FULL 과 같다 · dash · sysDot/dot 은 전과 같은 dash · dot)
+                line["dash"] = shape_style.DASH_FROM[d.get("val")]
             if line:
                 o["line"] = line
             if shape == "line" and (ln.find(A + "tailEnd") is not None or ln.find(A + "headEnd") is not None):
@@ -703,6 +701,7 @@ class Reader:
                 hd = shape_style.head_from_ends(real(ln.find(A + "headEnd")), real(ln.find(A + "tailEnd")))
                 if hd:
                     o["head"] = hd
+                o.update(shape_style.ends_from_ln(ln.find(A + "headEnd"), ln.find(A + "tailEnd")))  # 화살촉 종류 · 크기(0.26.62 - 옛 꼴 type="triangle" 만이면 적지 않는다)
         if o["shape"] in ("line", "arrow"):
             xf = sp.find(A + "xfrm")
             if xf is not None and xf.get("flipV") in ("1", "true"):

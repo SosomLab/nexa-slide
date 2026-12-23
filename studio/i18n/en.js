@@ -1087,4 +1087,12 @@
     [/^그런 슬라이드가 없습니다: (.+)$/, "No such slide: $1", "whole"],
     [/^그런 탭 · 칸이 없습니다: (.+)$/, "No such tab or cell: $1", "whole"],
   );
+  // ---- 0.26.62 선 모양 · 화살촉(세 편집기 공용 칸 nexa-shape.js dashRow · arrowRow · 기능 찾기 lineDash · arrowHeads - 단추 풍선말은 '시작 화살촉 · 삼각형' 처럼 조각 번역)
+  Object.assign(en.dict, {
+    "화살촉": "Arrowheads",
+    "선 모양…": "Line style…",
+    "화살촉…": "Arrowheads…",
+    "선이나 도형(잠기지 않은 것)을 고른 뒤 쓸 수 있습니다": "Select a line or shape (not locked) first",
+    "선이나 화살표(잠기지 않은 것)를 고른 뒤 쓸 수 있습니다": "Select a line or arrow (not locked) first",
+  });
 })();
