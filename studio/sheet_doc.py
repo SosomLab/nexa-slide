@@ -43,7 +43,7 @@ def check_shape(d, where):
     if lined:
         if not d.get("w") and not d.get("h"):
             return f"{w}: 선은 w·h 가 둘 다 0 일 수 없다"
-        for k in ("fill", "rot", "radius", "shadow", "text"):
+        for k in ("fill", "rot", "radius", "shadow", "text", "flipH", "flipV"):  # 좌우 · 상하 뒤집기는 닫힌 도형 · 그림만(선의 기울기는 flip)
             if k in d:
                 return f"{w}: 선·화살표에는 {k} 를 쓰지 않는다"
         if "line" in d and d["line"] is None:
@@ -76,6 +76,9 @@ def check_shape(d, where):
             return e
     if "flip" in d and d["flip"] is not True:
         return f"{w}: flip = true"
+    for k in ("flipH", "flipV"):  # 좌우 · 상하 뒤집기(0.26.59 - 슬라이드와 같은 필드 · 켤 때만 true)
+        if k in d and d[k] is not True:
+            return f"{w}: {k} = true"
     if "text" in d and not isinstance(d["text"], str):
         return f"{w}: text 는 글"
     if "border" in d:
@@ -178,6 +181,8 @@ def validate(deck):
                         return e
                 if d.get("type") in (None, "image") and "rot" in d and not _num(d["rot"], -3600, 3600):  # 그림 회전(0.26.59) - 도형과 같은 표기(도 · 시계 방향)
                     return f"{where} 그림 {d.get('id') or '(id 없음)'}: rot(도)"
+                if d.get("type") in (None, "image") and any(k in d and d[k] is not True for k in ("flipH", "flipV")):  # 그림 뒤집기 - 도형과 같은 표기
+                    return f"{where} 그림 {d.get('id') or '(id 없음)'}: flipH · flipV = true"
                 if d.get("type") in (None, "image") and "head" in d:  # 화살표 머리 방향은 화살표 도형만(그림에는 없다)
                     return f"{where} 그림 {d.get('id') or '(id 없음)'}: head 는 화살표(shape arrow)만"
                 continue

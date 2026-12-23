@@ -805,11 +805,17 @@ def _line_sp(block, dr):
 
 
 def _xfrm_attrs(dr):
-    """닫힌 도형 · 그림의 a:xfrm 여는 태그 속성 글 - rot(도 → 60000분의 1도 · 0~360 미만). 없으면 ""(전과 같은 바이트)"""
+    """닫힌 도형 · 그림의 a:xfrm 여는 태그 속성 글 - rot(도 → 60000분의 1도 · 0~360 미만) · flipH · flipV(0.26.59 - 슬라이드 PPTX apply_xfrm 과 같은 속성).
+    없으면 ""(전과 같은 바이트) · 선 · 화살표는 부르지 않는다(기울기 flip 은 _line_sp 의 flipV)"""
+    out = ""
     rot = dr.get("rot")
     if isinstance(rot, (int, float)) and not isinstance(rot, bool) and rot % 360:
-        return f' rot="{round(float(rot) % 360 * 60000)}"'
-    return ""
+        out += f' rot="{round(float(rot) % 360 * 60000)}"'
+    if dr.get("flipH") is True:
+        out += ' flipH="1"'
+    if dr.get("flipV") is True:
+        out += ' flipV="1"'
+    return out
 
 
 def _shape_sp(block, dr):

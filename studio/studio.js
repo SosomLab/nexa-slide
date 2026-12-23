@@ -1164,10 +1164,9 @@
     if (f === "link") openMenu(t, [{ h: "링크 - https://… · #3(슬라이드 번호) · #s07(슬라이드 id)" }, { html: `<div style="display:flex;gap:6px;padding:4px 10px"><input type="text" data-lk="1" value="${esc(el.link || "")}" placeholder="https://… · #3 · #s07" style="width:240px;border:1px solid var(--line);border-radius:6px;padding:4px 6px"><button class="chip sm primary" data-lapply="1">적용</button></div>`,
       bind: (n) => { const i = n.querySelector("[data-lk]"); n.querySelector("[data-lapply]").onclick = () => { const v = i.value; closeMenu(); mutate((x) => setProp(x, "link", v), (x) => !isLine(x)); }; i.addEventListener("keydown", (ev) => { if (ev.key === "Enter") n.querySelector("[data-lapply]").click(); ev.stopPropagation(); }); setTimeout(() => i.focus(), 20); } },
       "-", { label: "링크 지우기", disabled: !el.link, act: () => mutate((x) => { delete x.link; }, (x) => !isLine(x)) }]);
-    if (f === "rot") openMenu(t, [  // 회전 항목 = 공용(NexaShape.rotItems - 개체 오른쪽 메뉴 · 페이지 · 시트와 같은 문구 · 차례) · 뒤집기는 슬라이드 고유(flipH · flipV 저장 형식)
-      ...NexaShape.rotItems(+el.rot || 0, (v) => mutate((x) => setProp(x, "rot", v), ROTATABLE), (d) => mutate((x) => setProp(x, "rot", (((+x.rot || 0) + d) % 360 + 360) % 360), ROTATABLE)), "-",
-      { icon: "⇋", label: "좌우 뒤집기", on: !!el.flipH, act: () => mutate((x) => { if (x.flipH) delete x.flipH; else x.flipH = true; }, ROTATABLE) },
-      { icon: "⇅", label: "상하 뒤집기", on: !!el.flipV, act: () => mutate((x) => { if (x.flipV) delete x.flipV; else x.flipV = true; }, ROTATABLE) },
+    if (f === "rot") openMenu(t, [  // 회전 · 뒤집기 항목 = 공용(NexaShape.rotItems - 개체 오른쪽 메뉴 · 페이지 · 시트와 같은 문구 · 차례 · 그림) · 뒤집기 = 고른 요소마다 제자리에서
+      ...NexaShape.rotItems(+el.rot || 0, (v) => mutate((x) => setProp(x, "rot", v), ROTATABLE), (d) => mutate((x) => setProp(x, "rot", (((+x.rot || 0) + d) % 360 + 360) % 360), ROTATABLE),
+        { h: !!el.flipH, v: !!el.flipV, act: (k) => mutate((x) => { if (x["flip" + k]) delete x["flip" + k]; else x["flip" + k] = true; }, ROTATABLE) }),
     ]);
     // 투명도 줄 - 채움 · 테두리 · 선 색만(글자색에는 없다 - 고른 요소에 글자 요소가 섞이면 끈다)
     if (f === "color") { const cs = selEls().filter(hasColor), lineOnly = cs.length > 0 && cs.every(isLine); palette(t, el.color, false, (c) => mutate((x) => { x.color = c; }, hasColor), lineOnly); }
@@ -1279,6 +1278,7 @@
     else if (x.fill) { o.fillOther = true; o.fill = "\u0001other"; }  // 자리 표시 값 - '없음'을 고르면 바뀐 것으로 잡혀 그라데이션이 지워진다(그대로면 손대지 않음)  // 그라데이션 등 - 메뉴가 '채움 없음'으로 보이지 않게
     if (x.stroke) { o.line = { c: x.stroke }; if (x.strokeWidth !== undefined) o.line.w = NexaShape.lwPt(x.strokeWidth); if (x.strokeDash && x.strokeDash !== "solid") o.line.dash = x.strokeDash; } else o.line = null;
     if (+x.rot) o.rot = +x.rot;
+    for (const k of ["flipH", "flipV"]) if (x[k]) o[k] = true;  // 뒤집기(공용 메뉴 회전 묶음의 좌우 · 상하 뒤집기 - 0.26.59)
     if (x.shadow) o.shadow = x.shadow && typeof x.shadow === "object" ? { ...x.shadow } : true;  // 그림자 - 값 객체({blur, dx, dy, color, alpha})는 그대로 넘긴다(공용 칸이 값을 고친다)
     if (imgBorderable(x)) { delete o.shape; if (NexaShape.borderOf(x)) o.border = x.border; }  // 그림 테두리 - 공용 모형의 그림(shape 없음 = NexaShape.canBorder)으로 넘긴다(페이지 · 시트 그림과 같은 칸 · 메뉴). 액자 그림은 도형 모형 그대로(테두리 없음 - 액자가 이긴다)
     return o;
@@ -1322,6 +1322,7 @@
       else { const l = y.line || {}; x.stroke = l.c || "#333333"; if (l.w !== undefined) x.strokeWidth = NexaShape.lwPx(l.w, x.strokeWidth); else delete x.strokeWidth; if (l.dash) x.strokeDash = l.dash; else delete x.strokeDash; }
     }
     if (!same(o.rot, y.rot) && ROTATABLE(x)) { if (y.rot) x.rot = y.rot; else delete x.rot; }
+    for (const k of ["flipH", "flipV"]) if (!!o[k] !== !!y[k] && ROTATABLE(x)) { if (y[k]) x[k] = true; else delete x[k]; }  // 뒤집기 - 바뀐 것만(고른 요소마다 제자리에서 켜고 끈다)
     if (!same(o.shadow, y.shadow) && hasShadow(x)) { if (y.shadow) x.shadow = typeof y.shadow === "object" ? { ...y.shadow } : true; else delete x.shadow; }  // 공용 apply 가 켜기('있음')로는 값 객체를 덮지 않는다
     if (!same(o.border, y.border) && imgBorderable(x)) { if (y.border) x.border = y.border; else delete x.border; }  // 그림 테두리(bdash · bc · bw · balpha)
     return x;
@@ -1569,7 +1570,7 @@
     const alRow = NexaShape.alignRow({ ...slideAlign(), attr: (k) => `data-alg="${k}"` });  // 맞춤 6 + 간격 같게 2 = 공용 줄(0.26.57 · 하나 = 슬라이드 기준 · 둘 이상 = 묶음 기준 · data-alg 선택자 그대로 · 실행 = alignDo)
     h += `<h3>위치·크기 <span class="hint">px · 슬라이드 1280×720</span></h3>${grid(isLine(el) ? ["x1", "y1", "x2", "y2"] : ["x", "y"])}
       <div class="pp" style="margin-top:6px">${szRows}${NexaShape.orderRow({ attr: (how) => `data-z="${how}"`, can: zCan })}${alRow}</div>
-      ${!isLine(el) && !["table", "plan-table", "table-obj", "bullets", "code", "plan"].includes(el.type) ? `<div class="row" style="margin-top:6px"><label>회전(°)</label><input type="number" step="1" data-k="rot" value="${mixedBy((x) => +x.rot || 0) ? "" : el.rot || 0}"${mixedBy((x) => +x.rot || 0) ? ' placeholder="섞임" data-mixed="rot"' : ""} title="시계 방향, 중심 기준 - PPT 와 같다" style="width:70px"><button class="chip sm${el.flipH ? " on" : ""}" data-flip="H" title="좌우 뒤집기">⇋ 좌우</button><button class="chip sm${el.flipV ? " on" : ""}" data-flip="V" title="상하 뒤집기">⇅ 상하</button></div>` : ""}</div>`;
+      ${!isLine(el) && !["table", "plan-table", "table-obj", "bullets", "code", "plan"].includes(el.type) ? `<div class="row" style="margin-top:6px"><label>회전(°)</label>${NexaShape.rotRow(el, { bare: true, rot: 'data-k="rot"', flip: (k) => `data-flip="${k}"`, mixed: mixedBy((x) => +x.rot || 0), title: "시계 방향, 중심 기준 - PPT 와 같다" })}</div>` : ""}</div>`;  // 회전 · 뒤집기 한 줄 = 공용(NexaShape.rotRow - 세 편집기 같은 꼴 · 선택자 data-k="rot" · data-flip 그대로)
     if (TEXTY.has(el.type)) {
       h += `${el.type === "text" ? `<div class="row" style="margin:0 0 6px"><button class="chip sm" data-conv="bullets" title="줄마다 항목인 글머리 목록으로 바꿉니다(앞에 공백 두 칸 = 하위 항목, 글 앞의 번호·기호는 자동 감지)">≡ 글머리 목록으로 바꾸기</button></div>` : ""}<div class="sec"><h3>글자 <span class="hint" style="cursor:help" title="인라인 표기(겹쳐 쓸 수 있다): **굵게** · ==강조== · [[토큰|색]] · __밑줄__ · *기울임* · ~~취소~~ · ^{위}_{아래} · [[bg:토큰|형광]] · [[link:url|글]]·[[link:#3|글]] · {page}">**굵게** · ==강조== · [[토큰|색]] … ⓘ</span></h3><textarea data-k="text" style="min-height:70px;font-family:var(--font);font-size:13px">${esc(el.text || "")}</textarea>
         <div class="row"><label>크기</label>${szNum("size", el)}${mixedBy(boldOf) ? mixTag("bold") : ""}<span class="seg" data-k="bold" style="margin-left:auto"><button data-v="0" class="${boldOf(el) || mixedBy(boldOf) ? "" : "on"}">보통</button><button data-v="1" class="${boldOf(el) && !mixedBy(boldOf) ? "on" : ""}" style="font-weight:700">굵게</button></span></div>
@@ -3726,7 +3727,8 @@
       { id: "selAll", label: "모두 고르기", key: "Ctrl+A", kw: "select all 전체 선택", disabled: !edit, why: WHY_EDIT, run: () => { if (slide()) setSelection(slide().elements.filter((x) => !x.locked).map((x) => x.id)); } },
       { id: "fwd", label: "앞으로", key: "Ctrl+]", kw: "z order forward 순서", disabled: !el, why: WHY_EL, run: () => zorder("fwd") },
       ...NexaShape.alignCommands(slideAlign()),
-      NexaShape.lockCommand({ n: edit ? sel : 0, on: sel > 0 && selEls().every((x) => x.locked), run: () => toggleLock() }),  // 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 고른 것이 조건에 안 맞으면 흐리게 + 까닭)
+      NexaShape.lockCommand({ n: edit ? sel : 0, on: sel > 0 && selEls().every((x) => x.locked), run: () => toggleLock() }),
+      ...NexaShape.flipCommands({ n: edit ? selEls().filter((x) => ROTATABLE(x) && !x.locked).length : 0, run: (k) => mutate((x) => { if (x["flip" + k]) delete x["flip" + k]; else x["flip" + k] = true; }, (x) => ROTATABLE(x) && !x.locked) }),  // 뒤집기(0.26.59 - 세 편집기 같은 id flipH · flipV · 고른 것마다 제자리에서) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 고른 것이 조건에 안 맞으면 흐리게 + 까닭)
       { id: "bwd", label: "뒤로", key: "Ctrl+[", kw: "z order backward 순서", disabled: !el, why: WHY_EL, run: () => zorder("bwd") },
       { id: "modeEdit", label: "편집 모드", key: "E", kw: "edit mode 편집", run: () => setMode("edit") },
       { id: "modePick", label: "선택 모드 (요청 메모)", key: "M", kw: "pick mode 선택 메모", run: () => setMode("pick") },

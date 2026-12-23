@@ -276,6 +276,26 @@ def pic_rot_check():
     got = [(d.get("at"), d.get("dx"), d.get("dy"), d.get("w"), d.get("h"), d.get("rot"), d.get("crop")) for d in tabs[0].get("drawings") or []]
     want2 = [(f"C{6 + i * 12}", 10, 5, 160, 40, a or None, c) for i, (a, c) in enumerate(PIC_ANGS)]
     check("그림 회전 왕복 - 0 · 30 · 90 · 200 · 270° (자르기 있음/없음) - 회전 · 고정 칸 · 칸 안 위치 · 크기 · 자르기가 그대로(90 · 270° 는 앵커를 거꾸로 풀어)", got == want2, {"got": got, "want": want2})
+    # 좌우 · 상하 뒤집기(0.26.59) - 도형 · 그림 xfrm flipH · flipV · 선의 기울기 flip 은 전처럼 cxnSp flipV 만 · 그림은 왕복
+    fl = [{"type": "shape", "id": "s1", "shape": "rect", "at": "B2", "w": 100, "h": 40, "flipH": True, "rot": 30},
+          {"type": "shape", "id": "s2", "shape": "ellipse", "at": "B8", "w": 100, "h": 40, "flipV": True, "text": "글"},
+          {"type": "shape", "id": "l1", "shape": "arrow", "at": "B14", "w": 100, "h": 40, "flip": True},
+          {"type": "image", "id": "g1", "src": "assets/images/p.png", "at": "F2", "w": 80, "h": 40, "flipH": True},
+          {"type": "image", "id": "g2", "src": "assets/images/p.png", "at": "F8", "w": 80, "h": 40, "flipV": True, "rot": 90}]
+    fdeck = {"id": "fl", "title": "뒤집기", "kind": "sheet", "sheets": [{"id": "t1", "name": "뒤집기", "cells": {"A1": "값"}, "drawings": fl}]}
+    import sheet_doc
+    check("뒤집기 - 시트 형식 검사 통과 · 선에 flipH 는 막음", sheet_doc.validate(fdeck) is None and sheet_doc.validate({**fdeck, "sheets": [{**fdeck["sheets"][0], "drawings": [{**fl[2], "flipH": True}]}]}) is not None, sheet_doc.validate(fdeck))
+    export_xlsx.export(copy.deepcopy(fdeck), TMP / "flip.xlsx")
+    with zipfile.ZipFile(TMP / "flip.xlsx") as z:
+        fx = z.read("xl/drawings/drawing1.xml").decode("utf-8")
+    sx = [re.search(r"<a:xfrm[^>]*>", b).group(0) for b in re.findall(r"<xdr:(?:sp|cxnSp|pic)[ >].*?</xdr:(?:sp|cxnSp|pic)>", fx, re.S)]
+    check("뒤집기 → XLSX - 그림 flipH · 그림 rot 90 + flipV · 도형 rot 30 + flipH · 타원 flipV · 화살표는 기울기 flipV 만(쓴 순서 = 그림 먼저)",
+          sx == ['<a:xfrm flipH="1">', '<a:xfrm rot="5400000" flipV="1">', '<a:xfrm rot="1800000" flipH="1">', '<a:xfrm flipV="1">', '<a:xfrm flipV="1">'], sx)
+    pdeck = {**fdeck, "sheets": [{**fdeck["sheets"][0], "drawings": fl[3:]}]}  # 가져오기는 그림만 있는 파일로(도형이 있으면 Excel 경로 - 그림으로 굳힌다)
+    export_xlsx.export(copy.deepcopy(pdeck), TMP / "flipp.xlsx")
+    ftabs, _, _ = sheet_import.import_xlsx(TMP / "flipp.xlsx")
+    fp = [(d.get("at"), d.get("w"), d.get("h"), d.get("rot"), d.get("flipH"), d.get("flipV")) for d in ftabs[0].get("drawings") or [] if d.get("type") == "image"]
+    check("뒤집기 왕복 - 그림 flipH · flipV(+rot 90 · 앵커 풀기)가 그대로", fp == [("F2", 80, 40, None, True, None), ("F8", 80, 40, 90, None, True)], fp)
 
 
 def _png(path, w=40, h=20):

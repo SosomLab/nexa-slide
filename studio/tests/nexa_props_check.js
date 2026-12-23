@@ -234,6 +234,47 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
   eq("fromShape - 손대지 않으면 그대로 · 같은 pt 를 다시 고르면 옛 px · 색만 바꿔도 굵기 그대로",
     [J(T.fromShape(cl(rect), T.toShape(rect))) === J(rect), put(rect, "lw", 1.13).strokeWidth, put(ln, "lw", 2.25).width, put(rect, "lc", "#ff0000").strokeWidth, put(ln, "lc", "#ff0000").width], [true, 1.5, 3, 1.5, 3]);
   eq("fromShape - 다른 pt 를 고르면 px = pt ÷ 0.75(1.5pt = 2px · 0.5pt = 0.67px)", [put(rect, "lw", 1.5).strokeWidth, put(ln, "lw", 0.5).width], [2, 0.67]);
+  // 0.26.59 - 공용 메뉴 회전 묶음의 뒤집기가 슬라이드 요소에 돌아온다(toShape 에 flipH · flipV · fromShape 가 바뀐 것만)
+  const img = { type: "image", src: "a.png", x: 0, y: 0, w: 10, h: 10, flipV: true };
+  eq("슬라이드 어댑터 뒤집기 - toShape 에 flipH · flipV · 공용 apply toggle 이 요소에(켬 · 끔) · 선은 그대로",
+    [T.toShape(img).flipV, put(rect, "flipH", "toggle").flipH, "flipV" in put(img, "flipV", "toggle"), "flipH" in put(ln, "flipH", "toggle"), J(T.fromShape(cl(img), T.toShape(img))) === J(img)], [true, true, false, false, true]);
+}
+// ---- 11. 0.26.59 회전 · 뒤집기 한 줄(rotRow) · 공용 apply · 메뉴 · 기능 찾기 · 세 편집기 배선 · 그리기 차례(원문 대조)
+{
+  const r = S.rotRow({ rot: 30, flipH: true });
+  eq("rotRow - 이름표 회전(°) · 숫자 칸 data-ns=rot 값 30 · 좌우(눌림 · aria-pressed true) · 상하(안 눌림) 단추 · 인라인 SVG · title",
+    [has(r, "<label>회전(°)</label>"), has(r, /<input type="number" data-ns="rot" step="1" value="30"/), has(r, /class="nx-ord-b nx-flip-b on" data-ns="flipH" data-v="toggle" title="좌우 뒤집기" aria-label="좌우 뒤집기" aria-pressed="true"><svg class="nx-fl-i"/),
+      has(r, /class="nx-ord-b nx-flip-b" data-ns="flipV" data-v="toggle" title="상하 뒤집기" aria-label="상하 뒤집기" aria-pressed="false"><svg/), has(r, 'role="group" aria-label="회전 · 뒤집기"')], [true, true, true, true, true]);
+  const rs = S.rotRow({ rot: 0 }, { bare: true, rot: 'data-k="rot"', flip: (k) => `data-flip="${k}"`, mixed: true, title: "T" });
+  eq("rotRow - 슬라이드 꼴(bare · data-k=rot · data-flip=H|V · 섞임 · title) · 이름표 없음 · noFlip", [has(rs, "<label>"), has(rs, /data-k="rot" step="1" value="" placeholder="섞임" data-mixed="rot" title="T"/), has(rs, 'data-flip="H"'), has(rs, 'data-flip="V"'), has(S.rotRow({}, { noFlip: true }), "nx-flip-b")], [false, true, true, true, false]);
+  const box = { shape: "rect", w: 10, h: 10 }, line = { shape: "line", w: 10, h: 0 };
+  eq("apply flipH · flipV - toggle 켬 → 끔(키 삭제) · '1' 켬 · '' 끔 · 선 · 차트 · 그림(모양 없음)",
+    [S.apply(box, "flipH", "toggle").flipH, "flipH" in S.apply({ ...box, flipH: true }, "flipH", "toggle"), S.apply(box, "flipV", "1").flipV, "flipV" in S.apply({ ...box, flipV: true }, "flipV", ""), S.apply(line, "flipH", "toggle") === line, S.apply({ type: "chart" }, "flipV", "toggle").flipV, S.apply({ src: "a.png" }, "flipV", "toggle").flipV],
+    [true, false, true, false, true, undefined, true]);
+  const it = S.rotItems(0, () => {}, () => {}, { h: true, v: false, act: () => {} }).map((x) => (typeof x === "string" ? x : x.h || x.label));
+  eq("rotItems 4번째 인자 - 회전 항목 뒤 구분선 + 좌우 · 상하 뒤집기(그림 · 켬 표시) · 없으면 전과 같다", [it.slice(-3), S.rotItems(0, () => {}, () => {}).length, S.rotItems(0, () => {}, () => {}, { h: true, act: () => {} }).slice(-2).map((x) => [!!x.svg, !!x.on])], [["-", "좌우 뒤집기", "상하 뒤집기"], 7, [[true, true], [true, false]]]);
+  const got = []; const mi = S.menu({ shape: "rect", w: 1, h: 1, flipV: true }, { title: "t", set: (fn) => got.push(fn({ shape: "rect", flipV: true })) });
+  const fv = mi.find((x) => x && x.label === "상하 뒤집기"); if (fv) fv.act();
+  eq("공용 메뉴 - 닫힌 도형 · 그림에 뒤집기 항목(지금 켜짐 표시 · 누르면 toggle) · 선은 없음 · a.flip false 면 없음 · 잠기면 끔",
+    [!!fv && fv.on, got.length === 1 && !("flipV" in got[0]), S.menu({ shape: "line", w: 1, h: 0 }, { title: "t", set() {} }).some((x) => x && x.label === "좌우 뒤집기"), S.menu({ src: "a" }, { kind: "image", title: "t", set() {} }).some((x) => x && x.label === "좌우 뒤집기"),
+      S.menu({ shape: "rect" }, { title: "t", set() {}, flip: false }).some((x) => x && x.label === "좌우 뒤집기"), S.menu({ shape: "rect" }, { title: "t", set() {}, locked: true, lock() {} }).find((x) => x && x.label === "좌우 뒤집기").disabled], [true, true, false, true, false, true]);
+  const fc = S.flipCommands({ n: 0 }), fc2 = S.flipCommands({ n: 2, group: "g", run: (k) => got.push(k) }); fc2[1].run();
+  eq("flipCommands - id flipH · flipV · 이름 · 고른 것이 없으면 끔 + 까닭 · 실행은 축(H | V)", [fc.map((c) => [c.id, c.label, c.disabled, !!c.why]), fc2.map((c) => [c.group, c.disabled]), got[got.length - 1]], [[["flipH", "좌우 뒤집기", true, true], ["flipV", "상하 뒤집기", true, true]], [["g", false], ["g", false]], "V"]);
+  const st = read("studio.js"), pg = read("page.js"), pr = read("page-render.js"), sj = read("sheet.js"), sd = read("sheetside.js"), sh = read("sheet.html"), rj = read("render.js");
+  eq("세 편집기 패널 - 공용 rotRow(슬라이드 data-k · data-flip 그대로 · 페이지 그림 data-pn=rot · 도형 data-ns) · 도형 칸에서 회전은 빼고 순서 · 맞춤 아래로 · 시트 그림 · 도형",
+    [/NexaShape\.rotRow\(el, \{ bare: true, rot: 'data-k="rot"', flip: \(k\) => `data-flip="\$\{k\}"`/.test(st), /NexaShape\.rotRow\(o, \{ rot: 'data-pn="rot"' \}\)/.test(pg), /\$\{isLn \? "" : NexaShape\.rotRow\(o\)\}\$\{NexaShape\.rows\(o, \{[^}]*no: \["rot"\] \}\)/.test(pg),
+      /<label>순서<\/label>\$\{ord\}\n\s*\$\{NexaShape\.rotRow\(d\)\}/.test(sd), /\$\{lined \? "" : NexaShape\.rotRow\(d\)\}\$\{NexaShape\.rows\(d, \{ unit: "px", no: \["rot"\] \}\)\}/.test(sd), /b\.dataset\.flip && el/.test(st)], [true, true, true, true, true, true]);
+  eq("기능 찾기 - 세 편집기에 flipCommands(시트 drawFlip · 페이지 changeObjs · 슬라이드 mutate ROTATABLE · 잠긴 것 뺌)",
+    [/NexaShape\.flipCommands\(\{ n: lkIds\.length && flipIds\(\)\.length, run: \(k\) => drawFlip\(k\) \}\)/.test(sj), /NexaShape\.flipCommands\(\{ n: flIds\.length, run: \(k\) => changeObjs\(flIds/.test(pg), /NexaShape\.flipCommands\(\{ n: edit \? selEls\(\)\.filter\(\(x\) => ROTATABLE\(x\) && !x\.locked\)/.test(st)], [true, true, true]);
+  // 그리기 차례 - 슬라이드(기준): rotate → scaleX(-1) → scaleY(-1) · 시트: drwXf 같은 차례 · 페이지: 바깥 상자 rotate + 안쪽 그림 scale(합치면 같은 변환 - 손잡이가 상자 안)
+  const sx = /const drwXf = \(rot, d\) => \[rot \? `rotate\(\$\{rot\}deg\)` : "", d && d\.flipH \? "scaleX\(-1\)" : "", d && d\.flipV \? "scaleY\(-1\)" : ""\]/.test(sj);
+  eq("그리기 차례 rotate → scale - 슬라이드 render.js(기준) · 시트 drwXf(도형 · 그림 두 갈래 · 회전 손잡이 미리 보기) · 페이지 flipInto(도형 SVG · 그림 래퍼)",
+    [/\$\{el\.rot \? `rotate\(\$\{\+el\.rot\}deg\) ` : ""\}\$\{el\.flipH \? "scaleX\(-1\) " : ""\}\$\{el\.flipV \? "scaleY\(-1\)" : ""\}/.test(rj), sx, (sj.match(/drwXf\((rot|irot), d\)/g) || []).length, /show: \(t, a\) => \{ t\.el\.style\.transform = drwXf\(a, drawOf\(t\.id\)\)/.test(sj),
+      /const fx = \[o\.flipH \? "scaleX\(-1\)" : "", o\.flipV \? "scaleY\(-1\)" : ""\]/.test(pr), /flipInto\(box, o\)/.test(pr), /if \(svg && !OBJ_LINES\.includes\(o\.shape\)\) flipInto\(svg, o\)/.test(pr)], [true, true, 3, true, true, true, true]);
+  eq("좌우 뒤집기의 글 되돌리기 - 슬라이드 [data-fliph] .rs-box · 시트 data-fliph + .drw-text scaleX(-1) · 페이지는 글을 뒤집지 않고 그림만(상하는 슬라이드처럼 글도 scaleY)",
+    [rj.includes(".rs-el[data-fliph] .rs-box{transform:scaleX(-1)}"), /\$\{d\.flipH \? ' data-fliph="1"' : ""\}/.test(sj), sh.includes("#draws .drw.shape[data-fliph] > .drw-text { transform: scaleX(-1); }"), /if \(o\.flipV\) \{ t\.style\.transform = "scaleY\(-1\)"/.test(pr)], [true, true, true, true]);
+  const en = read("i18n/en.js");
+  eq("i18n - 0.26.59 새 글이 영어 사전에", ["시계 방향, 가운데 기준", "회전 · 뒤집기", "좌우 뒤집기", "상하 뒤집기", "뒤집을 수 있는 개체(도형 · 글 상자 · 그림 - 잠기지 않은 것)를 고른 뒤 쓸 수 있습니다"].filter((k) => !en.includes(JSON.stringify(k) + ":")), []);
 }
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
 if (bad) process.exit(1);

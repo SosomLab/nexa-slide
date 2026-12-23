@@ -1407,6 +1407,13 @@
   const alignDrawIds = () => [...(S.drawSel || [])].filter((id) => { const d = drawOf(id); return !!d && !d.locked && !(d.type === "shape" && SHAPE_LINES.includes(d.shape)) && !!drawEl(id); });  // 잠긴 개체는 빼고(슬라이드 · 페이지와 같다)
   /** 잠긴 그림 · 도형 · 차트(locked: true - 슬라이드 el.locked 와 같은 필드 · 시트 칸 보호의 unlock 과는 다른 것 · 0.26.58) */
   const drawLocked = (id) => !!(drawOf(id) || {}).locked, LOCK_SAY = "잠긴 개체입니다 - 잠금을 풀어야 고칠 수 있습니다";
+  /** 뒤집을 수 있는 고른 개체 id(닫힌 도형 · 글 상자 · 그림 - 잠긴 것 · 선 · 화살표 · 차트는 뺀다 · 0.26.59) */
+  const flipIds = () => [...(S.drawSel || [])].filter((id) => { const d = drawOf(id); return !!d && !d.locked && (d.type === "shape" ? !SHAPE_LINES.includes(d.shape) : d.type !== "chart"); });
+  /** 좌우(H) · 상하(V) 뒤집기 - 고른 것마다 제자리에서 켜고 끈다(슬라이드와 같다 · 실행 취소 한 단계) - 기능 찾기가 부른다(메뉴 · 패널은 공용 NexaShape.apply) */
+  function drawFlip(k) {
+    const ids = flipIds(); if (!ids.length) { toast(S.drawSel && S.drawSel.size ? LOCK_SAY : "개체를 고른 뒤 쓸 수 있습니다"); return; }
+    mutate(() => { for (const id of ids) { const d = drawOf(id); if (d["flip" + k]) delete d["flip" + k]; else d["flip" + k] = true; } });
+  }
   /** 잠금 켜고 끄기 - 고른 것 모두 · on 이 없으면 첫 개체의 반대 · 실행 취소 한 단계(mutate 한 번) */
   function drawLock(on) {
     const ids = [...(S.drawSel || [])]; if (!ids.length) return;
@@ -1520,7 +1527,7 @@
     NexaObjects.rotator({
       find: (e) => (e.target.closest ? e.target.closest("#drawHandles .drw-rot") : null),
       target: () => { if (!S.drawSel || S.drawSel.size !== 1) return null; const id = [...S.drawSel][0], el = drawEl(id), o = drawOf(id); return el && o && (o.type === "shape" ? !SHAPE_LINES.includes(o.shape) : o.type !== "chart") && !o.locked ? { id, el, rot: +o.rot || 0 } : null; },  // 닫힌 도형 · 그림(0.26.59) · 잠긴 개체는 돌리지 않는다
-      show: (t, a) => { t.el.style.transform = a ? `rotate(${a}deg)` : ""; const box = $("#drawHandles"); if (box) box.style.transform = a ? `rotate(${a}deg)` : ""; },
+      show: (t, a) => { t.el.style.transform = drwXf(a, drawOf(t.id)); const box = $("#drawHandles"); if (box) box.style.transform = a ? `rotate(${a}deg)` : ""; },
       commit: (t, a) => mutate(() => { const o = drawOf(t.id); if (!o) return; if (!o.id) o.id = t.id; if (a) o.rot = a; else delete o.rot; }),
       cancel: (t) => { S.drawSel = new Set([t.id]); markDrawings(); renderReqTarget(); },  // Esc - 회전만 그만두고 고르기는 남긴다
     });
@@ -1548,7 +1555,7 @@
     S.drawSel = new Set([String(id)]); markDrawings(); renderReqTarget();
     const box = document.createElement("div"), ta = document.createElement("textarea"), shown = el.querySelector(".drw-text"), cs = getComputedStyle(shown || el);
     box.id = "shapeEd";
-    Object.assign(box.style, { left: el.style.left, top: el.style.top, width: el.offsetWidth + "px", height: el.offsetHeight + "px", transform: el.style.transform || "" });
+    Object.assign(box.style, { left: el.style.left, top: el.style.top, width: el.offsetWidth + "px", height: el.offsetHeight + "px", transform: +el.dataset.rot ? `rotate(${+el.dataset.rot}deg)` : "" });  // 회전만(뒤집힌 도형도 글 칸은 읽히게 - 그려진 글과 같다)
     ta.value = d.text || ""; ta.rows = 1; ta.spellcheck = false; ta.setAttribute("aria-label", "도형 글"); ta.style.fontFamily = cs.fontFamily;
     box.appendChild(ta); drawUi().appendChild(box);  // 손잡이 층(#drawUi) 안 - 틀 고정 때 도형과 같은 사분면 이동 · 자르기(placeDraws)
     el.classList.add("sed");  // 그려진 글은 편집 동안 감춘다(겹쳐 보이지 않게)
@@ -1594,6 +1601,9 @@
     if (r.swap && d.shape === "arrow") { const hd = NexaObjects.headSwap(d.head); if (hd === "end") delete n.head; else n.head = hd; }
     return n;
   }
+  /** 떠 있는 개체(닫힌 도형 · 글 상자 · 그림)의 CSS 변환 - 슬라이드 render.js 와 같은 차례(rotate → scaleX(-1) → scaleY(-1) · 가운데 기준) · 없으면 "".
+   *  좌우 뒤집기의 글은 data-fliph 로 되돌린다(sheet.html · 슬라이드 [data-fliph] .rs-box 와 같은 방식 - 엑셀처럼 글은 읽히게) */
+  const drwXf = (rot, d) => [rot ? `rotate(${rot}deg)` : "", d && d.flipH ? "scaleX(-1)" : "", d && d.flipV ? "scaleY(-1)" : ""].filter(Boolean).join(" ");
   function shapeHtml(d, id, x, y) {
     const lined = SHAPE_LINES.includes(d.shape);
     const w = lined ? Math.max(0, +d.w || 0) : +d.w || 120, h = lined ? Math.max(0, +d.h || 0) : +d.h || 60, rot = !lined && typeof d.rot === "number" && d.rot % 360 ? d.rot : 0;
@@ -1609,7 +1619,8 @@
       svg = svg.replace(/^<svg [^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r3(-pm)} ${r3(-pm)} ${r3(w * PX_MM + 2 * pm)} ${r3(h * PX_MM + 2 * pm)}" aria-hidden="true" style="left:${-pp}px;top:${-pp}px;width:${w + 2 * pp}px;height:${h + 2 * pp}px">`);
     }
     if (lined) return `<div class="drw shape lined${d.flip ? " nx-flip" : ""}" data-did="${esc(id)}" title="${d.shape === "arrow" ? "화살표" : "선"} ${esc(id)} - 누르면 고르기 · 끌어서 옮기기 · 끝 손잡이로 길이·기울기" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${svg}</div>`;
-    return `<div class="drw shape" data-did="${esc(id)}"${rot ? ` data-rot="${rot}"` : ""} title="도형 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 끌어서 옮기기" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px${rot ? `;transform:rotate(${rot}deg)` : ""}">${svg}${d.text ? `<div class="drw-text">${esc(d.text)}</div>` : ""}</div>`;
+    const xf = drwXf(rot, d);
+    return `<div class="drw shape" data-did="${esc(id)}"${rot ? ` data-rot="${rot}"` : ""}${d.flipH ? ' data-fliph="1"' : ""} title="도형 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 끌어서 옮기기" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px${xf ? `;transform:${xf}` : ""}">${svg}${d.text ? `<div class="drw-text">${esc(d.text)}</div>` : ""}</div>`;
   }
   /** 도형·글 상자 넣기 - 지금 칸에(그림 넣기와 같은 자리 기준). text 면 글 상자(흰 바탕 사각형 + 글) */
   function insertShape(shape, text) {
@@ -1656,7 +1667,7 @@
       const icrop = d.crop && window.NexaPage && NexaPage.cropImgCss ? NexaPage.cropImgCss(d) : "";  // 그림 자르기 - 페이지 그림 개체와 같은 공용 규칙(안쪽 img 를 키워 상자 밖은 감춘다)
       const irot = typeof d.rot === "number" && d.rot % 360 ? d.rot : 0;  // 그림 회전(도 · 시계 방향 · 0.26.59) - 도형 shapeHtml 과 같은 규칙
       const iop = typeof d.opacity === "number" && d.opacity >= 0 && d.opacity < 1 ? Math.round(d.opacity * 100) / 100 : null;  // 그림 투명도 - 페이지 그림 개체와 같은 뜻(1 · 없음 = 불투명 · 상자에 붙여 잘린 결과 · 테두리 · 그림자까지 같이)
-      const ibox = `left:${x}px;top:${y}px;width:${+d.w || 120}px;height:${+d.h || 60}px${d.border && window.NexaPage ? ";" + esc(NexaPage.borderCss(d.border, {}, "px")) : ""}${ifx ? ";" + esc(ifx) : ""}${ishf ? ";filter:" + esc(ishf) : ""}${iop !== null ? ";opacity:" + iop : ""}${irot ? `;transform:rotate(${irot}deg)` : ""}`;
+      const ibox = `left:${x}px;top:${y}px;width:${+d.w || 120}px;height:${+d.h || 60}px${d.border && window.NexaPage ? ";" + esc(NexaPage.borderCss(d.border, {}, "px")) : ""}${ifx ? ";" + esc(ifx) : ""}${ishf ? ";filter:" + esc(ishf) : ""}${iop !== null ? ";opacity:" + iop : ""}${drwXf(irot, d) ? `;transform:${drwXf(irot, d)}` : ""}`;  // 회전 · 뒤집기 - 도형과 같은 차례(drwXf)
       const ititle = `그림 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 요청 대상`, irs = irot ? ` data-rot="${irot}"` : "";  // 회전 = 상자째(도형과 같은 data-rot · 손잡이 상자도 drawHandles 가 같이 돌린다)
       if (icrop) out.push(`<div class="drw crop" data-did="${esc(id)}"${irs} title="${ititle}" style="${ibox};overflow:hidden"><img src="${esc(src)}" alt="${esc(d.alt || id)}" draggable="false" style="${esc(icrop)};pointer-events:none"></div>`);  // 잘린 그림 - 상자(div.drw)에 테두리 · 효과 · 그림자 · 안쪽 img 만 fill
       else out.push(`<img class="drw" data-did="${esc(id)}"${irs} src="${esc(src)}" alt="${esc(d.alt || id)}" title="${ititle}" draggable="false" style="${ibox}">`);  // 그림 테두리 - 페이지 그림 개체와 같은 공용 규칙(상자 안쪽 · 1pt = 96/72px)
@@ -3595,7 +3606,7 @@
     ];
     const lkIds = [...(S.drawSel || [])];
     return [...ins, ...cmds, ...NexaShape.alignCommands({ ...sheetAlignOpt(), group: "개체" }),
-      NexaShape.lockCommand({ n: lkIds.length, on: lkIds.length > 0 && lkIds.every(drawLocked), run: () => drawLock() })];  // 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 하나만 고르면 흐리게)
+      NexaShape.lockCommand({ n: lkIds.length, on: lkIds.length > 0 && lkIds.every(drawLocked), run: () => drawLock() }), ...NexaShape.flipCommands({ n: lkIds.length && flipIds().length, run: (k) => drawFlip(k) })];  // 뒤집기(0.26.59 - 세 편집기 같은 id flipH · flipV) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 하나만 고르면 흐리게)
   }
   /** 화면 배치 초기화 - ⋯ 더보기 · 기능 찾기가 같이 쓴다(키를 지워 기본값으로 - 빈 값은 기본이 아니라 그 값으로 읽힌다) */
   function resetSheetLayout() { try { ["nexa-sheetNoSide", "nexa-sheetSideW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); }

@@ -925,7 +925,7 @@ def _import_shapes(src, tmp, tabs, dest, dest_rel, warnings):
 
 
 def _pic_props(pic, d, A):
-    """그림(xdr:pic)의 투명도 · 자르기 · 그림 효과 → 그림 칸 d 에 더한다(페이지 DOCX 가져오기와 같은 shape_style 역계산 · 우리가 만든 수준과 멀면 읽지 않는다).
+    """그림(xdr:pic)의 투명도 · 자르기 · 그림 효과 · 회전 · 뒤집기(xfrm rot · flipH · flipV - 0.26.59) → 그림 칸 d 에 더한다(페이지 DOCX 가져오기와 같은 shape_style 역계산 · 우리가 만든 수준과 멀면 읽지 않는다).
     opacity = a:blip 안 a:alphaModFix · crop = blipFill 의 a:srcRect · effect = prstGeom ellipse(원) · roundRect adj(둥근 모서리 - 크기 = 그림 w · h px) ·
     a:effectLst 의 a:softEdge(부드러운 가장자리) · 수준 2(기본)는 키를 적지 않는다. 셋 다 없으면 d 는 그대로(전과 같은 결과)"""
     import shape_style
@@ -944,6 +944,10 @@ def _pic_props(pic, d, A):
     rot = _xfrm_rot(pic, A)
     if rot:  # 회전(0.26.59 - 시트 그림 회전 · 도 · 0.1 단위) - 0 이면 적지 않는다
         d["rot"] = rot
+    xf = pic.find("{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}spPr/" + A + "xfrm")
+    for k in ("flipH", "flipV"):  # 좌우 · 상하 뒤집기(0.26.59 - 슬라이드와 같은 필드 · "1" · "true" 만 켬)
+        if xf is not None and xf.get(k) in ("1", "true"):
+            d[k] = True
 
 
 def _xfrm_rot(pic, A):
