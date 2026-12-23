@@ -27,7 +27,7 @@
     },
     {
      "name": "그림 속성에 대체 텍스트 칸 · 입력하면 alt 에 반영",
-     "js": "document.querySelectorAll('#left .thumb')[0].click(); await new Promise(r=>setTimeout(r,400)); document.querySelector('[data-sel=\"e05\"]').click(); const i=await until(()=>document.querySelector('#tab-props [data-k=\"alt\"]'), 3000); if(!i) return 'no alt input'; i.value='시험 그림'; i.dispatchEvent(new Event('change',{bubbles:true})); await new Promise(r=>setTimeout(r,300)); return document.querySelector('#host .rs-el[data-id=\"e05\"] img').getAttribute('alt')==='시험 그림' ? true : 'alt='+document.querySelector('#host .rs-el[data-id=\"e05\"] img').getAttribute('alt')"
+     "js": "document.querySelectorAll('#left .thumb')[0].click(); await new Promise(r=>setTimeout(r,400)); document.querySelector('[data-sel=\"e05\"]').click(); const i=await until(()=>document.querySelector('#tab-props [data-ns=\"alt\"]'), 3000); if(!i) return 'no alt input'; i.value='시험 그림'; i.dispatchEvent(new Event('change',{bubbles:true})); await new Promise(r=>setTimeout(r,300)); return document.querySelector('#host .rs-el[data-id=\"e05\"] img').getAttribute('alt')==='시험 그림' ? true : 'alt='+document.querySelector('#host .rs-el[data-id=\"e05\"] img').getAttribute('alt')"
     },
     {
      "name": "발표 모드 Ctrl+P 펜 → 캔버스·pen 클래스 · Esc",
