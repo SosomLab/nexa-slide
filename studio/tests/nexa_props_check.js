@@ -274,6 +274,7 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
     vm.runInContext(`const isLine = (e) => e && (e.type === "line" || e.type === "arrow");
       ${line(st, /const ROTATABLE = [^\n]*/)}
       ${line(st, /const TURNABLE = [^\n]*/)}
+      ${line(st, /const editEls = [^\n]*/)}
       let SEL = []; const selEls = () => SEL, snapshot = () => {}, afterChange = () => {}, Render = { lineBox: (e) => e };
       ${grab(st, "mutate")}
       window.slideFlip = (els, f) => { SEL = els; const b = { dataset: { flip: f } }, el = els[0]; (() => { ${line(st, /if \(b\.dataset\.flip && el\) \{[^\n]*?return; \}/)} })(); return els; };
@@ -311,6 +312,33 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
     [rj.includes(".rs-el[data-fliph] .rs-box{transform:scaleX(-1)}"), /\$\{d\.flipH \? ' data-fliph="1"' : ""\}/.test(sj), sh.includes("#draws .drw.shape[data-fliph] > .drw-text { transform: scaleX(-1); }"), /if \(o\.flipV\) \{ t\.style\.transform = "scaleY\(-1\)"/.test(pr)], [true, true, true, true]);
   const en = read("i18n/en.js");
   eq("i18n - 0.26.59 새 글이 영어 사전에", ["시계 방향, 가운데 기준", "회전 · 뒤집기", "좌우 뒤집기", "상하 뒤집기", "뒤집을 수 있는 개체(도형 · 글 상자 · 그림 - 잠기지 않은 것)를 고른 뒤 쓸 수 있습니다"].filter((k) => !en.includes(JSON.stringify(k) + ":")), []);
+}
+// ---- 12. 0.26.59 보완 - 슬라이드 '여럿 중 일부만 잠김': 바꿀 대상 = editEls(고른 것 중 안 잠긴 것) - 서식 줄 · 메뉴(mutate) · 속성 칸(data-k) · 묶음 단추(.seg) · 잠금 토글은 예외(실제 줄을 떼어 돌린다)
+{
+  const vm = require("vm"), st = read("studio.js"), line = (re) => { const m = st.match(re); return m ? m[0] : ""; };
+  const grab = (name) => { const i = st.indexOf(`function ${name}(`); if (i < 0) return ""; let d = 0; const j = st.indexOf("{", i); for (let k = j; k < st.length; k++) { if (st[k] === "{") d++; else if (st[k] === "}") { d--; if (!d) return st.slice(i, k + 1); } } return ""; };
+  const ctx = { console }; ctx.window = ctx; vm.createContext(ctx);
+  vm.runInContext(`const isLine = (e) => e && (e.type === "line" || e.type === "arrow"), Render = { lineBox: (e) => e }, toast = () => {};
+    ${line(/const ROTATABLE = [^\n]*/)}
+    ${line(/const TURNABLE = [^\n]*/)}
+    let SEL = [], EL = null, UNDO = 0; const selEls = () => SEL, selEl = () => EL, snapshot = () => { UNDO++; }, afterChange = () => {};
+    const setProp = (x, k, v) => { x[k] = v; };
+    ${line(/const editEls = [^\n]*/)}
+    ${grab("mutate")}
+    ${grab("toggleLock")}
+    const pick = () => { const a = [{ type: "rect", fill: "#000000" }, { type: "rect", fill: "#000000", locked: true }, { type: "text", fill: "#000000" }]; SEL = a; EL = a[0]; UNDO = 0; return a; };
+    window.R = {
+      ftb: () => { const a = pick(); mutate((x) => { x.fill = "#ffffff"; }); return a.map((x) => x.fill); },
+      datak: (k, v) => { const a = pick(), el = EL, all = k === "locked", geo = ["x", "y", "w", "h"].includes(k); ${line(/const targets = \(k === "text"[^\n]*?;/)} targets.forEach((x) => setProp(x, k, v)); return a.map((x) => x[k]); },
+      seg: () => { const a = pick(), el = EL, sg = { dataset: { k: "align" } }, b = { dataset: { v: "center" } }; (() => { ${line(/if \(sg && el\) \{ const ts = [^\n]*?return; \}/)} })(); return a.map((x) => x.align || ""); },
+      segNone: () => { const a = pick(); EL = a[1]; SEL = [a[1]]; const el = EL, sg = { dataset: { k: "align" } }, b = { dataset: { v: "center" } }; (() => { ${line(/if \(sg && el\) \{ const ts = [^\n]*?return; \}/)} })(); return [a[1].align || "", UNDO]; },
+      lock: () => { const a = pick(); toggleLock(); return a.map((x) => !!x.locked); },
+    };`, ctx);
+  const R = ctx.R;
+  eq("슬라이드 서식 줄 · 메뉴(mutate → editEls) - 잠긴 것 + 같은 종류 + 다른 종류를 함께 골라 채움 흰색 → 잠긴 것만 그대로", R.ftb(), ["#ffffff", "#000000", "#ffffff"]);
+  eq("슬라이드 속성 칸(data-k) - 위치 x · 같은 종류 공통 칸(채움)이 잠긴 것을 건너뛴다 · 잠금 칸(locked)은 예외", [R.datak("x", 30), R.datak("fill", "#ff0000"), R.datak("locked", true)], [[30, undefined, 30], ["#ff0000", "#000000", "#000000"], [true, true, true]]);
+  eq("슬라이드 묶음 단추(.seg) - 잠긴 것은 건너뛴다 · 대상이 없으면 실행 취소 단계도 없음", [R.seg(), R.segNone()], [["center", "", ""], ["", 0]]);
+  eq("슬라이드 잠금 토글 - 잠긴 것도 대상(첫 요소가 안 잠겼으면 모두 잠금)", R.lock(), [true, true, true]);
 }
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
 if (bad) process.exit(1);

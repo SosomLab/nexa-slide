@@ -978,8 +978,10 @@
     o.face = f; if (o !== x) delete x.face;
   }
   const FONT_PICK_TYPES = (x) => TEXTY.has(x.type) || x.type === "table" || x.type === "table-obj" || x.type === "bullets";
+  /** 바꿀 대상 = 고른 요소 가운데 잠기지 않은 것(+ ok 판정) - mutate(서식 줄 · 메뉴) · 속성 패널 칸(data-k) · 묶음 단추(.seg)가 모두 이 함수로(여럿 중 일부만 잠겨도 잠긴 것은 건너뛴다 · 0.26.59). 잠금 토글은 예외(toggleLock) */
+  const editEls = (ok) => selEls().filter((x) => !x.locked && (!ok || ok(x)));
   function mutate(fn, ok) {
-    const els = selEls().filter((x) => !ok || ok(x)); if (!els.length) return;
+    const els = editEls(ok); if (!els.length) return;  // 바꿀 대상 = 고른 것 중 잠기지 않은 것(editEls · 0.26.59 - 서식 줄 단추 · 색 · 메뉴가 모두 이 길)
     snapshot(); for (const el of els) { fn(el); if (isLine(el)) Object.assign(el, Render.lineBox(el)); } afterChange();
   }
   const hasFill = (x) => ["rect", "ellipse", "pill", "text", "plan", "shape"].includes(x.type);
@@ -1211,7 +1213,7 @@
   /** 잠금 켜고 끄기 - 고른 요소 모두 · 주 선택의 반대로(서식 줄 🔒 · 속성 패널 자물쇠 · 메뉴 · 기능 찾기가 같이 쓴다 · 실행 취소 한 단계) */
   function toggleLock() {
     const el = selEl(); if (!el) return;
-    const on = !el.locked; mutate((x) => { if (on) x.locked = true; else delete x.locked; });
+    const on = !el.locked, els = selEls(); snapshot(); for (const x of els) { if (on) x.locked = true; else delete x.locked; } afterChange();  // 잠금 토글은 잠긴 것도 대상(mutate = editEls 는 잠긴 것을 빼므로 따로)
     toast(on ? "잠갔습니다 - 옮기기·크기·지우기를 막습니다" : "잠금을 풀었습니다");
   }
   // ---------------------------------------------------------------- 오른쪽 클릭 메뉴
@@ -1778,7 +1780,7 @@
     if (t.dataset.k) {  // 다중 선택이면 공통 속성으로 - 같은 종류 요소 모두(위치·크기·잠금은 선이 아닌 모든 요소). 글자 내용은 주 선택만
       const k = t.dataset.k, v = t.type === "checkbox" ? t.checked : t.dataset.pt && +t.value > 0 ? ptPx(+t.value) : t.value;  // data-pt = 공용 크기 칸(pt) → 저장은 px
       const geo = ["x", "y", "w", "h"].includes(k), all = k === "locked";
-      const targets = k === "text" ? [el] : selEls().filter((x) => x === el || all || (geo ? !isLine(x) && !isLine(el) : x.type === el.type)).filter((x) => k !== "rot" || TURNABLE(x));  // 회전 = 잠긴 것 · 돌릴 수 없는 것은 건너뛴다(0.26.59)
+      const targets = (k === "text" ? [el] : selEls()).filter((x) => all || !x.locked).filter((x) => x === el || all || (geo ? !isLine(x) && !isLine(el) : x.type === el.type)).filter((x) => k !== "rot" || TURNABLE(x));  // 회전 = 잠긴 것 · 돌릴 수 없는 것은 건너뛴다(0.26.59)
       const keep = (k === "w" || k === "h") && +v > 0 && t.closest(".nx-sz") && t.closest(".nx-sz").querySelector(".nx-lock input:checked");  // 크기 묶음 🔗 비율 고정 - 요소마다 지금 비율로 다른 쪽도(한 번에 · 실행 취소 한 단계)
       const lwv = (x) => (t.dataset.lwpt && v !== "" && +v > 0 ? NexaShape.lwPx(+v, typeof x[k] === "number" ? x[k] : undefined) : v);  // data-lwpt = 굵기 칸(pt) → 저장은 px(요소마다 - 같은 pt 면 옛 값 그대로 · 0.26.58)
       targets.forEach((x) => { const n = keep && NexaShape.lockedSize({ w: x.w, h: x.h }, k, +v, { digits: 0, min: 1 }); if (n) { setProp(x, "w", n.w); setProp(x, "h", n.h); } else setProp(x, k, lwv(x)); });
@@ -2472,7 +2474,7 @@
     if (b.dataset.lineno && el) { const on = b.dataset.lineno === "1"; mutate((x) => { if (on) delete x.lineNo; else x.lineNo = false; }, (x) => x.type === "code"); return; }
     if (b.dataset.copy === "code" && el) { copyText(el.text || ""); return; }
     const sg = b.closest(".seg");
-    if (sg && el) { snapshot(); selEls().filter((x) => x === el || x.type === el.type).forEach((x) => setProp(x, sg.dataset.k, b.dataset.v)); afterChange(); return; }
+    if (sg && el) { const ts = editEls((x) => x === el || x.type === el.type); if (!ts.length) return; snapshot(); ts.forEach((x) => setProp(x, sg.dataset.k, b.dataset.v)); afterChange(); return; }  // 묶음 단추 - 잠긴 것은 건너뛴다(editEls)
     if (b.dataset.z && el) { zorder(b.dataset.z); return; }
     if (b.dataset.alg && el) { alignDo(b.dataset.alg); return; }  // 맞춤 줄(공용 alignRow) - 여럿 고름 맞춤은 위치 조정 메뉴의 alignSel 과 같은 결과(토글을 켜면 슬라이드 기준)
     if (b.dataset.nxs === "natural" && el) { imageNatural(el); return; }  // 크기 묶음의 [원래 크기] = 메뉴의 '원래 크기'(배율 100%)
