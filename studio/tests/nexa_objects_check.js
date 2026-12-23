@@ -216,5 +216,86 @@ eq("손잡이 8방향", O.HANDLES.length, 8);
     [O.textResult("글 상자", "글 상자"), O.textResult("글 상자", "새 글"), O.textResult("글 상자", "  \n"), O.textResult(undefined, ""), O.textResult(undefined, "   "), O.textResult("가\n나", "가\r\n나"), O.textResult("가", "가 "), O.textResult(null, "첫 글")],
     [{ same: true, value: "글 상자" }, { same: false, value: "새 글" }, { same: false, value: null }, { same: true, value: null }, { same: true, value: null }, { same: true, value: "가\n나" }, { same: false, value: "가 " }, { same: false, value: "첫 글" }]);
 }
+// 맞춤 안내선 보강(0.26.57) - 크기 조절 변 · 같은 크기 · 같은 간격 · 가장 가까운 것 하나 · 범위 선 · 맞춤 / 간격 같게(세 편집기 공용 계산)
+{
+  const T = O.targetsOf, B = (x, y, w, h) => ({ x, y, w, h }), RR = (r) => [r.x, r.y, r.w, r.h].map((v) => Math.round(v * 100) / 100);
+  const t1 = T([B(100, 100, 200, 100)], { x: [0, 640, 1280], y: [0, 360, 720] });
+  eq("targetsOf - 틀 선(범위 null) 먼저 · 상자마다 세 선 + 범위 · boxes", [t1.x, t1.xs, t1.y.slice(3), t1.ys[3], t1.boxes.length], [[0, 640, 1280, 100, 200, 300], [null, null, null, [100, 200], [100, 200], [100, 200]], [100, 150, 200], [100, 300], 1]);
+  eq("targetsOf - 숫자가 아닌 상자는 뺀다", T([B(0, 0, NaN, 1), null, B(1, 2, 3, 4)]).boxes.length, 1);
+  eq("rotBox - 90° = 가로 세로 바뀐 축 상자(가운데 그대로) · 0° 그대로", [RR(O.rotBox(B(0, 0, 100, 40), 90)), RR(O.rotBox(B(5, 6, 7, 8), 0))], [[30, -30, 40, 100], [5, 6, 7, 8]]);
+  { const many = T(Array.from({ length: 60 }, (_, i) => B(i * 100, 0, 10, 10))), nt = O.nearTargets(many, B(0, 0, 10, 10), 40);
+    eq("nearTargets - 후보 상자는 가까운 40개만 · 선 목표는 그대로 · 적으면 같은 것", [nt.boxes.length, nt.boxes[39].x, nt.x.length, O.nearTargets(t1, B(0, 0, 1, 1), 40) === t1], [40, 3900, 180, true]); }
+  // 크기 조절 - 변(e · s) · 모서리 · 비율 유지 · 같은 크기 · 최소 · 범위 선
+  { const t = T([B(400, 0, 100, 50)], { x: [0], y: [0] }), s = B(100, 100, 200, 80);
+    const g1 = O.resizeSnap(B(100, 100, 297, 80), s, "e", t, 6);
+    eq("resizeSnap 변 e - 오른쪽 397 → 목표 400 · 세로선 범위 = 대상 상자 + 끄는 상자(0~180)", [RR(g1.rect), g1.lines], [[100, 100, 300, 80], [["v", 400, 0, 180]]]);
+    const g2 = O.resizeSnap(B(100, 100, 303, 147), s, "se", t, 6);
+    eq("resizeSnap 모서리 se - 가로는 400 에 · 세로(247)는 붙을 것 없음 = 그대로", [RR(g2.rect), g2.lines.length], [[100, 100, 300, 147], 1]);
+    const g3 = O.resizeSnap(B(100, 100, 250, 80), s, "e", t, 6);
+    eq("resizeSnap - 멀면(350 · 목표 400 · 너비 100 과도 멀다) 그대로 · 선 없음", [RR(g3.rect), g3.lines], [[100, 100, 250, 80], []]); }
+  { const t = T([B(600, 0, 120, 60)]), s = B(100, 100, 200, 80);
+    const g = O.resizeSnap(B(100, 100, 117, 80), s, "e", t, 6, { mark: 5 });
+    eq("resizeSnap 같은 크기 - 너비 117 → 이웃 너비 120 · 두 상자 아래에 같은 크기 표시(eq)", [RR(g.rect), g.lines], [[100, 100, 120, 80], [["eq", "x", 100, 220, 185], ["eq", "x", 600, 720, 65]]]);
+    const gw = O.resizeSnap(B(83, 100, 117, 80), s, "w", t, 6, { mark: 5 });
+    eq("resizeSnap 같은 크기 w - 왼쪽 변을 옮겨 너비 120(오른쪽 200 고정)", RR(gw.rect), [80, 100, 120, 80]);
+    const gh = O.resizeSnap(B(100, 100, 200, 57), s, "s", t, 6);
+    eq("resizeSnap 같은 높이 s - 57 → 60 · 표시는 오른쪽(eq y)", [RR(gh.rect), gh.lines.map((l) => l.slice(0, 2))], [[100, 100, 200, 60], [["eq", "y"], ["eq", "y"]]]); }
+  { const t = T([B(397, 0, 117, 50)]), g = O.resizeSnap(B(100, 100, 300, 80), B(100, 100, 200, 80), "e", t, 6);
+    eq("resizeSnap - 변 달라붙기가 같은 크기보다 먼저(오른쪽 400 → 397 · 너비 117 이 더 가까워도)", [RR(g.rect), g.lines[0][0]], [[100, 100, 297, 80], "v"]); }
+  { const t = T([B(400, 300, 50, 50)]), s = B(100, 100, 200, 100);
+    const g = O.resizeSnap(O.resize(s, "se", 97, 0, { keep: true }), s, "se", t, 6, { keep: true });
+    eq("resizeSnap 비율 유지 - 더 가까운 축(오른쪽 397 → 400)만 붙이고 높이는 비율로(300×150) · 왼쪽 위 고정", RR(g.rect), [100, 100, 300, 150]);
+    const g2 = O.resizeSnap(O.resize(s, "e", 97, 0, { keep: true }), s, "e", t, 6, { keep: true });
+    eq("resizeSnap 비율 유지 변 e - 세로 가운데를 지킨다(resize 와 같은 고정점)", RR(g2.rect), [100, 75, 300, 150]); }
+  { const t = T([B(0, 0, 5, 5)], { x: [103] }), g = O.resizeSnap(B(100, 100, 5, 20), B(100, 100, 20, 20), "e", t, 6, { min: 4 });
+    eq("resizeSnap 최소 - 붙으면 최소보다 작아지는 쪽은 붙지 않는다(오른쪽 105 → 103 = 너비 3 < 4) · 너비 5 는 이웃 너비 5 와 같아 그대로", [RR(g.rect)], [[100, 100, 5, 20]]); }
+  // 옮기기 - 같은 간격 · 가장 가까운 것 하나 · 범위 선 · 격자 뒤 안내선
+  { const row = [B(0, 0, 100, 100), B(150, 0, 100, 100)], t = T(row);
+    const m = O.moveBy(3, 0, { box: B(297, 20, 80, 10), targets: t, tol: 6 });
+    eq("같은 간격(가로 · 옆) - 세 번째를 둘째 뒤 간격 50 자리(300)로 · 표시 2개(새 간격 · 본보기 간격)", [m.dx, m.lines], [3, [["gap", "x", 250, 300, 25], ["gap", "x", 100, 150, 50]]]);
+    const m2 = O.moveBy(0, 0, { box: B(-127, 20, 80, 10), targets: t, tol: 6 });
+    eq("같은 간격(가로 · 앞) - 첫째 앞 간격 50 자리(-130)로", [m2.dx, m2.lines.length], [-3, 2]); }
+  { const t = T([B(0, 0, 100, 100), B(300, 0, 100, 100)]), m = O.moveBy(4, 0, { box: B(146, 20, 100, 10), targets: t, tol: 6 });
+    eq("같은 간격(사이) - 두 이웃의 한가운데(150 · 양쪽 50) · 표시 2개", [m.dx, m.lines], [4, [["gap", "x", 100, 150, 25], ["gap", "x", 250, 300, 25]]]); }
+  { const t = T([B(0, 0, 100, 100), B(0, 140, 100, 100)]), m = O.moveBy(0, -2, { box: B(20, 282, 10, 30), targets: t, tol: 6 });
+    eq("같은 간격(세로) - 둘째 아래 간격 40 자리(280)", [m.dy, m.lines[0].slice(0, 2)], [-2, ["gap", "y"]]); }
+  { const t = T([B(0, 0, 100, 50), B(150, 0, 100, 50)]), m = O.moveBy(0, 0, { box: B(297, 100, 80, 30), targets: t, tol: 6 });
+    eq("같은 간격 - 같은 줄(세로 범위가 겹침)이 아니면 보지 않는다", [m.dx, m.lines], [0, []]); }
+  { const t = T([B(0, 0, 100, 50), B(150, 0, 100, 50)], { x: [301] }), m = O.moveBy(0, 0, { box: B(298, 10, 80, 30), targets: t, tol: 6 });
+    eq("가장 가까운 것 하나 - 같은 간격(2)보다 틀 선(3)이 멀면 간격 · 틀 선이 더 가까우면 선", [m.dx, m.lines[0][0], O.moveBy(0, 0, { box: B(300.5, 10, 80, 30), targets: t, tol: 6 }).lines[0][0]], [2, "gap", "v"]); }
+  { const t = T([B(500, 400, 100, 50)], { x: [0, 640] }), m = O.moveBy(0, 0, { box: B(497, 100, 50, 50), targets: t, tol: 6 });
+    eq("범위 선 - 세로선은 끄는 상자 위(100)부터 대상 상자 아래(450)까지 · 틀 선만이면 범위 없음(전체 길이)", [m.lines, O.moveBy(0, 0, { box: B(637, 100, 6, 6), targets: t, tol: 6 }).lines], [[["v", 500, 100, 450]], [["v", 640]]]); }
+  { const P8 = (v) => O.snap(v, 8), t = T([B(503, 461, 150, 100)]), m = O.moveBy(409, 0, { place: P8, anchor: { x: 96, y: 160 }, box: B(96, 160, 200, 100), targets: t, tol: 6 });
+    eq("격자 뒤 안내선 - 96+409=505 → 격자 504 → 왼쪽이 503 에(dx 407) · 옛 꼴 목표({x, y})도 같은 결과", [m.dx, m.lines[0].slice(0, 2), O.moveBy(409, 0, { place: P8, anchor: { x: 96, y: 160 }, box: B(96, 160, 200, 100), targets: { x: t.x, y: t.y }, tol: 6 }).dx], [407, ["v", 503], 407]); }
+  { const t = T([B(0, 0, 100, 50), B(150, 0, 100, 50)]), m = O.moveBy(3, 0, { box: B(297, 10, 80, 30), targets: t, tol: 6, free: true });
+    eq("Ctrl(free) - 같은 간격도 붙지 않는다 · lines null", [m.dx, m.lines], [3, null]); }
+  // 사용자 장면: 큰 상자 A 오른쪽 아래에 작은 그림 P1 · P2(너비 · 높이가 조금 다름) + 그 아래 로고 · 쪽 번호 상자
+  { const A = B(100, 100, 800, 400), P1 = B(700, 520, 90, 60), LOGO = B(700, 640, 120, 40), NUM = B(1180, 680, 60, 24), P2 = B(812, 525, 88, 64);
+    const t = T([A, P1, LOGO, NUM], { x: [0, 640, 1280], y: [0, 360, 720] });
+    const m = O.moveBy(-1, -3, { box: P2, targets: t, tol: 6 });
+    eq("장면 - P2 를 끌면 오른쪽이 A 오른쪽(900)에 · 위가 P1 위(520)에 · 세로선은 A 위부터 P2 아래까지 · 가로선은 P1 왼쪽부터 P2 오른쪽까지",
+       [P2.x + m.dx, P2.y + m.dy, m.lines], [812, 520, [["v", 900, 100, 584], ["h", 520, 700, 900]]]);
+    const P2b = B(812, 520, 88, 64), r = O.resizeSnap(O.resize(P2b, "s", 0, -3), P2b, "s", t, 6);
+    eq("장면 - P2 높이를 줄이면(아래 변 581) P1 아래(580)에 붙어 높이 60 = P1 높이", [RR(r.rect), r.lines[0].slice(0, 2)], [[812, 520, 88, 60], ["h", 580]]);
+    const P2c = B(812, 530, 88, 64), r2 = O.resizeSnap(O.resize(P2c, "n", 0, 3), P2c, "n", T([P1]), 6);
+    eq("장면 - 위 변을 끌어 높이 61 → P1 높이 60 에(변 목표선이 멀 때 같은 크기)", [RR(r2.rect), r2.lines.map((l) => l[0])], [[812, 534, 88, 60], ["eq", "eq"]]); }
+  // 맞춤 · 간격 같게(alignPlan · alignWhy - 세 편집기 단추 · 메뉴 · 기능 찾기)
+  { const F = { x1: 0, y1: 0, x2: 1280, y2: 720 }, a = B(10, 20, 100, 50), b = B(300, 60, 50, 30), c = B(700, 10, 80, 40);
+    eq("alignPlan 하나 = 틀 기준(왼쪽 0 · 가로 가운데 590 · 아래 670) · 틀 없으면(시트) null", [O.alignPlan([a], "l", { frame: F }), O.alignPlan([a], "c", { frame: F }), O.alignPlan([a], "b", { frame: F }), O.alignPlan([a], "l", {})],
+       [[{ x: 0, y: 20 }], [{ x: 590, y: 20 }], [{ x: 10, y: 670 }], null]);
+    eq("alignPlan 둘 이상 = 둘레 상자 기준(오른쪽 350) · toFrame 이면 틀(1280)", [O.alignPlan([a, b], "r", { frame: F }).map((p) => p.x), O.alignPlan([a, b], "r", { frame: F, toFrame: true }).map((p) => p.x)], [[250, 300], [1180, 1230]]);
+    eq("alignPlan 간격 같게 - 셋 = 양 끝 그대로 · 둘 = null · 둘 + toFrame = 틀 양 끝(0 · 1230)", [O.alignPlan([a, b, c], "dx", { frame: F }).map((p) => p.x), O.alignPlan([a, b], "dx", { frame: F }), O.alignPlan([a, b], "dx", { frame: F, toFrame: true }).map((p) => p.x)],
+       [[10, 380, 700], null, [0, 1230]]);
+    eq("alignPlan 세로 간격 + toFrame - 셋을 0 ~ 720 에 고르게", O.alignPlan([a, b, c], "dy", { frame: F, toFrame: true }).map((p) => p.y), [340, 690, 0]);
+    eq("alignWhy - 0개 · 시트 하나 · 둘 간격 · 둘 간격 + 틀 토글 · 셋 = 까닭 / 빈 글", [O.alignWhy(0, "l"), O.alignWhy(1, "l", {}), O.alignWhy(1, "l", { frame: true }), O.alignWhy(2, "dx", { frame: true }), O.alignWhy(2, "dx", { frame: true, toFrame: true }), O.alignWhy(3, "dy", {})],
+       ["맞출 개체를 고른 뒤 쓸 수 있습니다", "둘 이상 고른 뒤 쓸 수 있습니다", "", "셋 이상 고른 뒤 쓸 수 있습니다", "", ""]); }
+  // 그리기(guideHtml) - 선은 층의 바로 아래 자식(선택자 · 개수 그대로) · 간격 · 크기 표시는 .nx-gmarks 묶음 안
+  { const h = O.guideHtml([["v", 10, 0, 50], ["h", 20], ["gap", "x", 5, 15, 30], ["eq", "y", 40, 10, 7]], { unit: "mm", dx: 1 });
+    eq("guideHtml - 범위 선 · 전체 길이 선 · 간격(gx) · 크기(gy · 작은 쪽부터) · 이동량", h,
+       '<div class="nx-guide" style="left:11mm;top:0mm;width:0;height:50mm"></div><div class="nx-guide" style="top:20mm;left:0;height:0;width:100%"></div><div class="nx-gmarks"><div class="nx-guide gap gx" style="left:6mm;top:30mm;width:10mm;height:0"></div><div class="nx-guide eq gy" style="top:10mm;left:8mm;height:30mm;width:0"></div></div>');
+    eq("guideHtml - 슬라이드 cls guide · 전체 길이 px · 빈 목록", [O.guideHtml([["v", 640]], { cls: "guide", fullH: "720px" }), O.guideHtml([]), O.guideHtml(null)], ['<div class="guide" style="left:640px;top:0;width:0;height:720px"></div>', "", ""]); }
+  { global.NexaPrefs = { get: (id) => (id === "guides" ? false : true) }; const off = O.guidesOn(); global.NexaPrefs.get = () => true; const on = O.guidesOn(); delete global.NexaPrefs;
+    eq("guidesOn - 옵션 '맞춤 안내선' 끔이면 false · 켬 · NexaPrefs 없음 = true", [off, on, O.guidesOn()], [false, true, true]); }
+}
 console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
 process.exit(fail ? 1 : 0);
