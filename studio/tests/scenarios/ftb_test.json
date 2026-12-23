@@ -45,11 +45,11 @@
     },
     {
      "name": "  투명도 80 입력 → opacity 0.8",
-     "js": "const op=await until(()=>document.querySelector('#ftb [data-f=\"opacity\"]'), 5000); op.value='80'; op.dispatchEvent(new Event('change',{bubbles:true})); await until(()=>{ const e=document.querySelector('#tab-props [data-opacity]'); return e && e.value==='80'; }, 5000); const v=document.querySelector('#tab-props [data-opacity]').value; document.querySelector('#undoBtn').click(); await until(()=>v==='80', 3000); return v==='80' ? true : 'v='+v"
+     "js": "const op=await until(()=>document.querySelector('#ftb [data-f=\"opacity\"]'), 5000); op.value='80'; op.dispatchEvent(new Event('change',{bubbles:true})); await until(()=>{ const e=document.querySelector('#tab-props [data-ns=\"opacity\"]'); return e && e.value==='80'; }, 5000); const v=document.querySelector('#tab-props [data-ns=\"opacity\"]').value; document.querySelector('#undoBtn').click(); await until(()=>v==='80', 3000); return v==='80' ? true : 'v='+v"
     },
     {
      "name": "  자르기 메뉴 → 왼쪽 10 적용 → crop[0]=0.1",
-     "js": "await until(()=>document.querySelector('#ftb [data-f=\"crop\"]'), 5000); document.querySelector('#ftb [data-f=\"crop\"]').click(); const i=await until(()=>document.querySelector('#menu [data-ci=\"0\"]'), 3000); if(!i) return 'no menu'; i.value='10'; document.querySelector('#menu [data-capply]').click(); await until(()=>{ const e=document.querySelector('#tab-props [data-crop=\"0\"]'); return e && e.value==='10'; }, 5000); const v=document.querySelector('#tab-props [data-crop=\"0\"]').value; document.querySelector('#undoBtn').click(); await until(()=>v==='10', 3000); return v==='10' ? true : 'v='+v"
+     "js": "await until(()=>document.querySelector('#ftb [data-f=\"crop\"]'), 5000); document.querySelector('#ftb [data-f=\"crop\"]').click(); const i=await until(()=>document.querySelector('#menu [data-ci=\"0\"]'), 3000); if(!i) return 'no menu'; i.value='10'; document.querySelector('#menu [data-capply]').click(); await until(()=>{ const e=document.querySelector('#tab-props [data-ns=\"cropL\"]'); return e && e.value==='10'; }, 5000); const v=document.querySelector('#tab-props [data-ns=\"cropL\"]').value; document.querySelector('#undoBtn').click(); await until(()=>v==='10', 3000); return v==='10' ? true : 'v='+v"
     },
     {
      "name": "서식 줄 - 상자: 링크 켜짐·그림자 켜짐 · 링크 메뉴에서 지우기",

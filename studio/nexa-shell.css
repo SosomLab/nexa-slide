@@ -55,6 +55,7 @@ header .sp { flex: 1; }
 .menu button:hover:not(:disabled), .menu button.kb:not(:disabled) { background: var(--tone); }  /* .kb = 키(↓ ↑)로 짚은 항목 */
 .menu button:disabled { opacity: .4; cursor: default; }
 .menu button .k { margin-left: auto; color: var(--ink2); font-size: 11px; }
+.menu button .nx-ord-i { margin-right: 6px; }  /* 순서 항목 이름 앞 그림(NexaShape.orderItems svg - 속성 패널 순서 단추와 같은 그림) */
 .menu hr { border: 0; border-top: 1px solid var(--tone2); margin: 4px 2px; }
 .menu .h { font-size: 11px; color: var(--ink2); padding: 4px 10px 2px; font-weight: 700; }
 /* ---------- 배너(충돌·오류) · 엔진 알림(#notice = 슬라이드, #engNotice = 시트·페이지) · 토스트 ---------- */
@@ -121,6 +122,30 @@ header .sp { flex: 1; }
 .pp .pseg button { border: 0; border-radius: 8px; background: var(--tone2); padding: 4px 9px; font: inherit; cursor: pointer; }
 .pp .pseg button.on { background: var(--ink); color: #fff; }
 .pp .full { grid-column: 1 / -1; }
+/* 크기 묶음(NexaShape.sizeRows - 세 편집기 같은 꼴 · 0.26.56): 가로 [ ] 🔗 세로 [ ] 한 줄 · 좁아도 넘치지 않게 칸이 줄어든다. 🔗 = 비율 고정(체크 상자를 단추 모양으로 - 눌림 = 고정) */
+.nx-sz { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.nx-sz > span { flex: none; color: var(--ink2); font-size: 11.5px; }
+.nx-sz > input[type=number] { flex: 1 1 0; width: 0 !important; min-width: 34px; }
+.nx-lock { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 1px solid var(--line); border-radius: 6px; background: var(--card, #fff); color: var(--ink2); cursor: pointer; }
+.nx-lock > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.nx-lock:has(> input:checked) { background: var(--ink); border-color: var(--ink); color: #fff; }
+.nx-lock:has(> input:focus-visible) { outline: 2px solid var(--p); outline-offset: 1px; }
+.nx-lock > svg { pointer-events: none; }
+.nx-sz-nat { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.nx-sz-nat > .hint { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nx-scale .nx-size input, .nx-scale .nx-size select { min-width: 0; }
+.nx-scale :disabled { opacity: .5; cursor: default; }
+/* 배치 순서 그림 단추 4개(NexaShape.orderRow - 맨 앞 · 앞 · 뒤 · 맨 뒤 · 풍선말 = 이름 + 단축키) - 한 줄 */
+.nx-ord { display: inline-flex; gap: 4px; flex-wrap: nowrap; }
+.nx-ord-b { width: 30px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 6px; background: var(--card, #fff); color: var(--ink); cursor: pointer; }
+.nx-ord-b:hover:not(:disabled) { background: var(--tone); border-color: var(--ink2); }
+.nx-ord-b:disabled { opacity: .35; cursor: default; }
+.nx-ord-b > svg, .nx-ord-i { flex: none; pointer-events: none; vertical-align: -3px; }
+/* 맞춤 6 + 간격 같게 2(NexaShape.alignRow - 순서 줄 바로 아래 · 단추 모양은 순서 단추와 같다 · 좁으면 두 줄) · 토글 '슬라이드에 맞춤'(둘 이상 고름 · 틀이 있는 화면) */
+.nx-al { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.nx-al-i { flex: none; pointer-events: none; vertical-align: -3px; }
+.nx-al-to { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink2); cursor: pointer; white-space: nowrap; }
+.nx-al-to > input { margin: 0; }
 /* 옆 패널 탭 줄(속성 · 요청 · 기록 · 변경) - 페이지 · 시트 #sideTabs · 슬라이드 #right .tabs 가 class 로 같이 쓴다(마크업 · 선택자는 화면마다 그대로).
    단추는 알약 30px · 고른 탭 ink · 배지 .cnt. 슬라이드 단추는 .chip 이라 padding 을 적어 .chip 의 6px 14px 를 덮는다(페이지 · 시트는 브라우저 기본 1px 6px 와 같은 값) */
 .nx-tabs { display: flex; gap: 3px; padding: 10px 10px 6px; }
@@ -130,8 +155,18 @@ header .sp { flex: 1; }
 .nx-tabs .cnt { background: #BA1A1A; color: #fff; border-radius: 999px; font-size: 10.5px; padding: 0 5px; font-weight: 700; }
 .nx-tabs > button { min-width: 0; overflow: hidden; }  /* 패널이 좁아도(리사이저 최소 240) 탭 줄이 넘치지 않게 - 단추가 줄어든다(세 화면 같다). 폭은 내용에 비례(flex auto - 숫자 달린 탭이 더 넓게 · 똑같이 나누면 숫자가 잘린다) */
 .nx-tabs .cnt:empty, .nx-tabs .cnt[hidden] { display: none !important; }  /* 숫자 0 = 빈 배지는 숨긴다(세 화면 같은 규칙) */
-/* 끌 때의 안내선(공용 nexa-objects attach 의 showGuides - 페이지 개체 · 시트 그림·도형). 슬라이드의 #ov .guide 와 같은 모양 */
-.nx-guide { position: absolute; border-left: 1px dashed var(--err, #ba1a1a); border-top: 1px dashed var(--err, #ba1a1a); pointer-events: none; z-index: 30; }
+/* 끌 때의 안내선(공용 nexa-objects guideHtml - 슬라이드 #ov .guide · 페이지 #paper > .nx-guide · 시트 #gridIn > .nx-guide 가 같은 모양 · 선택자는 화면마다 그대로) */
+.nx-guide, #ov .guide { position: absolute; border-left: 1px dashed var(--err, #ba1a1a); border-top: 1px dashed var(--err, #ba1a1a); pointer-events: none; z-index: 30; }
+/* 같은 간격(.gap) · 같은 크기(.eq) 표시 - 양 끝에 작은 눈금이 달린 실선(색은 안내선과 같다). 묶음 .nx-gmarks 안에 두어 선 개수(시나리오가 세는 것)에 섞이지 않는다 */
+.nx-gmarks { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 30; }
+.nx-gmarks > .nx-guide { border-style: solid; border-color: var(--err, #ba1a1a); }
+.nx-gmarks > .gx { border-left: 0; }
+.nx-gmarks > .gy { border-top: 0; }
+.nx-gmarks > .nx-guide::before, .nx-gmarks > .nx-guide::after { content: ""; position: absolute; border: 0 solid var(--err, #ba1a1a); }
+.nx-gmarks > .gx::before, .nx-gmarks > .gx::after { top: -4px; height: 7px; border-left-width: 1px; }
+.nx-gmarks > .gx::before { left: 0; } .nx-gmarks > .gx::after { right: 0; }
+.nx-gmarks > .gy::before, .nx-gmarks > .gy::after { left: -4px; width: 7px; border-top-width: 1px; }
+.nx-gmarks > .gy::before { top: 0; } .nx-gmarks > .gy::after { bottom: 0; }
 
 /* 돌림 표시 - 도는 중인 단추·줄에(내보내기 · 렌더 · 요청 처리 중). 세 화면 같은 크기(슬라이드 기준 12px) */
 .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: nx-spin 0.8s linear infinite; vertical-align: -2px; }

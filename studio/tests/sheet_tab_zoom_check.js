@@ -51,7 +51,7 @@ eq("탭 복제 = clone(sh)(배율도 복사) · 새 탭은 zoom 없음(100%)", [
 const dd = read("deckdiff.py"), tx = dd.slice(dd.indexOf("TAB_EXTRA = "), dd.indexOf("\n\n", dd.indexOf("TAB_EXTRA = ")));
 eq("변경 원장 - 탭 비교 항목(TAB_EXTRA)에 zoom 없음(배율만 바꾼 저장은 변경으로 세지 않는다)", [tx.length > 0, /"zoom"/.test(tx)], [true, false]);
 eq("그림 행 늘리기(drawNeed)는 문서 좌표 - 배율 Z 를 쓰지 않는다", /\bZ\b/.test(fnOf("drawNeed")), false);
-eq("그림 속성 배율은 '크기 배율(%)'(화면 확대/축소와 다른 이름)", /크기 배율\(%\)<\/label>/.test(read("sheetside.js")), true);
+eq("그림 속성 배율은 '크기 배율(%)'(화면 확대/축소와 다른 이름)", /크기 배율\(%\)<\/label>/.test(read("sheetside.js") + read("nexa-shape.js")) && /NexaShape\.sizeRows\([^\n]*picture: true/.test(read("sheetside.js")), true);
 const ex = read("export_xlsx.py"), im = read("sheet_import.py");
 eq("XLSX - 내보내기 set_zoom(100 이 아닐 때) · 가져오기 zoomScale(100 이 아닐 때만 필드)", [/t\.get\("zoom"\)\) and 10 <= t\["zoom"\] <= 400 and t\["zoom"\] != 100/.test(ex), /int\(zs\) != 100 and 10 <= int\(zs\) <= 400/.test(im)], [true, true]);
 const en = read("i18n/en.js");

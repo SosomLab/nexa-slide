@@ -192,7 +192,7 @@
     function banner(on, msg) { $("#banner").classList.toggle("show", !!on); if (msg) $("#bannerMsg").textContent = msg; }
 
     function closeMenu() { if (root.NexaColor) root.NexaColor.dismiss(); document.querySelectorAll(".menu").forEach((m) => m.remove()); }  // 색 고르기 창(.menu.nx-color)은 제 닫기로(상태가 남지 않게)
-    /** items: [{label, key, icon, act, disabled, on, keep}] | "-" | {h: "제목"} | {html, bind(el, menu)} | {label, sub: [items…]} - anchor 요소 아래(또는 {x, y}). o: {id, right}
+    /** items: [{label, key, icon, svg(이름 앞 그림 - 이름 칸 안 · 글이 없는 SVG), act, disabled, on, keep}] | "-" | {h: "제목"} | {html, bind(el, menu)} | {label, sub: [items…]} - anchor 요소 아래(또는 {x, y}). o: {id, right}
      *  sub = 묶음 항목(오른쪽에 ›) - 누르면 같은 자리에서 하위 항목으로 바뀌고, 맨 위 '‹ 이름'을 누르면 돌아간다(세 화면 같은 동작) */
     function openMenu(anchor, items, o = {}) {
       closeMenu();
@@ -204,7 +204,7 @@
       const mid = "nxm" + (++menuSeq);
       if (items.some((it) => it && it !== "-" && !it.h && !it.html)) m.setAttribute("role", "menu");
       m.innerHTML = items.map((it, i) => it === "-" ? '<hr role="separator">' : it.h ? `<div class="h" role="presentation">${esc(it.h)}</div>` : it.html ? `<div data-i="${i}">${it.html}</div>`
-        : `<button data-i="${i}" id="${mid}-${i}" role="menuitem" ${it.disabled ? 'disabled aria-disabled="true"' : ""}${it.sub ? ' data-sub="1" aria-haspopup="true"' : ""}${it.back ? ' data-back="1"' : ""}>${it.on ? "✓ " : ""}${it.icon ? `<span>${it.icon}</span>` : ""}<span>${esc(lab(it))}</span>${it.sub ? '<span class="k">›</span>' : it.key ? `<span class="k">${esc(it.key)}</span>` : ""}</button>`).join("");
+        : `<button data-i="${i}" id="${mid}-${i}" role="menuitem" ${it.disabled ? 'disabled aria-disabled="true"' : ""}${it.sub ? ' data-sub="1" aria-haspopup="true"' : ""}${it.back ? ' data-back="1"' : ""}>${it.on ? "✓ " : ""}${it.icon ? `<span>${it.icon}</span>` : ""}<span>${it.svg || ""}${esc(lab(it))}</span>${it.sub ? '<span class="k">›</span>' : it.key ? `<span class="k">${esc(it.key)}</span>` : ""}</button>`).join("");
       document.body.appendChild(m);
       const rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
       let x, y;

@@ -67,6 +67,8 @@ function regBlock(src) {
   eq("changes 켜기 - 기존 키를 지운다 · 옆 패널 setOff(false)", [store.has("nexa-pageChgOff"), side.offs], [false, [false]]);
   P.set("changes", false);
   eq("changes 끄기 - 기존 키 \"1\" · setOff(true)", [store.get("nexa-pageChgOff"), side.offs], ["1", [false, true]]);
+  P.set("guides", false);
+  eq("guides(맞춤 안내선) 끄기 - 세 편집기 공용 키 nexa-guides \"0\" · 켜면 키를 지운다 · 탭 edit", [store.get("nexa-guides"), (P.set("guides", true), store.has("nexa-guides")), P.items().find((o) => o.id === "guides").tab], ["0", false, "edit"]);
   P.set("presence", false);
   eq("presence 끄기 - 새 키 \"0\" · 실시간 연결 redraw", [store.get("nexa-perf-page-presence"), live.n], ["0", 1]);
   const page = read("page.js"), blk = regBlock(page);
@@ -81,9 +83,9 @@ function regBlock(src) {
 // ---------------------------------------------------------------- 3. 편집기별 항목 - 묶음 · 기본값 · 설명 · 영어
 const en = (() => { const w = { console }; w.window = w; vm.createContext(w); for (const f of fs.readdirSync(path.join(dir, "i18n")).filter((f) => f.endsWith(".js"))) vm.runInContext(fs.readFileSync(path.join(dir, "i18n", f), "utf8"), w); return w.NEXA_LOCALES.en.dict; })();
 const ED = {
-  slide: { file: "studio.js", groups: ["공통", "슬라이드"], ids: ["clipPng", "changes", "presence", "autoCheck", "liveThumbs", "overflowHint", "langTag"] },
-  page: { file: "page.js", groups: ["공통", "페이지"], ids: ["clipPng", "changes", "presence", "rail", "liveRail", "liveCount"] },
-  sheet: { file: "sheet.js", groups: ["공통", "시트", "시트 · 고급(문제가 있을 때만 끄세요)"], ids: ["clipPng", "changes", "presence", "statusSum", "formulaHelp", "dvMarks", "liveCharts", "incCalc", "cfFast"] },
+  slide: { file: "studio.js", groups: ["공통", "슬라이드"], ids: ["clipPng", "changes", "presence", "guides", "autoCheck", "liveThumbs", "overflowHint", "langTag"] },
+  page: { file: "page.js", groups: ["공통", "페이지"], ids: ["clipPng", "changes", "presence", "guides", "rail", "liveRail", "liveCount"] },
+  sheet: { file: "sheet.js", groups: ["공통", "시트", "시트 · 고급(문제가 있을 때만 끄세요)"], ids: ["clipPng", "changes", "presence", "guides", "statusSum", "formulaHelp", "dvMarks", "liveCharts", "incCalc", "cfFast"] },
 };
 for (const [app, e] of Object.entries(ED)) {
   const src = read(e.file), blk = regBlock(src), { P, store } = fresh();
@@ -95,9 +97,9 @@ for (const [app, e] of Object.entries(ED)) {
   eq(`${app} - 보이는 묶음 = 공통 + 이 편집기 것만(공통이 먼저)`, P.groups("perf").map(([g]) => g), e.groups);
   eq(`${app} - 기본값이 모두 켬 · 처음 읽으면 모두 켬`, [list.every((o) => o.def === true), list.every((o) => P.get(o.id) === true)], [true, true]);
   eq(`${app} - 모든 항목에 이름과 설명(끄면 …)`, list.filter((o) => !o.label || !o.help || !/^끄면 /.test(o.help)).map((o) => o.id), []);
-  const words = [...new Set([...list.flatMap((o) => [o.label, o.help]), ...e.groups, "옵션", "성능", "닫기", "모두 켜기(기본값)", "끄면 그 기능을 쓰지 않아 화면이 가벼워집니다. 문서 내용 · 저장 · 내보내기 결과는 바뀌지 않습니다.", "다시 열면 적용"])];
+  const words = [...new Set([...list.flatMap((o) => [o.label, o.help]), ...e.groups, "옵션", "성능", "편집", "닫기", "모두 켜기(기본값)", "끄면 그 기능을 쓰지 않아 화면이 가벼워집니다. 문서 내용 · 저장 · 내보내기 결과는 바뀌지 않습니다.", "다시 열면 적용"])];
   eq(`${app} - 창의 글이 모두 영어 사전에(i18n/en*.js dict)`, words.filter((s) => !en[s]), []);
-  eq(`${app} - 탭은 '성능' 하나`, [...new Set(list.map((o) => o.tab))], ["perf"]);
+  eq(`${app} - 탭은 '성능' · '편집'(맞춤 안내선 하나 - 0.26.57)`, [[...new Set(list.map((o) => o.tab))], list.filter((o) => o.tab === "edit").map((o) => o.id), P.groups("edit").map(([g]) => g)], [["perf", "edit"], ["guides"], ["공통"]]);
 }
 eq("진입점 글 '옵션…' · 서랍 '옵션' · 지난 검사 안내도 영어 사전에", ["옵션…", "옵션", "지난 검사 결과입니다 - 저장할 때마다 자동 검사를 껐습니다(옵션). [다시 검사]로 새로 봅니다", "지난 검사 결과 - 저장할 때마다 자동 검사를 껐습니다(옵션)"].filter((s) => !en[s]), []);
 
