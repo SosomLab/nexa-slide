@@ -2873,7 +2873,7 @@
     const inPaper = (e) => !!(e.target.closest && e.target.closest("#paper") && !e.target.closest("#objs, #objsBack"));  // 종이 안(본문·표 칸)을 눌렀을 때만 - 창·창 배경·배너·찾기 막대 같은 덮개는 넘겨받지 않는다
     NexaObjects.rotator({
       find: (e) => { const h = e.target.closest && e.target.closest(".pg-rot"); if (h) return h; const via = inPaper(e) ? behindHandle(e) : null; return via && via.classList.contains("pg-rot") ? via : null; },
-      target: (h) => { const el = h.closest(".pg-obj"), o = el && objAt(el.dataset.id); return o && !o.locked ? { id: o.id, el, rot: +o.rot || 0 } : null; },  // 잠긴 개체는 돌리지 않는다
+      target: (h) => { const el = h.closest(".pg-obj"), o = el && objAt(el.dataset.id); return NexaShape.canTurn(o) && !o.locked ? { id: o.id, el, rot: +o.rot || 0 } : null; },  // 잠긴 개체는 돌리지 않는다
       start: (t) => t.el.classList.add("turning"), done: (t) => t.el.classList.remove("turning"),
       show: (t, a) => { t.el.style.transform = a ? `rotate(${a}deg)` : ""; },
       commit: (t, a) => changeObj(t.id, (x) => { const y = { ...x }; if (a) y.rot = a; else delete y.rot; return y; }),
@@ -3233,7 +3233,7 @@
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
         ${NexaShape.sizeRows({ w: r1(o.w), h: r1(o.h), crop: o.crop }, { unit: "mm", ed: "page", kind: "image", attr: sizeAttr, picture: true, nat: objNat(o.id) })}
         ${ordRow(o.id)}${NexaShape.alignRow({ ...pageAlignOpt(o.id), attr: (how) => `data-po-al="${how}"` })}
-        ${NexaShape.rotRow(o, { rot: 'data-pn="rot"' })}
+        ${NexaShape.rotRow(o, { rot: 'data-pn="rot"', disabled: !NexaShape.canTurn(o) })}
         ${NexaShape.rows(o, { kind: "image", tokens: [["accent", "강조"]], only: ["border"] })}${NexaShape.rows(o, { kind: "image", only: ["effect", "crop", "opacity"] })}${NexaShape.rows(o, { kind: "image", only: ["shadow", "alt"] })}
         <label>배치</label>${seg("po-place", PLACES, placeOf(o))}
         ${placeOf(o) === "square" ? `<label>놓는 쪽</label>${seg("po-side", [["left", "왼쪽"], ["right", "오른쪽"]], o.side === "right" ? "right" : "left")}` : ""}
@@ -3248,7 +3248,7 @@
         ${NexaShape.sizeRows({ w: r1(o.w), h: r1(o.h) }, { unit: "mm", ed: "page", kind: box ? "text" : "shape", attr: sizeAttr, lock: isLn ? null : undefined, min: isLn ? 0 : 1, label: isLn ? "가로 × 세로" : "크기" })}
         ${ordRow(o.id)}${NexaShape.alignRow({ ...pageAlignOpt(o.id), attr: (how) => `data-po-al="${how}"` })}
         ${isLn ? `<label>기울기</label><label style="color:inherit"><input type="checkbox" data-pn="flip"${o.flip ? " checked" : ""}> 뒤집기(↗)</label>` : ""}
-        ${isLn ? "" : NexaShape.rotRow(o)}${NexaShape.rows(o, { unit: "mm", tokens: [["accent", "강조"]], shape: SHAPES, shapeGroups: SHAPE_GROUPS, mixed: NexaShape.mixedOf(peers), no: ["rot"] })}
+        ${isLn ? "" : NexaShape.rotRow(o, { disabled: !shapePeers(o.id).some(NexaShape.canTurn) })}${NexaShape.rows(o, { unit: "mm", tokens: [["accent", "강조"]], shape: SHAPES, shapeGroups: SHAPE_GROUPS, mixed: NexaShape.mixedOf(peers), no: ["rot"] })}
         ${box ? `<label>글 세로 정렬</label>${seg("po-va", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], o.valign === "middle" || o.valign === "bottom" ? o.valign : "top")}` : ""}
         <label>글과의 관계</label>${seg("po-z", [["", "글 앞"], ["behind", "글 뒤"]], o.z === "behind" ? "behind" : "")}
         <div class="full"><button class="chip sm" data-po-more="1" data-nx-keep="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div></div></div>`;
@@ -3635,7 +3635,7 @@
       { id: "help", group: "도움말", label: "단축키 도움말", key: "F1", kw: "help shortcuts 단축키", run: () => NexaKeys.show() },
     ];
     const lkIds = S.obj ? (OBJ && OBJ.selection().includes(S.obj) ? OBJ.selection() : [S.obj]).filter((x) => objAt(x)) : [];
-    const flIds = lkIds.filter((x) => !lined(objAt(x)) && !objLocked(x));  // 뒤집을 수 있는 것(닫힌 도형 · 글 상자 · 그림 - 선 · 화살표 · 잠긴 것 뺌 · 0.26.59)
+    const flIds = lkIds.filter((x) => NexaShape.canTurn(objAt(x)));  // 뒤집을 수 있는 것(닫힌 도형 · 글 상자 · 그림 - 선 · 화살표 · 잠긴 것 뺌 · 0.26.59)
     return [...ins, ...cmds, ...NexaShape.alignCommands({ ...pageAlignOpt(S.obj), group: "개체" }),
       NexaShape.lockCommand({ n: lkIds.length, on: !!S.obj && objLocked(S.obj), run: () => objLock(S.obj) }),
       ...NexaShape.flipCommands({ n: flIds.length, run: (k) => changeObjs(flIds, (x) => NexaShape.apply(x, "flip" + k, "toggle")) })];  // 뒤집기(0.26.59 - 고른 것마다 제자리에서 · 세 편집기 같은 id flipH · flipV) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개)

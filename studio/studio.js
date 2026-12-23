@@ -803,6 +803,8 @@
   const fillLabel = (v) => !v ? "없음" : typeof v === "object" ? "그라데이션·투명도 (요소 JSON 에서 고침)" : v;
   // 서식 줄 - 요소 종류마다 자주 쓰는 설정을 바로 고친다(속성 탭과 같은 값). 종류별 "종류" 선택 → 글자 → 면·테두리/종류별 설정 → 공통(링크·그림자·회전) → 복제·삭제·잠금·위치·메모
   const ROTATABLE = (x) => !isLine(x) && !["table", "plan-table", "table-obj", "bullets", "code", "plan"].includes(x.type);
+  /** 회전 · 뒤집기 대상(0.26.59) - 돌릴 수 있는 종류이고 잠기지 않은 요소. 패널 회전 칸 · ⇋⇅ 단추 · 서식 줄 ↻ ▾ · 오른쪽 메뉴 · 기능 찾기가 모두 이 판정(여럿 중 잠긴 것 · 선 · 표는 건너뛴다) */
+  const TURNABLE = (x) => ROTATABLE(x) && !x.locked;
   const hasShadow = (x) => hasFill(x) || x.type === "image";
   // 서식 복사(🖌) - 요소 종류마다 "서식"으로 치는 키. 복사한 뒤 다른 요소를 클릭하면 같은 종류의 키만 옮긴다(없는 값은 지움). Ctrl+Shift+C / Ctrl+Shift+V 도 같다
   const STYLE_KEYS = (x) => {
@@ -976,8 +978,10 @@
     o.face = f; if (o !== x) delete x.face;
   }
   const FONT_PICK_TYPES = (x) => TEXTY.has(x.type) || x.type === "table" || x.type === "table-obj" || x.type === "bullets";
+  /** 바꿀 대상 = 고른 요소 가운데 잠기지 않은 것(+ ok 판정) - mutate(서식 줄 · 메뉴) · 속성 패널 칸(data-k) · 묶음 단추(.seg)가 모두 이 함수로(여럿 중 일부만 잠겨도 잠긴 것은 건너뛴다 · 0.26.59). 잠금 토글은 예외(toggleLock) */
+  const editEls = (ok) => selEls().filter((x) => !x.locked && (!ok || ok(x)));
   function mutate(fn, ok) {
-    const els = selEls().filter((x) => !ok || ok(x)); if (!els.length) return;
+    const els = editEls(ok); if (!els.length) return;  // 바꿀 대상 = 고른 것 중 잠기지 않은 것(editEls · 0.26.59 - 서식 줄 단추 · 색 · 메뉴가 모두 이 길)
     snapshot(); for (const el of els) { fn(el); if (isLine(el)) Object.assign(el, Render.lineBox(el)); } afterChange();
   }
   const hasFill = (x) => ["rect", "ellipse", "pill", "text", "plan", "shape"].includes(x.type);
@@ -1165,8 +1169,8 @@
       bind: (n) => { const i = n.querySelector("[data-lk]"); n.querySelector("[data-lapply]").onclick = () => { const v = i.value; closeMenu(); mutate((x) => setProp(x, "link", v), (x) => !isLine(x)); }; i.addEventListener("keydown", (ev) => { if (ev.key === "Enter") n.querySelector("[data-lapply]").click(); ev.stopPropagation(); }); setTimeout(() => i.focus(), 20); } },
       "-", { label: "링크 지우기", disabled: !el.link, act: () => mutate((x) => { delete x.link; }, (x) => !isLine(x)) }]);
     if (f === "rot") openMenu(t, [  // 회전 · 뒤집기 항목 = 공용(NexaShape.rotItems - 개체 오른쪽 메뉴 · 페이지 · 시트와 같은 문구 · 차례 · 그림) · 뒤집기 = 고른 요소마다 제자리에서
-      ...NexaShape.rotItems(+el.rot || 0, (v) => mutate((x) => setProp(x, "rot", v), ROTATABLE), (d) => mutate((x) => setProp(x, "rot", (((+x.rot || 0) + d) % 360 + 360) % 360), ROTATABLE),
-        { h: !!el.flipH, v: !!el.flipV, act: (k) => mutate((x) => { if (x["flip" + k]) delete x["flip" + k]; else x["flip" + k] = true; }, ROTATABLE) }),
+      ...NexaShape.rotItems(+el.rot || 0, (v) => mutate((x) => setProp(x, "rot", v), TURNABLE), (d) => mutate((x) => setProp(x, "rot", (((+x.rot || 0) + d) % 360 + 360) % 360), TURNABLE),
+        { h: !!el.flipH, v: !!el.flipV, act: (k) => mutate((x) => { if (x["flip" + k]) delete x["flip" + k]; else x["flip" + k] = true; }, TURNABLE) }),
     ]);
     // 투명도 줄 - 채움 · 테두리 · 선 색만(글자색에는 없다 - 고른 요소에 글자 요소가 섞이면 끈다)
     if (f === "color") { const cs = selEls().filter(hasColor), lineOnly = cs.length > 0 && cs.every(isLine); palette(t, el.color, false, (c) => mutate((x) => { x.color = c; }, hasColor), lineOnly); }
@@ -1209,7 +1213,7 @@
   /** 잠금 켜고 끄기 - 고른 요소 모두 · 주 선택의 반대로(서식 줄 🔒 · 속성 패널 자물쇠 · 메뉴 · 기능 찾기가 같이 쓴다 · 실행 취소 한 단계) */
   function toggleLock() {
     const el = selEl(); if (!el) return;
-    const on = !el.locked; mutate((x) => { if (on) x.locked = true; else delete x.locked; });
+    const on = !el.locked, els = selEls(); snapshot(); for (const x of els) { if (on) x.locked = true; else delete x.locked; } afterChange();  // 잠금 토글은 잠긴 것도 대상(mutate = editEls 는 잠긴 것을 빼므로 따로)
     toast(on ? "잠갔습니다 - 옮기기·크기·지우기를 막습니다" : "잠금을 풀었습니다");
   }
   // ---------------------------------------------------------------- 오른쪽 클릭 메뉴
@@ -1254,7 +1258,7 @@
     ];
     const shaped = (x) => hasFill(x) || isLine(x);  // 채움·선 항목을 내는 종류(상자 · 원 · 칩 · 글자 · 도형 · 선 · 화살표)
     const objItems = NexaShape.menu(toShape(el), {
-      title: isMulti() ? `요소 ${n}개` : `${word} ${el.id}`, kind: selEls().every(shaped) ? "shape" : "image", rotate: selEls().every(ROTATABLE),
+      title: isMulti() ? `요소 ${n}개` : `${word} ${el.id}`, kind: selEls().every(shaped) ? "shape" : "image", rotate: selEls().some(TURNABLE),  // 회전 · 뒤집기 묶음 = 대상이 하나라도 있으면(잠긴 것 · 선 · 표는 set · fromShape · 공용 canTurn 이 건너뛴다)
       set: (fn) => mutate((x) => fromShape(x, fn(toShape(x))), (x) => !x.locked),  // 고른 요소 모두에(잠긴 것은 빼고)
       dup: () => dupEl(), del: lk ? null : () => delEl(), order: zorder, align: NexaShape.alignMenu(slideAlign()), extra, locked: lk, lock: () => toggleLock(),  // 잠금 / 잠금 풀기(0.26.58 - 페이지 · 시트와 같은 자리)
       props: () => switchTab("props"),  // 속성… = 옆 패널 속성 탭(페이지 · 시트 개체 메뉴와 같은 끝 항목 · 패널을 접었으면 편다)
@@ -1570,7 +1574,7 @@
     const alRow = NexaShape.alignRow({ ...slideAlign(), attr: (k) => `data-alg="${k}"` });  // 맞춤 6 + 간격 같게 2 = 공용 줄(0.26.57 · 하나 = 슬라이드 기준 · 둘 이상 = 묶음 기준 · data-alg 선택자 그대로 · 실행 = alignDo)
     h += `<h3>위치·크기 <span class="hint">px · 슬라이드 1280×720</span></h3>${grid(isLine(el) ? ["x1", "y1", "x2", "y2"] : ["x", "y"])}
       <div class="pp" style="margin-top:6px">${szRows}${NexaShape.orderRow({ attr: (how) => `data-z="${how}"`, can: zCan })}${alRow}</div>
-      ${!isLine(el) && !["table", "plan-table", "table-obj", "bullets", "code", "plan"].includes(el.type) ? `<div class="row" style="margin-top:6px"><label>회전(°)</label>${NexaShape.rotRow(el, { bare: true, rot: 'data-k="rot"', flip: (k) => `data-flip="${k}"`, mixed: mixedBy((x) => +x.rot || 0), title: "시계 방향, 중심 기준 - PPT 와 같다" })}</div>` : ""}</div>`;  // 회전 · 뒤집기 한 줄 = 공용(NexaShape.rotRow - 세 편집기 같은 꼴 · 선택자 data-k="rot" · data-flip 그대로)
+      ${!isLine(el) && !["table", "plan-table", "table-obj", "bullets", "code", "plan"].includes(el.type) ? `<div class="row" style="margin-top:6px"><label>회전(°)</label>${NexaShape.rotRow(el, { bare: true, rot: 'data-k="rot"', flip: (k) => `data-flip="${k}"`, mixed: mixedBy((x) => +x.rot || 0), disabled: !selEls().some(TURNABLE), title: "시계 방향, 중심 기준 - PPT 와 같다" })}</div>` : ""}</div>`;  // 회전 · 뒤집기 한 줄 = 공용(NexaShape.rotRow - 세 편집기 같은 꼴 · 선택자 data-k="rot" · data-flip 그대로)
     if (TEXTY.has(el.type)) {
       h += `${el.type === "text" ? `<div class="row" style="margin:0 0 6px"><button class="chip sm" data-conv="bullets" title="줄마다 항목인 글머리 목록으로 바꿉니다(앞에 공백 두 칸 = 하위 항목, 글 앞의 번호·기호는 자동 감지)">≡ 글머리 목록으로 바꾸기</button></div>` : ""}<div class="sec"><h3>글자 <span class="hint" style="cursor:help" title="인라인 표기(겹쳐 쓸 수 있다): **굵게** · ==강조== · [[토큰|색]] · __밑줄__ · *기울임* · ~~취소~~ · ^{위}_{아래} · [[bg:토큰|형광]] · [[link:url|글]]·[[link:#3|글]] · {page}">**굵게** · ==강조== · [[토큰|색]] … ⓘ</span></h3><textarea data-k="text" style="min-height:70px;font-family:var(--font);font-size:13px">${esc(el.text || "")}</textarea>
         <div class="row"><label>크기</label>${szNum("size", el)}${mixedBy(boldOf) ? mixTag("bold") : ""}<span class="seg" data-k="bold" style="margin-left:auto"><button data-v="0" class="${boldOf(el) || mixedBy(boldOf) ? "" : "on"}">보통</button><button data-v="1" class="${boldOf(el) && !mixedBy(boldOf) ? "on" : ""}" style="font-weight:700">굵게</button></span></div>
@@ -1776,7 +1780,7 @@
     if (t.dataset.k) {  // 다중 선택이면 공통 속성으로 - 같은 종류 요소 모두(위치·크기·잠금은 선이 아닌 모든 요소). 글자 내용은 주 선택만
       const k = t.dataset.k, v = t.type === "checkbox" ? t.checked : t.dataset.pt && +t.value > 0 ? ptPx(+t.value) : t.value;  // data-pt = 공용 크기 칸(pt) → 저장은 px
       const geo = ["x", "y", "w", "h"].includes(k), all = k === "locked";
-      const targets = k === "text" ? [el] : selEls().filter((x) => x === el || all || (geo ? !isLine(x) && !isLine(el) : x.type === el.type));
+      const targets = (k === "text" ? [el] : selEls()).filter((x) => all || !x.locked).filter((x) => x === el || all || (geo ? !isLine(x) && !isLine(el) : x.type === el.type)).filter((x) => k !== "rot" || TURNABLE(x));  // 회전 = 잠긴 것 · 돌릴 수 없는 것은 건너뛴다(0.26.59)
       const keep = (k === "w" || k === "h") && +v > 0 && t.closest(".nx-sz") && t.closest(".nx-sz").querySelector(".nx-lock input:checked");  // 크기 묶음 🔗 비율 고정 - 요소마다 지금 비율로 다른 쪽도(한 번에 · 실행 취소 한 단계)
       const lwv = (x) => (t.dataset.lwpt && v !== "" && +v > 0 ? NexaShape.lwPx(+v, typeof x[k] === "number" ? x[k] : undefined) : v);  // data-lwpt = 굵기 칸(pt) → 저장은 px(요소마다 - 같은 pt 면 옛 값 그대로 · 0.26.58)
       targets.forEach((x) => { const n = keep && NexaShape.lockedSize({ w: x.w, h: x.h }, k, +v, { digits: 0, min: 1 }); if (n) { setProp(x, "w", n.w); setProp(x, "h", n.h); } else setProp(x, k, lwv(x)); });
@@ -2470,7 +2474,7 @@
     if (b.dataset.lineno && el) { const on = b.dataset.lineno === "1"; mutate((x) => { if (on) delete x.lineNo; else x.lineNo = false; }, (x) => x.type === "code"); return; }
     if (b.dataset.copy === "code" && el) { copyText(el.text || ""); return; }
     const sg = b.closest(".seg");
-    if (sg && el) { snapshot(); selEls().filter((x) => x === el || x.type === el.type).forEach((x) => setProp(x, sg.dataset.k, b.dataset.v)); afterChange(); return; }
+    if (sg && el) { const ts = editEls((x) => x === el || x.type === el.type); if (!ts.length) return; snapshot(); ts.forEach((x) => setProp(x, sg.dataset.k, b.dataset.v)); afterChange(); return; }  // 묶음 단추 - 잠긴 것은 건너뛴다(editEls)
     if (b.dataset.z && el) { zorder(b.dataset.z); return; }
     if (b.dataset.alg && el) { alignDo(b.dataset.alg); return; }  // 맞춤 줄(공용 alignRow) - 여럿 고름 맞춤은 위치 조정 메뉴의 alignSel 과 같은 결과(토글을 켜면 슬라이드 기준)
     if (b.dataset.nxs === "natural" && el) { imageNatural(el); return; }  // 크기 묶음의 [원래 크기] = 메뉴의 '원래 크기'(배율 100%)
@@ -2478,7 +2482,7 @@
     if (b.dataset.conv && el) { snapshot(); convertEl(el, b.dataset.conv); afterChange(); return; }
     if (b.dataset.imgpick && el && el.type === "image") { imagePick(el); return; }
     if (b.dataset.mermaid && el && el.type === "image") { mermaidDialog(el); return; }
-    if (b.dataset.flip && el) { snapshot(); const k = "flip" + b.dataset.flip; selEls().forEach((x) => { if (x[k]) delete x[k]; else x[k] = true; }); afterChange(); return; }
+    if (b.dataset.flip && el) { const k = "flip" + b.dataset.flip; mutate((x) => { if (x[k]) delete x[k]; else x[k] = true; }, TURNABLE); return; }  // 뒤집기 - 고른 것마다 제자리에서 · 잠긴 것 · 선 · 표는 건너뛴다(TURNABLE · 대상이 없으면 바꾸지 않는다)
     if (b.dataset.tblop && el && isTbl(el)) { snapshot(); tableOp(el, b.dataset.tblop); afterChange(); return; }
     if (b.id === "applyJson" && el) {
       try {
@@ -3728,7 +3732,7 @@
       { id: "fwd", label: "앞으로", key: "Ctrl+]", kw: "z order forward 순서", disabled: !el, why: WHY_EL, run: () => zorder("fwd") },
       ...NexaShape.alignCommands(slideAlign()),
       NexaShape.lockCommand({ n: edit ? sel : 0, on: sel > 0 && selEls().every((x) => x.locked), run: () => toggleLock() }),
-      ...NexaShape.flipCommands({ n: edit ? selEls().filter((x) => ROTATABLE(x) && !x.locked).length : 0, run: (k) => mutate((x) => { if (x["flip" + k]) delete x["flip" + k]; else x["flip" + k] = true; }, (x) => ROTATABLE(x) && !x.locked) }),  // 뒤집기(0.26.59 - 세 편집기 같은 id flipH · flipV · 고른 것마다 제자리에서) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 고른 것이 조건에 안 맞으면 흐리게 + 까닭)
+      ...NexaShape.flipCommands({ n: edit ? selEls().filter(TURNABLE).length : 0, run: (k) => mutate((x) => { if (x["flip" + k]) delete x["flip" + k]; else x["flip" + k] = true; }, TURNABLE) }),  // 뒤집기(0.26.59 - 세 편집기 같은 id flipH · flipV · 고른 것마다 제자리에서) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 고른 것이 조건에 안 맞으면 흐리게 + 까닭)
       { id: "bwd", label: "뒤로", key: "Ctrl+[", kw: "z order backward 순서", disabled: !el, why: WHY_EL, run: () => zorder("bwd") },
       { id: "modeEdit", label: "편집 모드", key: "E", kw: "edit mode 편집", run: () => setMode("edit") },
       { id: "modePick", label: "선택 모드 (요청 메모)", key: "M", kw: "pick mode 선택 메모", run: () => setMode("pick") },

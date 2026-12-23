@@ -1408,7 +1408,7 @@
   /** 잠긴 그림 · 도형 · 차트(locked: true - 슬라이드 el.locked 와 같은 필드 · 시트 칸 보호의 unlock 과는 다른 것 · 0.26.58) */
   const drawLocked = (id) => !!(drawOf(id) || {}).locked, LOCK_SAY = "잠긴 개체입니다 - 잠금을 풀어야 고칠 수 있습니다";
   /** 뒤집을 수 있는 고른 개체 id(닫힌 도형 · 글 상자 · 그림 - 잠긴 것 · 선 · 화살표 · 차트는 뺀다 · 0.26.59) */
-  const flipIds = () => [...(S.drawSel || [])].filter((id) => { const d = drawOf(id); return !!d && !d.locked && (d.type === "shape" ? !SHAPE_LINES.includes(d.shape) : d.type !== "chart"); });
+  const flipIds = () => [...(S.drawSel || [])].filter((id) => NexaShape.canTurn(drawOf(id)));  // 판정 = 공용 canTurn(패널 · 메뉴 apply · 회전 손잡이와 같은 것)
   /** 좌우(H) · 상하(V) 뒤집기 - 고른 것마다 제자리에서 켜고 끈다(슬라이드와 같다 · 실행 취소 한 단계) - 기능 찾기가 부른다(메뉴 · 패널은 공용 NexaShape.apply) */
   function drawFlip(k) {
     const ids = flipIds(); if (!ids.length) { toast(S.drawSel && S.drawSel.size ? LOCK_SAY : "개체를 고른 뒤 쓸 수 있습니다"); return; }
@@ -1526,7 +1526,7 @@
   function bindDrawRotate() {
     NexaObjects.rotator({
       find: (e) => (e.target.closest ? e.target.closest("#drawHandles .drw-rot") : null),
-      target: () => { if (!S.drawSel || S.drawSel.size !== 1) return null; const id = [...S.drawSel][0], el = drawEl(id), o = drawOf(id); return el && o && (o.type === "shape" ? !SHAPE_LINES.includes(o.shape) : o.type !== "chart") && !o.locked ? { id, el, rot: +o.rot || 0 } : null; },  // 닫힌 도형 · 그림(0.26.59) · 잠긴 개체는 돌리지 않는다
+      target: () => { if (!S.drawSel || S.drawSel.size !== 1) return null; const id = [...S.drawSel][0], el = drawEl(id), o = drawOf(id); return el && NexaShape.canTurn(o) && !o.locked ? { id, el, rot: +o.rot || 0 } : null; },  // 닫힌 도형 · 그림(0.26.59 - 공용 canTurn) · 잠긴 개체는 돌리지 않는다
       show: (t, a) => { t.el.style.transform = drwXf(a, drawOf(t.id)); const box = $("#drawHandles"); if (box) box.style.transform = a ? `rotate(${a}deg)` : ""; },
       commit: (t, a) => mutate(() => { const o = drawOf(t.id); if (!o) return; if (!o.id) o.id = t.id; if (a) o.rot = a; else delete o.rot; }),
       cancel: (t) => { S.drawSel = new Set([t.id]); markDrawings(); renderReqTarget(); },  // Esc - 회전만 그만두고 고르기는 남긴다
