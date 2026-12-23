@@ -2678,7 +2678,7 @@
     const made = [], ids = new Set((S.deck.blocks || []).map((b) => b.id));
     snapshot("format");
     for (const o of data) {
-      const c = JSON.parse(JSON.stringify(o)), y0 = c._top; delete c._top;
+      const c = JSON.parse(JSON.stringify(o)), y0 = c._top; delete c._top; delete c.locked;  // 사본은 잠기지 않는다(공용 pasteRec 이 NexaObjects.unlocked 로 이미 뗀다 · 이 화면 길도 복제 dupObjs · 슬라이드 dupEl 과 같은 규칙)
       c.id = rid("o"); c.x = r1((+o.x || 0) + 2 * n); c.y = r1((+o.y || 0) + 2 * n);
       if (c.anchor && !ids.has(c.anchor) && S.deck.blocks && S.deck.blocks[0]) {
         const at = c.rel === "para" ? anchorAtY(y0) : null;

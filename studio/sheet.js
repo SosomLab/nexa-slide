@@ -1485,7 +1485,7 @@
           for (const [i, d] of [...(sh.drawings || []).entries()]) {
             const id = drawId(d, i); if (!want.has(id)) continue;
             let n = 2, nid = `${id}-${n}`; while (have.has(nid)) nid = `${id}-${++n}`; have.add(nid);
-            sh.drawings.push({ ...clone(d), id: nid, dx: (+d.dx || 0) + 16, dy: (+d.dy || 0) + 16 }); out.push(nid);  // 복제 거리 = 격자(8px) 두 칸(DR-P30 - 세 화면 같은 규칙)
+            sh.drawings.push({ ...NexaObjects.unlocked(d), id: nid, dx: (+d.dx || 0) + 16, dy: (+d.dy || 0) + 16 }); out.push(nid);  // 복제 거리 = 격자(8px) 두 칸(DR-P30 - 세 화면 같은 규칙)
           }
           growDraws(sh, out);
         });
@@ -1497,7 +1497,7 @@
         const sh = sheet(), have = new Set((sh.drawings || []).map(drawId)), out = [];
         mutate(() => {
           sh.drawings = sh.drawings || [];
-          for (const { id, d } of data) { let k = 2, nid = `${id}-${k}`; while (have.has(nid)) nid = `${id}-${++k}`; have.add(nid); sh.drawings.push({ ...clone(d), id: nid, dx: (+d.dx || 0) + 16 * n, dy: (+d.dy || 0) + 16 * n }); out.push(nid); }
+          for (const { id, d } of data) { let k = 2, nid = `${id}-${k}`; while (have.has(nid)) nid = `${id}-${++k}`; have.add(nid); sh.drawings.push({ ...NexaObjects.unlocked(d), id: nid, dx: (+d.dx || 0) + 16 * n, dy: (+d.dy || 0) + 16 * n }); out.push(nid); }  // 사본은 잠기지 않는다(공용 pasteRec 이 이미 떼지만 이 화면 길도 같은 함수)
           growDraws(sh, out);  // 이 화면 · 다른 탭에서 복사 · 잘라 붙인 개체
         });
         S.drawSel = new Set(out); markDrawings(); renderReqTarget(); return out;

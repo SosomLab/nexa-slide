@@ -114,6 +114,7 @@
       return `<div class="sec" data-dsec="1"><h3>${word} ${list.length}개${NexaShape.lockBtn(list.every(([, d]) => !!d.locked))}</h3><div class="hint" style="margin-bottom:8px">${list.map(([id]) => `<code>${esc(id)}</code>`).join(" · ")}</div><div class="pp">
           ${NexaShape.sizeRows({ w: same("w"), h: same("h") }, { unit: "px", ed: "sheet", lock: null, min: 8, attr: (k) => `data-d="${k}"`, mixed: ["w", "h"].filter((k) => same(k) === "") })}
           <label>순서</label>${ord}
+          ${((t) => NexaShape.rotRow(t[0] || list[0][1], { disabled: !t.length, mixed: t.length > 1 && t.some((d) => (+d.rot || 0) !== (+t[0].rot || 0)) }))(list.map(([, d]) => d).filter(NexaShape.canTurn))}
           ${shapeGroup(list) ? NexaShape.rows(list[0][1], { unit: "px", no: ["rot", "radius", "falpha", "lalpha"], mixed: NexaShape.mixedOf(list.map(([, d]) => d)) }) : ""}</div>
         <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="req">고른 ${list.length}개에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
     }
@@ -441,7 +442,7 @@
     pp.addEventListener("change", onPropsChange);
     // 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자)과 그림의 테두리 · 그림자 칸 - 칸과 규칙은 공용(nexa-shape.js - 페이지 도형 · 그림 개체와 같은 것). 여기는 저장만(고른 도형·그림 하나 · 실행 취소 한 단계)
     NexaShape.bind(pp, {
-      target: () => { const l = selDraws(); return (l.length === 1 && (l[0][1].type === "shape" || NexaShape.canBorder(l[0][1]))) || shapeGroup(l) ? l[0][0] : null; },  // 여럿 = 같은 무리 도형 - set(drawEdit)이 고른 것 모두에 적용
+      target: (el) => { const l = selDraws(); if (l.length > 1 && el && el.closest && el.closest(".nx-rotrow")) { const t = l.find(([, d]) => NexaShape.canTurn(d)); return t ? t[0] : null; } return (l.length === 1 && (l[0][1].type === "shape" || NexaShape.canBorder(l[0][1]))) || shapeGroup(l) ? l[0][0] : null; },  // 여럿 = 같은 무리 도형 - set(drawEdit)이 고른 것 모두에 적용  · 여럿 고름의 회전 · 뒤집기 줄(rotRow) = 고른 것 모두에(set = drawEdit 가 잠긴 것을 빼고 공용 apply 의 canTurn 이 선 · 차트를 뺀다 · 0.26.59)
       set: (id, fn) => drawEdit((d) => { const n = fn(d); for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),
       locked: (id) => X().drawLocked(id),  // 잠긴 개체 - 공용 칸이 고치지 않는다(0.26.58)
       groups: (k) => (k === "shc" || !N().colorGroups ? {} : N().colorGroups()),  // 테마 색 묶음 = 시트 테마 팔레트를 #hex 로(공용 어댑터) · 채움 · 선 · 테두리 색 창은 투명도 줄까지(NexaShape.bind)

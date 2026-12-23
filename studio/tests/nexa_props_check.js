@@ -342,5 +342,34 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
   eq("슬라이드 잠금 토글 - 잠긴 것도 대상(첫 요소가 안 잠겼으면 모두 잠금)", R.lock(), [true, true, true]);
   eq("슬라이드 회전 칸(data-k=rot · 여럿) - 종류와 무관하게 TURNABLE 전부(도형 + 그림)에 같은 각도 · 잠긴 것 · 선 · 표는 그대로", R.rot(), [30, 30, undefined, undefined, undefined]);
 }
+// ---- 13. 0.26.59 보완 - 새로 생긴 사본은 잠기지 않는다(공용 NexaObjects.unlocked · 세 편집기 붙여넣기 · 복제) · 시트 여럿 고름 회전 · 뒤집기 줄
+{
+  const st = read("studio.js"), pg = read("page.js"), sj = read("sheet.js"), sd = read("sheetside.js"), ob = read("nexa-objects.js");
+  const src = [{ id: "g", type: "group", locked: true, children: [{ id: "c", type: "rect", locked: true }] }, { id: "s1", d: { type: "image", src: "a.png", locked: true, crop: [0, 0, 0, 0] } }];
+  const u = O.unlocked(src);
+  eq("unlocked - 깊은 사본에서 locked 를 모두 뗀다(묶음 자식 · 시트 {id, d}) · 원본은 그대로 · 다른 값은 그대로", [J(u), src[0].locked, src[1].d.locked, O.unlocked(null), O.unlocked(3)],
+    [J([{ id: "g", type: "group", children: [{ id: "c", type: "rect" }] }, { id: "s1", d: { type: "image", src: "a.png", crop: [0, 0, 0, 0] } }]), true, true, null, 3]);
+  eq("세 편집기 붙여넣기 · 복제 길 - pasteRec 의 unlocked · 페이지 objPaste · 시트 paste · duplicate · 슬라이드 dupEl(붙여넣기도 dupEl)",
+    [/data = unlocked\(mine \? CLIP\.data : rec\.data\)/.test(ob), (ob.match(/pasteForeign\(unlocked\(/g) || []).length, /const c = JSON\.parse\(JSON\.stringify\(o\)\), y0 = c\._top; delete c\._top; delete c\.locked;/.test(pg), (sj.match(/\.\.\.NexaObjects\.unlocked\(d\), id: nid/g) || []).length,
+      /const c = clone\(el\); c\.id = newElId\(s\); delete c\.locked;/.test(st), /paste: \(data, n\) => dupEl\(data, 16 \* n\)/.test(st), /c\.id = rid\("o"\); delete c\.locked;/.test(pg)], [true, 2, true, 2, true, true, true]);
+  // 시트 여럿 고름 - 순서 아래 rotRow(대상 = canTurn · 섞임 · 대상 없으면 끔) · 패널 단추가 고른 것 모두에(bind target)
+  const ex = (sd.match(/\$\{\(\(t\) => NexaShape\.rotRow\([^\n]*\)\)\(list\.map\(\(\[, d\]\) => d\)\.filter\(NexaShape\.canTurn\)\)\}/) || [""])[0].slice(2, -1);
+  const mk = (list) => new Function("NexaShape", "list", `return ${ex};`)(S, list);
+  const m1 = mk([["a", { type: "shape", shape: "rect", rot: 30 }], ["b", { type: "image", rot: 0 }], ["c", { type: "shape", shape: "line" }], ["d", { type: "shape", shape: "rect", locked: true, rot: 90 }]]);
+  const m2 = mk([["c", { type: "shape", shape: "line" }], ["d", { type: "shape", shape: "rect", locked: true }]]);
+  const m3 = mk([["a", { type: "shape", shape: "rect", rot: 45, flipH: true }], ["b", { type: "image", rot: 45 }]]);
+  eq("시트 여럿 고름 rotRow - 순서 아래 · 대상(잠기지 않은 도형 · 그림) 회전이 다르면 섞임 · 대상 없으면 칸 · 단추 끔 · 같으면 그 값",
+    [/<label>순서<\/label>\$\{ord\}\n\s*\$\{\(\(t\) => NexaShape\.rotRow/.test(sd), /placeholder="섞임" data-mixed="rot"/.test(m1), /data-ns="rot" disabled/.test(m2) && /data-ns="flipH" data-v="toggle" disabled/.test(m2), /value="45"/.test(m3) && /nx-flip-b on" data-ns="flipH"/.test(m3), /disabled/.test(m1)],
+    [true, true, true, true, false]);
+  const tg = (sd.match(/target: \(el\) => \{ const l = selDraws\(\); if \(l\.length > 1 && el && el\.closest && el\.closest\("\.nx-rotrow"\)\) \{ const t = l\.find\(\(\[, d\]\) => NexaShape\.canTurn\(d\)\); return t \? t\[0\] : null; \}/) || [""])[0];
+  const pick = new Function("NexaShape", "selDraws", "el", `const f = { ${tg} return "old"; } }; return f.target(el);`);
+  const inRow = { closest: (s) => (s === ".nx-rotrow" ? {} : null) };
+  eq("시트 여럿 고름 - 회전 · 뒤집기 줄의 칸 · 단추는 대상 하나를 넘겨 set(drawEdit)이 고른 것 모두에 · 대상이 없으면 아무것도 안 함 · 다른 칸은 전과 같은 판정",
+    [pick(S, () => [["c", { type: "shape", shape: "line" }], ["a", { type: "shape", shape: "rect" }]], inRow), pick(S, () => [["c", { type: "shape", shape: "line" }], ["d", { shape: "rect", locked: true }]], inRow), pick(S, () => [["a", {}], ["b", {}]], { closest: () => null })],
+    ["a", null, "old"]);
+  // 적용 결과(drawEdit 과 같은 규칙: 잠긴 것 빼고 공용 apply) - 잠긴 것 · 선 · 차트는 그대로
+  const all = [{ type: "shape", shape: "rect" }, { type: "image" }, { type: "shape", shape: "line" }, { type: "chart" }, { type: "shape", shape: "rect", locked: true }];
+  eq("시트 여럿 고름 뒤집기 · 회전 적용 - 도형 · 그림만 flipH · rot 30", [all.map((d) => (d.locked ? d : S.apply(d, "flipH", "toggle")).flipH || false), all.map((d) => (d.locked ? d : S.apply(d, "rot", 30)).rot || 0)], [[true, true, false, false, false], [30, 30, 0, 0, 0]]);
+}
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
 if (bad) process.exit(1);

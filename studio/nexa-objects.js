@@ -28,6 +28,13 @@
   // 클립보드 까닭 알림의 뒤따르는 줄(NexaClip.notice - 열쇠를 매번 새로 · 결과 알림이 보인 뒤에 뜬다 · bump 로 미뤄짐)로. 까닭 알림 길이 없으면 전처럼 바로 토스트
   let afterSeq = 0;
   const afterSay = (msg, toast) => { if (!msg) return false; const c = root.NexaClip; if (c && c.notice && c.notice("pasteAfter:" + (++afterSeq), msg)) return true; if (toast) toast(msg, 4000); return !!toast; };
+  /** 새로 생긴 사본은 잠기지 않는다(0.26.59 - 세 편집기 한 규칙): 붙여넣기 · 잘라 붙이기 · 다른 작업 공간 붙이기 · 복제의 자료(개체 · 묶음 자식 · 시트 {id, d})에서 locked 를 모두 뗀 깊은 사본. 자료가 아니면 그대로 */
+  function unlocked(x) {
+    if (Array.isArray(x)) return x.map(unlocked);
+    if (!x || typeof x !== "object") return x;
+    const y = {}; for (const k of Object.keys(x)) if (k !== "locked") y[k] = unlocked(x[k]);
+    return y;
+  }
   let CLIP = null;  // 개체 클립보드(이 화면 안) - { id, kind, ws, data: 화면이 준 사본, portable: 공용 모형, plain: 글, n: 붙인 횟수, mark: 옛 표식 글 } · 같은 것을 nexa-clip.js 가 localStorage 에도 둔다
   const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
   const snap = (v, grid) => (grid > 0 ? Math.round(v / grid) * grid : v);
@@ -600,7 +607,7 @@
       const mine = !!(CLIP && CLIP.id === rec.id), n = mine ? ++CLIP.n : (seen[rec.id] = (seen[rec.id] || 0) + 1), c = C();
       const here = mine || !c || rec.ws === c.WS();
       let made = [];
-      const same = rec.kind === (o.kind || ""), data = mine ? CLIP.data : rec.data;
+      const same = rec.kind === (o.kind || ""), data = unlocked(mine ? CLIP.data : rec.data);  // 사본은 잠기지 않는다(unlocked - 잘라 붙이기 · 다른 작업 공간도 같은 자료)
       // 다른 작업 공간의 원본에 그림이 없는가(화면의 o.assets 로 본다) - 칸 일부 복사는 그림이 없을 때만 그대로 받는다(F5)
       const noPics = () => { try { const a = o.assets ? o.assets(JSON.parse(JSON.stringify(data))) : null; return !!a && !(a.pics || []).length && !(a.links || []).length; } catch (e) { return false; } };
       // 일부 복사(표 칸)를 받을 자리(고른 칸)가 있으면 그 자리에 - 화면이 받았으면(true) 새 개체로 붙이지 않는다
@@ -623,13 +630,13 @@
           (here ? Promise.resolve({ list: list0, lost: 0 }) : c.localize(list0, rec, o.api))
             .then((r) => (charts ? c.svgPics(r.list, o.api).then((s) => ({ list: s.list, lost: r.lost, n: s.n })) : { ...r, n: 0 }))
             .then((r) => {
-              const m = o.pasteForeign(r.list, n, rec) || []; if (m.length) select(m);
+              const m = o.pasteForeign(unlocked(r.list), n, rec) || []; if (m.length) select(m);
               const say = [...(r.n ? [`차트 ${r.n}개는 그림으로 붙였습니다`] : []), ...(r.lost ? [`그림 ${r.lost}개는 가져오지 못했습니다`] : [])];
               afterSay(say.join(" · "), o.toast);
             });
           return [];
         }
-        made = o.pasteForeign(c && c.clean ? c.clean(rec.portable) : rec.portable, n, rec) || [];
+        made = o.pasteForeign(unlocked(c && c.clean ? c.clean(rec.portable) : rec.portable), n, rec) || [];
       } else if (o.toast) o.toast("다른 화면에서 복사한 개체라 여기에는 붙일 수 없습니다", 3500);
       if (made.length) select(made);
       return made;
@@ -747,6 +754,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, afterSay, snap, axisLock, inBox, bounds, align, distribute, alignWhy, alignPlan, targetsOf, rotBox, nearTargets, lineSpan, gapSnap, resizeSnap, guideHtml, guidesOn, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, naturalSize, scaleOf, sizeAtScale, guideSnap, attach, rotAngle, rotator, lineEnds, lineRect, moveEnd, headSwap, textKey, textResult };
+  root.NexaObjects = { HANDLES, afterSay, unlocked, snap, axisLock, inBox, bounds, align, distribute, alignWhy, alignPlan, targetsOf, rotBox, nearTargets, lineSpan, gapSnap, resizeSnap, guideHtml, guidesOn, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, naturalSize, scaleOf, sizeAtScale, guideSnap, attach, rotAngle, rotator, lineEnds, lineRect, moveEnd, headSwap, textKey, textResult };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);
