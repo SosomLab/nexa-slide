@@ -9,6 +9,7 @@
 #                    · 여럿 고름 = 저마다 제자리(x · y · w · h 그대로) · 잠긴 개체 = 단추 꺼짐 · 기능 찾기 꺼짐 · 실행 취소 한 번 = 한 단계
 #                    · 두 번 누르면 키가 없어짐(NexaShape.apply / studio.js 모두 delete - false 를 남기지 않는다)
 #   페이지 - 옆으로 흐름(square) 그림을 뒤집어도 문단의 글 줄 자리 · 높이 그대로(쪽 기준 상대 좌표)
+#   슬라이드 섞어 고름(⑤-1~5 · 잠긴 도형 · 선 · 도형 · 그림) - ⇋ · 회전 칸 · 서식 줄 ↻ · 폭 칸 · 글자색 → 잠긴 것은 그대로 · 선은 뒤집기 · 회전 없음 · 실행 취소 한 번 = 한 단계
 #   선 - 뒤집기 단추 없음(.nx-flip-b 0 · .nx-rotrow 없음) · 저장 JSON 에 flipH · flipV 없음
 #   메뉴 - 오른쪽 클릭 메뉴 '좌우 뒤집기' · '상하 뒤집기'(회전 묶음 · svg.nx-fl-i) · Alt+Q '뒤집기' → 두 항목(id flipH · flipV)
 #   저장 JSON(/api/deck/<id>) - flipH · flipV · rot 가 기대 그대로(없어야 할 키는 아예 없음)
@@ -182,7 +183,47 @@ return (r.a&&r.b&&r.c&&J(r.s1)===J([true,'-'])&&J(r.s2)===J([true,true])&&J(r.s3
   &&J(r.u1)===J([true,true])&&J(r.u2)===J([true,'-'])&&J(r.u3)===J(['-','-'])&&J(r.g1)===J(r.g0))||J(r);"""
 
 
-# ---------------------------------------------------------------- 슬라이드
+# ---------------------------------------------------------------- 슬라이드 - 섞어 고름(잠긴 LK · 선 LN · 도형 R1(주 선택) · 그림 IM) - 0.26.59 보완(TURNABLE · editEls)
+#   기대는 studio.js 그대로: 뒤집기 · 서식 줄 ↻ = mutate(TURNABLE) → R1 · IM / 패널 회전 칸(data-k=rot) = 안 잠긴 것 중 주 선택과 같은 종류 + TURNABLE → R1 만(IM 은 image)
+#   패널 폭(data-k=w · geo) = 안 잠긴 것 중 선이 아닌 것 → R1 · IM / 서식 줄 글자색 = mutate(hasColor) → R1 · LN(선 색) - IM 은 색 없음 / LK 는 어느 것에도 그대로
+MIXPRE = r"""await base(1); const ok=await pickEls(['R1','LK','LN','IM']); blur(); return (ok&&S.sel==='R1'&&J(SELS())===J(['IM','LK','LN','R1'])&&E('LK').locked===true)||J({ok,sel:S.sel,s:SELS()});"""
+MIXH = r"""const IDS=['R1','IM','LK','LN']; const SNAP=()=>IDS.map(id=>J(E(id))); const s0=SNAP(); const PK=(id,k)=>{ const e=E(id)||{}; return (k in e)?e[k]:'-'; };
+const same=(id)=>J(E(id))===s0[IDS.indexOf(id)]; const r={};
+"""
+MIXEND = r"""await undo(); r.back=J(SNAP())===J(s0);
+"""
+
+
+def mixed_steps(a):
+    return [
+        step(a, "⑤-1 섞어 고름(R1 주 · LK 잠김 · LN 선 · IM 그림) → 패널 ⇋ → R1 · IM 만 flipH · LK 통째로 그대로 · LN 통째로 그대로(flipH · flipV 없음) · 실행 취소 한 번 → 넷 다 처음",
+             MIXH + r"""r.dis=FST(P()); r.ok=await fl('H'); r.f=IDS.map(id=>HASF(E(id))); r.lk=same('LK'); r.ln=same('LN');
+""" + MIXEND + r"""return (r.ok&&J(r.f)===J([[true,'-'],[true,'-'],['-','-'],['-','-']])&&r.lk&&r.ln&&r.back)||J(r);""",
+             pre=MIXPRE),
+        step(a, "⑤-2 섞어 고름 → 패널 회전 칸(input[data-k=rot]) 30 → R1.rot 30 만(패널 칸 = 주 선택과 같은 종류 · IM 은 image 라 그대로) · LK · LN · IM 통째로 그대로 · 실행 취소 한 번 → 처음",
+             MIXH + r"""const i=q('#tab-props .nx-rotrow input[data-k="rot"]'); if(!i) return 'no rot input'; r.dis=i.disabled; i.value='30'; i.dispatchEvent(new Event('change',{bubbles:true})); await w(450); blur();
+r.rot=IDS.map(id=>PK(id,'rot')); r.im=same('IM'); r.lk=same('LK'); r.ln=same('LN');
+""" + MIXEND + r"""return (!r.dis&&J(r.rot)===J([30,'-','-','-'])&&r.im&&r.lk&&r.ln&&r.back)||J(r);""",
+             pre=MIXPRE),
+        step(a, "⑤-3 섞어 고름 → 서식 줄 ↻ ▾(#ftb [data-f=rot]) → '오른쪽으로 15°' → R1 · IM rot 15 · LK · LN 통째로 그대로 · 실행 취소 한 번 → 처음",
+             MIXH + r"""const b=q('#ftb [data-f="rot"]'); if(!b) return 'no rot btn'; b.click(); await until(()=>q('.menu'),2000); r.m=!!q('.menu'); r.ok=MCLICK('오른쪽으로 15°'); await w(500); await closeAll();
+r.rot=IDS.map(id=>PK(id,'rot')); r.f=IDS.map(id=>HASF(E(id))); r.lk=same('LK'); r.ln=same('LN');
+""" + MIXEND + r"""return (r.m&&r.ok&&J(r.rot)===J([15,15,'-','-'])&&J(r.f)===J([['-','-'],['-','-'],['-','-'],['-','-']])&&r.lk&&r.ln&&r.back)||J(r);""",
+             pre=MIXPRE),
+        step(a, "⑤-4 섞어 고름 → 패널 폭 칸(input[data-k=w]) 260 → R1 · IM w 260(선 · 잠긴 것은 건너뜀 · 높이는 🔗 에 따라 - 보지 않음) · LK · LN 통째로 그대로 · 실행 취소 한 번 → 처음",
+             MIXH + r"""const i=q('#tab-props .nx-sz input[data-k="w"]')||q('#tab-props input[data-k="w"]'); if(!i) return 'no w input'; r.lock=!!q('#tab-props .nx-sz .nx-lock input:checked'); i.value='260'; i.dispatchEvent(new Event('change',{bubbles:true})); await w(450); blur();
+r.w=IDS.map(id=>PK(id,'w')); r.lk=same('LK'); r.ln=same('LN'); r.f=IDS.map(id=>HASF(E(id)));
+""" + MIXEND + r"""return (J(r.w.slice(0,3))===J([260,260,200])&&r.lk&&r.ln&&J(r.f)===J([['-','-'],['-','-'],['-','-'],['-','-']])&&r.back)||J(r);""",
+             pre=MIXPRE),
+        step(a, "⑤-5 섞어 고름 → 서식 줄 글자색 분리 단추 왼쪽(#ftb .nx-cb-main[data-f=color] · 마지막 색 #22a06b 를 미리 기억) → R1.color · LN.color(선 색 - hasColor) #22a06b · IM 통째로 그대로 · LK 통째로 그대로 · LN 에 flipH · flipV · rot 없음 · 실행 취소 한 번 → 처음 · 마지막 색 기억 되돌림",
+             MIXH + r"""const LSK='nexa-last-colors', old=localStorage.getItem(LSK); const rest=()=>{ if(old===null) localStorage.removeItem(LSK); else localStorage.setItem(LSK,old); };
+NexaColor.setLast('text','#22a06b'); const b=q('#ftb .nx-cb-main[data-f="color"]'); if(!b){ rest(); return 'no color main'; } b.click(); await w(500); await closeAll();
+r.c=IDS.map(id=>{ const v=PK(id,'color'); return typeof v==='string'?v.toLowerCase():v; }); r.im=same('IM'); r.lk=same('LK'); r.lnk=[HASF(E('LN')),PK('LN','rot')];
+""" + MIXEND + r"""rest(); return (J(r.c)===J(['#22a06b','-','-','#22a06b'])&&r.im&&r.lk&&J(r.lnk)===J([['-','-'],'-'])&&r.back)||J(r);""",
+             pre=MIXPRE),
+    ]
+
+
 def slide_steps():
     a = "slide"
     seq = r"""const O=()=>E('TX'), G=()=>XY('TX'), HOST=()=>P();
@@ -209,6 +250,7 @@ return (!!r.st[0]&&r.st[0][2]===true&&!!r.st[1]&&r.st[1][2]===true&&J(r.f)===J([
         step(a, "⑤ 선 LN 고름 → 뒤집기 단추 없음(.nx-flip-b 0 · .nx-rotrow 없음) · 기능 찾기 flipH · flipV 꺼짐",
              r"""const r={n:FLN(P()), row:!!q('#tab-props .nx-rotrow'), cmd:CMDF(), f:HASF(E('LN'))}; return (r.n===0&&!r.row&&J(r.cmd)===J(['off','off'])&&J(r.f)===J(['-','-']))||J(r);""",
              pre=r"""await base(1); const ok=await pickEls(['LN']); blur(); return ok;"""),
+        *mixed_steps(a),
         step(a, "⑥ R1 실제 오른쪽 클릭 → 메뉴 '좌우 뒤집기' · '상하 뒤집기' 켜짐(svg.nx-fl-i) → '상하 뒤집기' 누름 → R1.flipV · 실행 취소 → 없음",
              r"""const m=await until(()=>q('.menu'),2000); if(!m) return 'no menu'; const r={m:FLIPMENU()}; r.ok=MCLICK('상하 뒤집기'); await w(500); await closeAll(); r.f=HASF(E('R1')); await undo(); r.back=HASF(E('R1'));
 return (r.m.h==='on'&&r.m.v==='on'&&r.m.svg&&r.ok&&J(r.f)===J(['-',true])&&J(r.back)===J(['-','-']))||J(r);""",
