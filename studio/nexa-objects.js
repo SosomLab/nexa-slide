@@ -6,6 +6,7 @@
 //     · 크기 = 8방향 손잡이(선은 양 끝 · 손잡이를 하나만 쓰는 화면은 se), 그림은 모서리에서 비율 유지(Shift 로 풀기) · 도형은 Shift 로 비율 유지, 최소 크기
 //     · 화살표 = 한 걸음, Shift = 큰 걸음 · Delete/Backspace = 지우기 · Ctrl+D = 복제(어긋남은 어댑터 단위) · 잠긴 것은 옮기지도 지우지도 않는다
 //   좌표 단위(px · mm)와 매이는 대상(캔버스 · 문단 · 칸)은 문서 종류의 성격이라 어댑터가 맡는다 - 이 모듈은 "모델 단위의 사각형"만 다룬다.
+//   맞춤 안내선(0.26.57): targetsOf(목표 꼴) · nearTargets · gapSnap(같은 간격) · resizeSnap(크기 조절 변 · 같은 크기) · guideHtml(그리기) · guidesOn(옵션) / 맞춤 · 간격 같게: alignWhy · alignPlan(세 편집기 단추 · 메뉴 · 기능 찾기)
 //   계산(DOM 없음): snap · resize · axisLock · inBox · nudge · guideSnap · naturalSize(그림 원래 크기) · scaleOf · sizeAtScale(배율 % ↔ 크기) · HANDLES · textKey · textResult(개체 글 그 자리 편집)     (시험: tests/nexa_objects_check.js)
 //   붙이기: NexaObjects.attach(o) → { selection(), select(ids), clear(), refresh(), destroy() }
 //     o.layers        개체 요소가 든 레이어들(이벤트를 건다) · o.hit(target) → 개체 id | null(글 편집 중인 자리 등은 null)
@@ -16,6 +17,7 @@
 //     o.order(how, ids)   겹침 순서 - how = front | fwd | bwd | back (Ctrl+] 앞으로 · Ctrl+[ 뒤로 · Alt 를 더하면 맨 앞 / 맨 뒤 - 슬라이드와 같은 키)
 //     o.selClass      고른 요소에 붙이는 클래스(기본 "sel") · o.onPress(id, e) 개체를 누른 직후(편집 끝내기·초점 옮기기)
 //     o.place(v, free)   끌어 옮길 때 누른 개체의 자리(x · y 값)를 맞추는 함수(격자 · 반올림 - free = Ctrl) · o.snapTol(k) 안내선 붙음 허용 범위(모델 단위 · 기본 6 / k)
+//     o.guides(ids) → 목표({x, y} 또는 targetsOf 꼴 - 옮기기 · 크기 조절이 같이 쓴다) · o.showGuides(lines | null)(그리기 = guideHtml) · o.box(id)(목표와 같은 좌표 공간의 상자 - 없으면 rect)
 //     o.keys(e)       키를 받을지 화면이 정한다(true = 받는다 · 입력칸 검사를 건너뛴다 - 시트는 초점이 늘 숨은 입력칸에 있다). 없으면 입력칸·대화 상자 밖에서만
 //   손잡이는 개체 요소 밖에 있어도 된다([data-nxh] - o.hit 이 그 개체 id 를 돌려주면 된다 · 시트의 <img> 는 자식을 못 갖는다).
 //   마우스 이벤트만 오는 경우(합성 이벤트 등)도 같은 길로 받는다 - 진짜 입력은 pointer 가 먼저 와서 한 번만 처리된다.
@@ -42,14 +44,33 @@
     if (how === "t") o.y = bx.y1; if (how === "m") o.y = Math.round((bx.y1 + bx.y2) / 2 - r.h / 2); if (how === "b") o.y = bx.y2 - r.h;
     return o;
   });
-  /** 같은 간격 분배 - 양 끝(축 ax = "x" | "y" 로 가장 앞 · 가장 뒤)은 그대로 두고 사이 간격을 같게 한 새 위치 [{x, y}](들어온 순서 그대로 · 반올림) */
-  function distribute(rects, ax) {
+  /** 같은 간격 분배 - 양 끝(축 ax = "x" | "y" 로 가장 앞 · 가장 뒤)은 그대로 두고 사이 간격을 같게 한 새 위치 [{x, y}](들어온 순서 그대로 · 반올림).
+   *  range = [앞, 뒤](주면 첫 것을 앞 끝 · 마지막 것을 뒤 끝에 붙이고 사이를 같게 - '슬라이드에 맞춤' 간격) */
+  function distribute(rects, ax, range) {
     const p = ax === "x" ? "x" : "y", d = ax === "x" ? "w" : "h", out = rects.map((r) => ({ x: r.x, y: r.y }));
     if (rects.length < 2) return out;
     const ord = rects.map((r, i) => i).sort((a, b) => rects[a][p] - rects[b][p]), last = rects[ord[ord.length - 1]];
-    const span = last[p] + last[d] - rects[ord[0]][p], sum = ord.reduce((t, i) => t + rects[i][d], 0), gap = (span - sum) / (ord.length - 1);
-    let cur = rects[ord[0]][p]; for (const i of ord) { out[i][p] = Math.round(cur); cur += rects[i][d] + gap; }
+    const start = range ? range[0] : rects[ord[0]][p], span = range ? range[1] - range[0] : last[p] + last[d] - rects[ord[0]][p];
+    const sum = ord.reduce((t, i) => t + rects[i][d], 0), gap = (span - sum) / (ord.length - 1);
+    let cur = start; for (const i of ord) { out[i][p] = Math.round(cur); cur += rects[i][d] + gap; }
     return out;
+  }
+  /** 맞춤 단추 · 메뉴 · 기능 찾기를 지금 쓸 수 있나(세 편집기 같은 규칙) → "" | 못 쓰는 까닭. n = 맞출 개체 수(잠긴 것 · 선은 뺀 수) · how = l c r t m b | dx dy ·
+   *  opt.frame = 틀(슬라이드 · 쪽 본문)이 있는 화면인가(시트는 없음) · opt.toFrame = 둘 이상도 틀에 맞추는가('슬라이드에 맞춤' 토글) */
+  function alignWhy(n, how, opt = {}) {
+    if (!(n > 0)) return "맞출 개체를 고른 뒤 쓸 수 있습니다";
+    if (how === "dx" || how === "dy") return n >= 3 || (opt.frame && opt.toFrame && n >= 2) ? "" : opt.frame && opt.toFrame ? "둘 이상 고른 뒤 쓸 수 있습니다" : "셋 이상 고른 뒤 쓸 수 있습니다";
+    return n >= 2 || opt.frame ? "" : "둘 이상 고른 뒤 쓸 수 있습니다";
+  }
+  /** 맞춤 · 간격 같게의 새 위치(세 편집기 공용) - rects = 맞출 상자(같은 좌표 공간) · how = l c r t m b(맞춤) · dx dy(가로 · 세로 간격 같게).
+   *  opt.frame = 틀 {x1, y1, x2, y2}(없으면 시트) · opt.toFrame = 둘 이상도 틀 기준. 하나 = 틀 기준 · 둘 이상 = 둘레 상자 기준(toFrame 이면 틀 - 간격은 틀 양 끝까지)
+   *  → [{x, y}](들어온 순서) | null(alignWhy 가 막는 경우) */
+  function alignPlan(rects, how, opt = {}) {
+    const n = rects.length, fr = opt.frame || null;
+    if (alignWhy(n, how, { frame: !!fr, toFrame: !!opt.toFrame })) return null;
+    const to = !!fr && (n === 1 || !!opt.toFrame);
+    if (how === "dx" || how === "dy") return distribute(rects, how === "dx" ? "x" : "y", to ? (how === "dx" ? [fr.x1, fr.x2] : [fr.y1, fr.y2]) : null);
+    return align(rects, how, to ? fr : bounds(rects));
   }
   /** 앞뒤 순서 바꾸기 - on[i] = i 번째가 고른 것인가(목록의 뒤쪽이 위). how: front 맨 앞 · back 맨 뒤 · fwd 한 칸 앞 · bwd 한 칸 뒤.
    *  새 순서(옛 번호의 배열)를 돌려준다 - 바뀌는 것이 없으면 null. 고른 것끼리의 순서는 지킨다(끝에 막힌 것 · 그 옆의 고른 것은 그대로) */
@@ -224,6 +245,137 @@
     }
     return out;
   }
+  // ---------------------------------------------------------------- 맞춤 안내선 보강(0.26.57 - PowerPoint 스마트 가이드처럼 · 세 편집기 공용 계산)
+  //   목표(o.guides 가 돌려주는 것) = { x: [좌표…], y: [좌표…], xs, ys, boxes } - xs[i] = x[i] 선을 만든 상자의 세로 범위 [위, 아래](null = 틀 선 - 슬라이드 · 쪽) ·
+  //     ys 는 가로 범위 · boxes = 다른 개체 상자(같은 간격 · 같은 크기 후보). xs · boxes 가 없는 옛 꼴({x, y})도 그대로 받는다(안내선 = 전체 길이 · 간격 · 크기 안내 없음)
+  //   그릴 것(lines) = ["v", x, 위?, 아래?] · ["h", y, 왼?, 오른?](범위가 없으면 전체 길이) · ["gap", "x" | "y", 시작, 끝, 가로지르는 자리] · ["eq", "x" | "y", 시작, 끝, 자리]
+  /** 다른 개체 상자(boxes)와 틀 선(frame { x: […], y: […] } - 범위 없음)을 목표 꼴로 */
+  function targetsOf(boxes, frame) {
+    const t = { x: [], y: [], xs: [], ys: [], boxes: [] };
+    for (const v of (frame && frame.x) || []) { t.x.push(v); t.xs.push(null); }
+    for (const v of (frame && frame.y) || []) { t.y.push(v); t.ys.push(null); }
+    for (const b of boxes || []) {
+      if (!b || ![b.x, b.y, b.w, b.h].every((v) => typeof v === "number" && isFinite(v))) continue;
+      t.boxes.push(b);
+      for (const v of [b.x, b.x + b.w / 2, b.x + b.w]) { t.x.push(v); t.xs.push([b.y, b.y + b.h]); }
+      for (const v of [b.y, b.y + b.h / 2, b.y + b.h]) { t.y.push(v); t.ys.push([b.x, b.x + b.w]); }
+    }
+    return t;
+  }
+  /** 돌린 상자(rot 도 · 가운데 기준)를 감싸는 축 상자 - 안내선 후보용 */
+  function rotBox(r, rot) {
+    const a = ((+rot || 0) % 360) * Math.PI / 180; if (!a) return { x: r.x, y: r.y, w: r.w, h: r.h };
+    const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), w = r.w * c + r.h * s, h = r.w * s + r.h * c;
+    return { x: r.x + r.w / 2 - w / 2, y: r.y + r.h / 2 - h / 2, w, h };
+  }
+  /** 같은 간격 · 같은 크기 후보를 끄는 상자에서 가까운 n 개로(끌기 시작 때 한 번 - 끄는 중 계산이 후보 수에 선형이게). 선 목표는 그대로 */
+  function nearTargets(t, b, n) {
+    if (!t || !b || !Array.isArray(t.boxes) || t.boxes.length <= n) return t;
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2, d = (r) => Math.hypot(r.x + r.w / 2 - cx, r.y + r.h / 2 - cy);
+    return { ...t, boxes: t.boxes.map((r) => [d(r), r]).sort((p, q) => p[0] - q[0]).slice(0, n).map((p) => p[1]) };
+  }
+  /** 안내선의 범위 - 좌표 v 에 걸린(eps 안) 목표 상자들 + 끄는 상자의 범위 own [a, b] → [최소, 최대] | null(틀 선뿐 · 범위를 모름 = 전체 길이) */
+  function lineSpan(list, spans, v, own, eps) {
+    let lo = own[0], hi = own[1], any = false;
+    for (let i = 0; i < (list || []).length; i++) if (spans && spans[i] && Math.abs(list[i] - v) <= eps) { any = true; lo = Math.min(lo, spans[i][0]); hi = Math.max(hi, spans[i][1]); }
+    return any ? [lo, hi] : null;
+  }
+  const mid2 = (a1, a2, b1, b2) => (Math.max(a1, b1) + Math.min(a2, b2)) / 2;  // 두 범위가 겹친 곳의 가운데(간격 표시를 긋는 자리)
+  /** 같은 간격 - 끄는 상자 r 이 축 ax("x" | "y")로 같은 줄(가로지르는 범위가 겹침)의 이웃 사이 · 옆에 있을 때, 이웃 둘 사이의 간격과
+   *  끄는 상자–가장 가까운 이웃의 간격이 같아지는 자리 → { d(옮길 양), marks: [["gap", …]] } | null(tol 안에 없음).
+   *  L = 왼쪽(위) 이웃 · R = 오른쪽(아래) 이웃: L 끝 + 간격 · R 앞 - 간격 - 크기 · L 과 R 의 한가운데(양쪽 간격이 같게) 가운데 가장 가까운 것 */
+  function gapSnap(r, boxes, tol, ax) {
+    const P = ax === "x" ? "x" : "y", D = ax === "x" ? "w" : "h", Q = ax === "x" ? "y" : "x", E = ax === "x" ? "h" : "w";
+    const a1 = r[Q], a2 = r[Q] + r[E], s1 = r[P], s2 = r[P] + r[D];
+    const row = (boxes || []).filter((b) => b[Q] < a2 && b[Q] + b[E] > a1 && b[D] > 0);
+    if (!row.length) return null;
+    let L = null, R = null;
+    for (const b of row) {
+      if (b[P] + b[D] <= s1 + tol && (!L || b[P] + b[D] > L[P] + L[D])) L = b;
+      if (b[P] >= s2 - tol && (!R || b[P] < R[P])) R = b;
+    }
+    if (!L && !R) return null;
+    const gaps = [];  // 이웃끼리의 간격 - 같은 줄에서 앞 상자 p 의 바로 다음(겹치지 않는 것 가운데 가장 가까운) 상자 q
+    for (const p of row) {
+      let q = null; for (const c of row) if (c !== p && c[P] >= p[P] + p[D] && (!q || c[P] < q[P])) q = c;
+      if (q && q[P] - (p[P] + p[D]) > 0) gaps.push([p, q, q[P] - (p[P] + p[D])]);
+    }
+    let best = null;
+    const take = (d, info) => { if (Math.abs(d) <= tol + 1e-9 && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, ...info }; };
+    for (const [p, q, g] of gaps) {
+      if (p[P] + p[D] <= s1 + tol && q[P] >= s2 - tol) continue;  // 끄는 상자를 사이에 둔 두 이웃의 간격은 본보기가 아니다
+      if (L) take(L[P] + L[D] + g - s1, { kind: "L", p, q, g });
+      if (R) take(R[P] - g - r[D] - s1, { kind: "R", p, q, g });
+    }
+    if (L && R && R[P] - (L[P] + L[D]) >= r[D]) take((L[P] + L[D] + R[P] - r[D]) / 2 - s1, { kind: "LR" });
+    if (!best) return null;
+    const n1 = s1 + best.d, n2 = n1 + r[D], at = (b) => mid2(a1, a2, b[Q], b[Q] + b[E]), seg = (from, to, where) => ["gap", ax, from, to, where];
+    const marks = best.kind === "LR" ? [seg(L[P] + L[D], n1, at(L)), seg(n2, R[P], at(R))]
+      : [best.kind === "L" ? seg(L[P] + L[D], n1, at(L)) : seg(n2, R[P], at(R)), seg(best.p[P] + best.p[D], best.q[P], mid2(best.p[Q], best.p[Q] + best.p[E], best.q[Q], best.q[Q] + best.q[E]))];
+    return { d: best.d, marks };
+  }
+  /** 크기 조절 달라붙기(세 편집기 공용) - 손잡이 handle 로 끈 상자 r(격자 맞춤까지 끝난 것 · s = 끌기 전 상자)의 끄는 변을 목표선(targets)에,
+   *  그 변이 붙을 선이 없으면 너비(높이)를 이웃 하나의 너비(높이)에 붙인다(tol 안 · 변 달라붙기가 먼저).
+   *  opt.keep = 비율 유지(더 가까운 한 축만 붙이고 다른 축은 비율로 · 고정점은 resize 와 같다) · opt.min = 최소 크기 · opt.eps = 같은 자리로 볼 차이(안내선 범위) · opt.mark = 같은 크기 표시를 상자에서 띄울 거리
+   *  → { rect, lines }(붙은 것이 없으면 rect = r 그대로 · lines = []) - 돌린 개체 · 선 끝점은 부르는 쪽이 거른다 */
+  function resizeSnap(r, s, handle, targets, tol, opt = {}) {
+    const out = { rect: { x: r.x, y: r.y, w: r.w, h: r.h }, lines: [] }; if (!targets || !handle) return out;
+    const min = opt.min === undefined ? 1 : opt.min, eps = opt.eps === undefined ? 0.5 : opt.eps, off = opt.mark === undefined ? 6 : opt.mark;
+    const W = handle.includes("w"), E = handle.includes("e"), N = handle.includes("n"), S = handle.includes("s"), bx = targets.boxes || [];
+    const cand = (ax) => {  // 그 축의 끄는 변 → { d: 변을 옮길 양, t, kind: "edge" | "size", b }
+      const lo = ax === "x" ? W : N, hi = ax === "x" ? E : S; if (!lo && !hi) return null;
+      const D = ax === "x" ? "w" : "h", v = lo ? r[ax] : r[ax] + r[D]; let best = null;
+      for (const t of targets[ax] || []) { const d = t - v; if (Math.abs(d) <= tol + 1e-9 && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, t, kind: "edge" }; }
+      if (best) return best;
+      for (const b of bx) { const dd = b[D] - r[D]; if (b[D] > 0 && Math.abs(dd) <= tol + 1e-9 && (!best || Math.abs(dd) < Math.abs(best.dd))) best = { d: lo ? -dd : dd, dd, kind: "size", b }; }
+      return best;
+    };
+    let x1 = r.x, y1 = r.y, x2 = r.x + r.w, y2 = r.y + r.h; const got = {};
+    if (!opt.keep) {
+      const cx = cand("x"), cy = cand("y");
+      if (cx) { if (W && x2 - (x1 + cx.d) >= min) { x1 += cx.d; got.x = cx; } else if (E && x2 + cx.d - x1 >= min) { x2 += cx.d; got.x = cx; } }
+      if (cy) { if (N && y2 - (y1 + cy.d) >= min) { y1 += cy.d; got.y = cy; } else if (S && y2 + cy.d - y1 >= min) { y2 += cy.d; got.y = cy; } }
+    } else {
+      if (!(s && s.w > 0 && s.h > 0)) return out;
+      const cx = cand("x"), cy = cand("y"), ax = cx && (!cy || Math.abs(cx.d) <= Math.abs(cy.d)) ? "x" : cy ? "y" : null; if (!ax) return out;
+      const c = ax === "x" ? cx : cy, k = s.w / s.h;
+      let w, h;
+      if (ax === "x") { w = W ? x2 - (x1 + c.d) : x2 + c.d - x1; h = w / k; } else { h = N ? y2 - (y1 + c.d) : y2 + c.d - y1; w = h * k; }
+      if (w < min || h < min) return out;
+      x1 = W ? s.x + s.w - w : E ? s.x : s.x + (s.w - w) / 2; x2 = x1 + w;  // 고정점 - resize 의 비율 유지와 같다(반대쪽 변 · 끌지 않은 축은 가운데)
+      y1 = N ? s.y + s.h - h : S ? s.y : s.y + (s.h - h) / 2; y2 = y1 + h;
+      got[ax] = c;
+    }
+    out.rect = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+    const R = out.rect;
+    for (const ax of ["x", "y"]) {
+      const c = got[ax]; if (!c) continue;
+      if (c.kind === "edge") { const sp = lineSpan(targets[ax], targets[ax === "x" ? "xs" : "ys"], c.t, ax === "x" ? [R.y, R.y + R.h] : [R.x, R.x + R.w], eps); out.lines.push(ax === "x" ? ["v", c.t, ...(sp || [])] : ["h", c.t, ...(sp || [])]); }
+      else if (ax === "x") out.lines.push(["eq", "x", R.x, R.x + R.w, R.y + R.h + off], ["eq", "x", c.b.x, c.b.x + c.b.w, c.b.y + c.b.h + off]);
+      else out.lines.push(["eq", "y", R.y, R.y + R.h, R.x + R.w + off], ["eq", "y", c.b.y, c.b.y + c.b.h, c.b.x + c.b.w + off]);
+    }
+    return out;
+  }
+  /** 안내선 · 같은 간격 · 같은 크기 표시를 그리는 HTML(세 편집기 공용 - 화면은 넣을 층만 고른다).
+   *  opt.cls = 선의 class(기본 nx-guide · 슬라이드는 #ov .guide) · unit = px | mm · dx · dy = 층의 이동량(시트 틀 고정) · fullW · fullH = 범위 없는 선의 길이(기본 100%)
+   *  선은 바로 그 층의 자식(선택자 · 개수는 전과 같다) · 간격 · 크기 표시는 .nx-gmarks 묶음 안(.nx-guide.gap · .nx-guide.eq - 선 개수에 섞이지 않게) */
+  function guideHtml(lines, opt = {}) {
+    if (!lines || !lines.length) return "";
+    const u = opt.unit || "px", cls = opt.cls || "nx-guide", ox = +opt.dx || 0, oy = +opt.dy || 0, W = opt.fullW || "100%", H = opt.fullH || "100%";
+    const n = (v) => Math.round(v * 1000) / 1000 + u;
+    let h = "", m = "";
+    for (const ln of lines) {
+      if (ln[0] === "v") h += ln.length >= 4 ? `<div class="${cls}" style="left:${n(ln[1] + ox)};top:${n(ln[2] + oy)};width:0;height:${n(ln[3] - ln[2])}"></div>` : `<div class="${cls}" style="left:${n(ln[1] + ox)};top:0;width:0;height:${H}"></div>`;
+      else if (ln[0] === "h") h += ln.length >= 4 ? `<div class="${cls}" style="top:${n(ln[1] + oy)};left:${n(ln[2] + ox)};height:0;width:${n(ln[3] - ln[2])}"></div>` : `<div class="${cls}" style="top:${n(ln[1] + oy)};left:0;height:0;width:${W}"></div>`;
+      else if (ln[0] === "gap" || ln[0] === "eq") {
+        const [kind, ax, a, b, at] = ln, lo = Math.min(a, b), len = Math.abs(b - a);
+        m += ax === "x" ? `<div class="nx-guide ${kind} gx" style="left:${n(lo + ox)};top:${n(at + oy)};width:${n(len)};height:0"></div>` : `<div class="nx-guide ${kind} gy" style="top:${n(lo + oy)};left:${n(at + ox)};height:${n(len)};width:0"></div>`;
+      }
+    }
+    return h + (m ? `<div class="nx-gmarks">${m}</div>` : "");
+  }
+  /** 맞춤 안내선을 쓰는가(옵션 창 '편집' 탭의 '맞춤 안내선' - 끄면 이웃 · 간격 · 크기에 붙지 않고 안내선도 없다 · 격자는 그대로) */
+  const guidesOn = () => !(root.NexaPrefs && typeof root.NexaPrefs.get === "function" && root.NexaPrefs.get("guides") === false);
 
   /** 회전 손잡이로 돌린 각도(도 · 시계 방향 · 0~359) - 가운데(cx, cy)에서 본 마우스(mx, my) 방향이 위쪽(손잡이 쪽)이 되게. 1° 단위 · 0·90·180·270 근처 3° 는 붙는다 · snap15(Shift) = 15° 단위 */
   /** 끌어 옮길 때의 이동량 - 끈 거리 (dx, dy) 를 ① Shift 면 한 축으로 ② place 가 있으면 잡은 개체(anchor)의 자리를 그 함수로 맞추고(격자 · 반올림)
@@ -235,10 +387,23 @@
     if (m.place && m.anchor) { dx = lockX ? 0 : m.place(m.anchor.x + dx) - m.anchor.x; dy = lockY ? 0 : m.place(m.anchor.y + dy) - m.anchor.y; }
     let lines = null;
     if (!m.free && m.box && m.targets) {
-      const g = guideSnap({ x: m.box.x + dx, y: m.box.y + dy, w: m.box.w, h: m.box.h }, m.targets, m.tol);
+      // 축마다 가장 가까운 것 하나 - 가장자리 · 가운데 목표선(guideSnap) 또는 같은 간격(gapSnap · targets.boxes 가 있을 때) 가운데 더 가까운 쪽(같으면 목표선)
+      const nb = { x: m.box.x + dx, y: m.box.y + dy, w: m.box.w, h: m.box.h }, t = m.targets, bx = Array.isArray(t.boxes) && t.boxes.length ? t.boxes : null;
+      const g = guideSnap(nb, t, m.tol), eps = m.eps === undefined ? 0.5 : m.eps, pick = {};
+      for (const [ax, lock, gv, gd] of [["x", lockX, g.gx, g.dx], ["y", lockY, g.gy, g.dy]]) {
+        if (lock) continue;
+        const gp = bx ? gapSnap(nb, bx, m.tol, ax) : null;
+        if (gp && (gv === null || Math.abs(gp.d) < Math.abs(gd))) pick[ax] = { gap: true, d: gp.d }; else if (gv !== null) pick[ax] = { t: gv, d: gd };
+      }
+      if (pick.x) dx += pick.x.d; if (pick.y) dy += pick.y.d;
+      const fb = { x: m.box.x + dx, y: m.box.y + dy, w: m.box.w, h: m.box.h };
       lines = [];
-      if (g.gx !== null && !lockX) { dx += g.dx; lines.push(["v", g.gx]); }
-      if (g.gy !== null && !lockY) { dy += g.dy; lines.push(["h", g.gy]); }
+      for (const ax of ["x", "y"]) {
+        const p = pick[ax]; if (!p) continue;
+        if (p.gap) { const gp = gapSnap(fb, bx, eps, ax); if (gp) lines.push(...gp.marks); continue; }  // 붙은 자리에서 다시 재어 표시(두 축이 다 움직인 뒤의 자리)
+        const sp = lineSpan(t[ax], t[ax === "x" ? "xs" : "ys"], p.t, ax === "x" ? [fb.y, fb.y + fb.h] : [fb.x, fb.x + fb.w], eps);
+        lines.push([ax === "x" ? "v" : "h", p.t, ...(sp || [])]);
+      }
     }
     return { dx, dy, lines };
   }
@@ -318,24 +483,43 @@
           const fr = e.ctrlKey || e.metaKey, off = drag.off || { x: 0, y: 0 };
           return [{ id, rect: moveEnd({ ...drag.start.get(id), flip: !!r.flip }, drag.handle, dx, dy, { shift: e.shiftKey, place: o.place && !fr ? (v, ax) => o.place(v + off[ax], false) - off[ax] : null }) }];
         }
-        if (o.resizeRect) return [{ id, rect: o.resizeRect(id, drag.start.get(id), drag.handle, dx, dy, e) }];  // 크기 계산을 화면이 준다(슬라이드 - resizeEdges: 끈 변 격자 · 그림 비율 · 돌린 요소). 배선(누름 · 문턱 · 미리 보기 · 놓기)은 같다
         const keep = r.ratio === "keep" ? corner && !e.shiftKey : r.ratio === "shift" ? e.shiftKey : false;  // 그림(keep) = 모서리에서만 비율 유지 · 변은 한쪽만
-        const min = r.line ? 0 : r.min === undefined ? 1 : r.min, rot = +r.rot || 0;
-        let rect = resizeRot(drag.start.get(id), drag.handle, dx, dy, rot, { keep, line: !!r.line, min });
-        // 격자(o.place)가 있으면 끈 변을 격자에(Ctrl = 풀기) - 비율 유지 · 선 · 돌린 개체는 맞추지 않는다(슬라이드와 같은 규칙)
-        if (o.place && !keep && !r.line && !(rot % 360)) { const fr = e.ctrlKey || e.metaKey, off = drag.off || { x: 0, y: 0 }; rect = snapEdges(rect, drag.handle, (v, ax) => o.place(v + off[ax], fr) - off[ax], min); }
+        const min = r.line ? 0 : r.min === undefined ? 1 : r.min, rot = +r.rot || 0, fr = e.ctrlKey || e.metaKey;
+        let rect;
+        if (o.resizeRect) rect = o.resizeRect(id, drag.start.get(id), drag.handle, dx, dy, e);  // 크기 계산을 화면이 준다(슬라이드 - resizeEdges: 끈 변 격자 · 그림 비율 · 돌린 요소). 배선(누름 · 문턱 · 미리 보기 · 놓기)은 같다
+        else {
+          rect = resizeRot(drag.start.get(id), drag.handle, dx, dy, rot, { keep, line: !!r.line, min });
+          // 격자(o.place)가 있으면 끈 변을 격자에(Ctrl = 풀기) - 비율 유지 · 선 · 돌린 개체는 맞추지 않는다(슬라이드와 같은 규칙)
+          if (o.place && !keep && !r.line && !(rot % 360)) { const off = drag.off || { x: 0, y: 0 }; rect = snapEdges(rect, drag.handle, (v, ax) => o.place(v + off[ax], fr) - off[ax], min); }
+        }
+        // 맞춤 안내선(0.26.57) - 격자 뒤에 끄는 변을 목표선 · 이웃의 너비 · 높이에 붙인다(옮기기와 같은 목표 · 같은 허용 범위). Ctrl · 선 · 돌린 개체 · 옵션에서 끈 때는 붙이지 않는다
+        drag.lines = null;
+        if (o.guides && !fr && !r.line && !(rot % 360) && guidesOn()) {
+          const s0 = drag.start.get(id);
+          if (!drag.rt) {  // 끌기 시작 때 한 번 - 목표(o.box 의 좌표 공간)와 rect → box 어긋남
+            const b0 = o.box ? o.box(id) : null; drag.roff = b0 ? { x: b0.x - s0.x, y: b0.y - s0.y } : { x: 0, y: 0 };
+            const sb = { x: s0.x + drag.roff.x, y: s0.y + drag.roff.y, w: s0.w, h: s0.h };
+            drag.rt = { t: nearTargets(o.guides([id]) || null, sb, 40), sb };
+          }
+          const f = drag.roff, g = resizeSnap({ x: rect.x + f.x, y: rect.y + f.y, w: rect.w, h: rect.h }, drag.rt.sb, drag.handle, drag.rt.t, o.snapTol ? o.snapTol(k) : 6 / k, { keep, min, eps: 0.5 / k, mark: 8 / k });
+          if (g.lines.length) {
+            rect = { ...rect, x: g.rect.x - f.x, y: g.rect.y - f.y, w: g.rect.w, h: g.rect.h };
+            if (o.resizeRect) rect = { ...rect, x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.w), h: Math.round(rect.h) };  // 슬라이드 = 정수 px(resizeEdges 와 같다)
+            drag.lines = g.lines;
+          }
+        }
         return [{ id, rect }];
       }
-      const free = e.ctrlKey || e.metaKey;
-      if (o.guides && !free) {  // 안내선·붙음(슬라이드의 스마트 가이드와 같은 규칙) - 움직이는 (묶음) 상자의 왼쪽·가운데·오른쪽(위·가운데·아래)을 목표선에 · Ctrl = 붙지 않음 · Shift 로 잠근 축은 그대로
-        if (!drag.gb) {  // 끌기 시작 때 한 번 - 묶음 상자와 목표선(같은 좌표 공간: o.box - 없으면 rect)
+      const free = e.ctrlKey || e.metaKey, gon = !!o.guides && guidesOn();  // gon = 맞춤 안내선(옵션 '편집' 탭 - 끄면 격자만)
+      if (gon && !free) {  // 안내선·붙음(슬라이드의 스마트 가이드와 같은 규칙) - 움직이는 (묶음) 상자의 왼쪽·가운데·오른쪽(위·가운데·아래)을 목표선에 · Ctrl = 붙지 않음 · Shift 로 잠근 축은 그대로
+        if (!drag.gb) {  // 끌기 시작 때 한 번 - 묶음 상자와 목표선(같은 좌표 공간: o.box - 없으면 rect) · 같은 간격 후보는 가까운 40개
           const bs = drag.ids.map((id) => (o.box ? o.box(id) : drag.start.get(id))).filter(Boolean);
           const x1 = Math.min(...bs.map((b) => b.x)), y1 = Math.min(...bs.map((b) => b.y)), x2 = Math.max(...bs.map((b) => b.x + b.w)), y2 = Math.max(...bs.map((b) => b.y + b.h));
-          drag.gb = bs.length ? { x: x1, y: y1, w: x2 - x1, h: y2 - y1 } : null; drag.gt = (bs.length && o.guides(drag.ids)) || null;
+          drag.gb = bs.length ? { x: x1, y: y1, w: x2 - x1, h: y2 - y1 } : null; drag.gt = (bs.length && nearTargets(o.guides(drag.ids), drag.gb, 40)) || null;
         }
       }
       // 이동량 계산은 moveBy 하나(슬라이드도 같은 함수) - 한 축 잠금 → (o.place 가 있으면) 누른 개체를 격자에 → 안내선 붙음
-      const mv = moveBy(dx, dy, { shift: e.shiftKey, free: free || !o.guides, place: o.place ? (v) => o.place(v, free) : null, anchor: drag.anchor, box: drag.gb, targets: drag.gt, tol: o.snapTol ? o.snapTol(k) : 6 / k });
+      const mv = moveBy(dx, dy, { shift: e.shiftKey, free: free || !gon, place: o.place ? (v) => o.place(v, free) : null, anchor: drag.anchor, box: drag.gb, targets: drag.gt, tol: o.snapTol ? o.snapTol(k) : 6 / k, eps: 0.5 / k });
       dx = mv.dx; dy = mv.dy; drag.lines = mv.lines;
       return drag.ids.map((id) => { const s = drag.start.get(id); return { id, rect: { x: s.x + dx, y: s.y + dy, w: s.w, h: s.h } }; });
     }
@@ -546,7 +730,9 @@
     const stored = () => { const r = C() ? C().get() : null; return r && Date.now() - (+r.t || 0) < 12 * 3600 * 1000 ? r : null; };  // 메뉴 붙여넣기 - 시스템 클립보드를 읽지 못하므로 보관한 것(12시간 안)을 쓴다
     doc.addEventListener("copy", onCopy, true); doc.addEventListener("cut", onCopy, true); doc.addEventListener("paste", onPaste, true); doc.addEventListener("keydown", onPasteKey, true);
     return {
-      selection: () => sel.slice(), select, clear, refresh: mark, dragging: () => !!(drag && drag.moved),  // dragging - 끌어 옮기는(크기를 바꾸는) 중인가(화면의 키 처리가 묻는다)
+      selection: () => sel.slice(), select, clear, refresh: mark, dragging: () => !!(drag && drag.moved),
+      // 여러 개를 한 번에 옮긴 자리를 모델에 쓴다(맞춤 · 간격 같게 - 끌어 옮긴 뒤와 같은 o.commit · 실행 취소 한 단계) - list = [{ id, rect }] · why 기본 "align"(화면의 commit 은 resize 가 아니면 옮기기로 받는다)
+      apply: (list, why) => { if (!list || !list.length) return false; o.commit(list, why || "align"); mark(); return true; },  // dragging - 끌어 옮기는(크기를 바꾸는) 중인가(화면의 키 처리가 묻는다)
       // 메뉴용 - copy(cut) 고른 것을 개체 클립보드에(시스템 클립보드 쓰기는 되는 만큼만) · paste() 보관한 복사를 붙임 → 새 id 들 · hasClip()
       copy: (cut) => { const cl = copySel(!!cut); if (cl) writeClip(cl); return !!cl; },
       paste: () => { const s = stored(), r = CLIP && (!s || s.id === CLIP.id || (+CLIP.t || 0) >= (+s.t || 0)) ? CLIP : s; return r ? pasteRec(r) : []; }, hasClip: () => !!(CLIP || stored()),  // 다른 탭 · 화면에서 더 나중에 복사한 것이 있으면 그것
@@ -558,6 +744,6 @@
     };
   }
 
-  root.NexaObjects = { HANDLES, afterSay, snap, axisLock, inBox, bounds, align, distribute, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, naturalSize, scaleOf, sizeAtScale, guideSnap, attach, rotAngle, rotator, lineEnds, lineRect, moveEnd, headSwap, textKey, textResult };
+  root.NexaObjects = { HANDLES, afterSay, snap, axisLock, inBox, bounds, align, distribute, alignWhy, alignPlan, targetsOf, rotBox, nearTargets, lineSpan, gapSnap, resizeSnap, guideHtml, guidesOn, reorder, moveBy, keyCmd, pick, marquee, marqueePick, nudge, resize, resizeRot, resizeEdges, snapEdges, naturalSize, scaleOf, sizeAtScale, guideSnap, attach, rotAngle, rotator, lineEnds, lineRect, moveEnd, headSwap, textKey, textResult };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaObjects;
 })(typeof window !== "undefined" ? window : globalThis);
