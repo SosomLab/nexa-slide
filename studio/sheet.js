@@ -1341,11 +1341,11 @@
       if (d.type === "chart") {  // 차트 = 화면의 SVG 를 실어 받는 화면이 붙일 때 그림으로(슬라이드 차트 복사와 같은 길 - NexaClip.chartSvg · svgPics)
         let svg = null; try { svg = NexaClip.chartSvg ? NexaClip.chartSvg(im.innerHTML) : null; } catch (e) { svg = null; }
         out.push({ kind: "other", ...base, label: "chart", ...(svg ? { svg } : {}) });
-      } else if (d.type !== "shape") out.push({ kind: "image", ...base, ...(NexaClip.rotNorm(d.rot) ? { rot: NexaClip.rotNorm(d.rot) } : {}), src: d.src, url: absUrl(d.src), ...(d.crop ? { crop: d.crop } : {}), ...(typeof d.opacity === "number" ? { opacity: d.opacity } : {}), ...(d.alt ? { alt: d.alt } : {}) });
+      } else if (d.type !== "shape") out.push({ kind: "image", ...base, ...(NexaClip.rotNorm(d.rot) ? { rot: NexaClip.rotNorm(d.rot) } : {}), src: d.src, url: absUrl(d.src), ...(d.crop ? { crop: d.crop } : {}), ...(typeof d.opacity === "number" ? { opacity: d.opacity } : {}), ...(d.alt ? { alt: d.alt } : {}), ...NexaShape.fxPortable(d, "image") });  // 톤 · 효과(0.26.63)
       else if (["rect", "round", "ellipse", "line", "arrow"].includes(d.shape)) {
         const rot = SHAPE_LINES.includes(d.shape) ? 0 : NexaClip.rotNorm(d.rot);  // 회전(F6 - 선 · 화살표는 끝점으로 · 그림도 0.26.59 부터 위에서 싣는다)
         out.push({ kind: "shape", ...base, ...(rot ? { rot } : {}), shape: d.shape, ...(typeof d.fill === "string" && d.fill ? { fill: d.fill } : {}), line: d.line === null ? null : { c: (d.line && d.line.c) || "#333333", w: d.line && typeof d.line.w === "number" ? d.line.w : 1, ...(d.line && d.line.dash ? { dash: d.line.dash } : {}) },
-          ...(d.flip ? { flip: true } : {}), ...(d.head ? { head: d.head } : {}), ...NexaShape.endsOf(d), ...(d.text ? { text: String(d.text) } : {}) });
+          ...(d.flip ? { flip: true } : {}), ...(d.head ? { head: d.head } : {}), ...NexaShape.endsOf(d), ...(d.text ? { text: String(d.text) } : {}), ...NexaShape.fxPortable(d, "shape") });  // 도형 효과(0.26.63 - 선은 fxPortable 이 거른다)
       } else out.push({ kind: "other", ...base, label: d.shape || d.type });
     }
     const b = NexaClip.bounds(out); return out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y }));
@@ -1371,11 +1371,11 @@
         let id = (it.kind === "image" ? "pic" : "shape") + stamp + i; while (have.has(id)) id += "x"; have.add(id);
         const g = { id, at, dx: Math.round(4 + (it.x - b.x) * k + d0), dy: Math.round(4 + (it.y - b.y) * k + d0), w: Math.round(it.w * k), h: Math.round(it.h * k) };
         let d;
-        if (it.kind === "image") d = { type: "image", ...g, ...(NexaClip.rotNorm(it.rot) ? { rot: NexaClip.rotNorm(it.rot) } : {}), src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
+        if (it.kind === "image") d = { type: "image", ...g, ...(NexaClip.rotNorm(it.rot) ? { rot: NexaClip.rotNorm(it.rot) } : {}), src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}), ...NexaShape.fxPortable(it, "image") };  // 톤 · 효과(0.26.63)
         else if (it.kind === "shape") {
           const ln = SHAPE_LINES.includes(it.shape);
           d = { type: "shape", ...g, shape: SHAPE_KINDS.includes(it.shape) ? it.shape : "rect", ...(it.fill && !ln ? { fill: it.fill } : {}), ...(it.line === null ? { line: null } : it.line ? { line: it.line } : {}), ...(ln && it.flip ? { flip: true } : {}), ...(ln && it.head ? { head: it.head } : {}), ...(ln ? NexaShape.endsOf(it) : {}),
-            ...(it.text && !ln ? { text: it.text } : {}), ...(it.rot && !ln ? { rot: it.rot } : {}) };  // 회전(F6 - 도형 · 글 상자 · 그림(0.26.59 - 전에는 시트가 그림 회전을 못 그려 버렸다) · 선은 끝점으로)
+            ...(it.text && !ln ? { text: it.text } : {}), ...(it.rot && !ln ? { rot: it.rot } : {}), ...(ln ? {} : NexaShape.fxPortable(it, "shape")) };  // 회전(F6 - 도형 · 글 상자 · 그림(0.26.59 - 전에는 시트가 그림 회전을 못 그려 버렸다) · 선은 끝점으로)
           if (ln && !d.w && !d.h) d.w = 1;
         } else d = { type: "shape", ...g, shape: "rect", line: null, text: it.text || "", ...(it.rot ? { rot: it.rot } : {}) };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
         sh.drawings.push(d); out.push(id);
@@ -1621,8 +1621,9 @@
     if (lined) for (const k of ["arrowStart", "arrowEnd"]) if (d[k] && typeof d[k] === "object") o[k] = d[k];  // 화살촉 종류 · 크기(0.26.62 - 페이지 · 슬라이드와 같은 필드)
     if (typeof d.radius === "number") o.radius = d.radius * PX_MM;
     let svg = window.NexaPage ? NexaPage.objectSvg(o, {}) : "";
-    const shf = d.shadow && window.NexaPage ? NexaPage.shadowCss(d.shadow) : "";  // 그림자 - 페이지 개체와 같은 공용 규칙(true = 전과 같은 고정 값 · 객체 = {blur, dx, dy, color, alpha} px)
-    svg = svg.replace(/^<svg /, '<svg preserveAspectRatio="none" ' + (shf ? `style="filter:${esc(shf)}" ` : ""));
+    const sfx = !lined && d.effect && window.NexaPage && NexaPage.shapeFx ? NexaPage.shapeFx(d) : { filter: "", css: "" };  // 도형 효과(빛 · 부드러운 가장자리 - 0.26.63 · 페이지 도형과 같은 공용 규칙)
+    const shf = [d.shadow && window.NexaPage ? NexaPage.shadowCss(d.shadow) : "", sfx.filter].filter(Boolean).join(" ");  // 그림자 - 페이지 개체와 같은 공용 규칙(true = 전과 같은 고정 값 · 객체 = {blur, dx, dy, color, alpha} px)
+    svg = svg.replace(/^<svg /, '<svg preserveAspectRatio="none" ' + (shf || sfx.css ? `style="${shf ? "filter:" + esc(shf) : ""}${shf && sfx.css ? ";" : ""}${esc(sfx.css)}" ` : ""));
     if (lined) {  // 선·화살표 - SVG 를 사방으로 여유(선 굵기의 4배 · 적어도 12px)를 둔 상자로 그린다: 높이·폭이 0 이어도 뷰포트가 0 이 아니게(0 이면 Chrome 이 안 그린다). 좌표는 그대로
       const lw = d.line && typeof d.line.w === "number" ? d.line.w : 1, pp = Math.max(12, Math.ceil(lw * 96 / 72 * 4)), pm = pp * PX_MM, r3 = (v) => Math.round(v * 1000) / 1000;
       svg = svg.replace(/^<svg [^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r3(-pm)} ${r3(-pm)} ${r3(w * PX_MM + 2 * pm)} ${r3(h * PX_MM + 2 * pm)}" aria-hidden="true" style="left:${-pp}px;top:${-pp}px;width:${w + 2 * pp}px;height:${h + 2 * pp}px">`);
@@ -1673,13 +1674,15 @@
       const src = assetUrl(d.src); if (!src) continue;
       const id = drawId(d, i);
       const ishf = d.shadow && window.NexaPage ? NexaPage.shadowCss(d.shadow) : "";  // 그림 그림자 - 도형·페이지 그림 개체와 같은 공용 규칙
+      const itone = d.tone && window.NexaPage && NexaPage.toneCss ? NexaPage.toneCss(d) : "";  // 그림 톤(0.26.63 - 페이지 그림 개체와 같은 공용 규칙 · 그림에만: 잘린 그림은 안쪽 img · 아니면 상자 filter 의 그림자 앞)
       const ifx = d.effect && window.NexaPage && NexaPage.effectCss ? NexaPage.effectCss(d) : "";  // 그림 효과(둥근 모서리 · 원 · 부드러운 가장자리) - 페이지 그림 개체와 같은 공용 규칙
       const icrop = d.crop && window.NexaPage && NexaPage.cropImgCss ? NexaPage.cropImgCss(d) : "";  // 그림 자르기 - 페이지 그림 개체와 같은 공용 규칙(안쪽 img 를 키워 상자 밖은 감춘다)
       const irot = typeof d.rot === "number" && d.rot % 360 ? d.rot : 0;  // 그림 회전(도 · 시계 방향 · 0.26.59) - 도형 shapeHtml 과 같은 규칙
       const iop = typeof d.opacity === "number" && d.opacity >= 0 && d.opacity < 1 ? Math.round(d.opacity * 100) / 100 : null;  // 그림 투명도 - 페이지 그림 개체와 같은 뜻(1 · 없음 = 불투명 · 상자에 붙여 잘린 결과 · 테두리 · 그림자까지 같이)
-      const ibox = `left:${x}px;top:${y}px;width:${+d.w || 120}px;height:${+d.h || 60}px${d.border && window.NexaPage ? ";" + esc(NexaPage.borderCss(d.border, {}, "px")) : ""}${ifx ? ";" + esc(ifx) : ""}${ishf ? ";filter:" + esc(ishf) : ""}${iop !== null ? ";opacity:" + iop : ""}${drwXf(irot, d) ? `;transform:${drwXf(irot, d)}` : ""}`;  // 회전 · 뒤집기 - 도형과 같은 차례(drwXf)
+      const ifl = [icrop ? "" : itone, ishf].filter(Boolean).join(" ");
+      const ibox = `left:${x}px;top:${y}px;width:${+d.w || 120}px;height:${+d.h || 60}px${d.border && d.effect !== "frame" && window.NexaPage ? ";" + esc(NexaPage.borderCss(d.border, {}, "px")) : ""}${ifx ? ";" + esc(ifx) : ""}${ifl ? ";filter:" + esc(ifl) : ""}${iop !== null ? ";opacity:" + iop : ""}${drwXf(irot, d) ? `;transform:${drwXf(irot, d)}` : ""}`;  // 회전 · 뒤집기 - 도형과 같은 차례(drwXf)
       const ilk = drawLink(d), ititle = `그림 ${esc(id)} - ${ilk ? esc(NexaShape.linkTip(ilk)) + " · 누르면 고르기(Shift = 여럿)" : "누르면 고르기(Ctrl·Shift = 여럿)"} · 요청 대상`, irs = (irot ? ` data-rot="${irot}"` : "") + (ilk ? ` data-link="${esc(ilk)}"` : "");  // 개체 링크(0.26.61 - 도형과 같은 data-link · 풍선말)  // 회전 = 상자째(도형과 같은 data-rot · 손잡이 상자도 drawHandles 가 같이 돌린다)
-      if (icrop) out.push(`<div class="drw crop" data-did="${esc(id)}"${irs} title="${ititle}" style="${ibox};overflow:hidden"><img src="${esc(src)}" alt="${esc(d.alt || id)}" draggable="false" style="${esc(icrop)};pointer-events:none"></div>`);  // 잘린 그림 - 상자(div.drw)에 테두리 · 효과 · 그림자 · 안쪽 img 만 fill
+      if (icrop) out.push(`<div class="drw crop" data-did="${esc(id)}"${irs} title="${ititle}" style="${ibox};overflow:hidden"><img src="${esc(src)}" alt="${esc(d.alt || id)}" draggable="false" style="${esc(icrop)}${itone ? ";filter:" + esc(itone) : ""};pointer-events:none"></div>`);  // 잘린 그림 - 상자(div.drw)에 테두리 · 효과 · 그림자 · 안쪽 img 만 fill
       else out.push(`<img class="drw" data-did="${esc(id)}"${irs} src="${esc(src)}" alt="${esc(d.alt || id)}" title="${ititle}" draggable="false" style="${ibox}">`);  // 그림 테두리 - 페이지 그림 개체와 같은 공용 규칙(상자 안쪽 · 1pt = 96/72px)
     }
     const box = $("#draws");
@@ -3664,6 +3667,7 @@
     return [...ins, ...cmds, ...NexaShape.alignCommands({ ...sheetAlignOpt(), group: "개체" }),
       NexaShape.lockCommand({ n: lkIds.length, on: lkIds.length > 0 && lkIds.every(drawLocked), run: () => drawLock() }),
       ...NexaShape.lineCommands({ nDash: lkIds.filter((x) => { const d = drawOf(x); return d && d.type === "shape" && !drawLocked(x); }).length, nArrow: lkIds.filter((x) => { const d = drawOf(x); return d && d.type === "shape" && NexaShape.isLine(d) && !drawLocked(x); }).length, run: (w) => { document.body.classList.remove("noside"); if (window.NexaSheetSide) { NexaSheetSide.showTab("props"); NexaSheetSide.renderProps(true); } NexaShape.lineFocus($("#sp-props"), w); } }),  // 선 모양… · 화살촉…(0.26.62 - 세 편집기 같은 id lineDash · arrowHeads)
+      ...NexaShape.fxCommands({ nTone: lkIds.filter((x) => { const d = drawOf(x); return d && (d.type || "image") === "image" && !drawLocked(x); }).length, nFx: lkIds.filter((x) => { const d = drawOf(x); return d && ((d.type || "image") === "image" || (d.type === "shape" && NexaShape.canFx(d))) && !drawLocked(x); }).length, run: (w) => { document.body.classList.remove("noside"); if (window.NexaSheetSide) { NexaSheetSide.showTab("props"); NexaSheetSide.renderProps(true); } NexaShape.fxFocus($("#sp-props"), w); } }),  // 그림 톤… · 효과…(0.26.63 - 세 편집기 같은 id picTone · objEffect)
       NexaShape.linkCommand({ n: lkIds.length === 1 && NexaShape.canLink(drawOf(lkIds[0])) && !drawLocked(lkIds[0]) ? 1 : 0, run: () => { document.body.classList.remove("noside"); if (window.NexaSheetSide) { NexaSheetSide.showTab("props"); NexaSheetSide.renderProps(true); } NexaShape.linkFocus($("#sp-props")); } }),  // 개체 링크…(0.26.61 - 세 편집기 같은 id objLink · 하나 고른 그림 · 도형 · 속성 탭의 링크 칸으로)
       ...NexaShape.flipCommands({ n: lkIds.length && flipIds().length, run: (k) => drawFlip(k) })];  // 뒤집기(0.26.59 - 세 편집기 같은 id flipH · flipV) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 하나만 고르면 흐리게)
   }

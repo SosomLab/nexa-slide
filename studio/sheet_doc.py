@@ -5,9 +5,9 @@
  · fill("#RRGGBB" | "#RRGGBBAA") · line(null = 선 없음 | {c, w(pt 0~20), dash: solid | dash | dot | sysDash | sysDot | dashDot | lgDash | lgDashDot | lgDashDotDot - 0.26.62}) · rot(도) · radius(px ≥ 0 · rect | round) · shadow(true | {blur, dx, dy, color, alpha} px - shape_style.check_shadow) · text(글)
  · flip(true · 선·화살표) · head(none | start | end | both - 화살표만 · 머리 방향 · 없으면 end · shape_style.check_head) · arrowStart · arrowEnd({type, size} - 선 · 화살표 · 0.26.62 · shape_style.check_arrows). 선·화살표는 채움·회전·모서리·그림자·글이 없고 w·h 는 한쪽이 0 이어도 된다(둘 다 0 은 안 됨).
 그림(type image · 옛 문서의 type 없는 항목)은 테두리 border({c: #RRGGBB | #RRGGBBAA, w(pt 0 < w ≤ 20), dash} - 없으면 테두리 없음) · 그림자 shadow(도형과 같은 표기)
-· 효과 effect(round | circle | softEdge) · effectLevel(1 | 2 | 3 - shape_style.check_effect) · 자르기 crop([왼, 위, 오른, 아래] 비율 0~0.95 - shape_style.check_crop)
+· 효과 effect(round | circle | softEdge | frame | glow) · effectLevel(1 | 2 | 3) · effectColor · frameColor · frameWidth(shape_style.check_effect) · 톤 tone(gray | blur | dim | sepia - 0.26.63) · 자르기 crop([왼, 위, 오른, 아래] 비율 0~0.95 - shape_style.check_crop)
 · 투명도 opacity(0~1 - 1 미만 = 그 불투명도 · shape_style.check_opacity)만 검사하고,
-모르는 종류는 검사하지 않는다(전부터 있던 문서를 막지 않는다). 도형의 모르는 필드도 막지 않는다(border · effect · crop · opacity 는 그림 것이라 거절 · head 는 화살표 것이라 그 밖의 도형 · 그림은 거절).
+모르는 종류는 검사하지 않는다(전부터 있던 문서를 막지 않는다). 닫힌 도형의 효과 effect(glow | softEdge · 0.26.63)는 check_effect(shape) 로 본다. 도형의 모르는 필드도 막지 않는다(border · crop · opacity · tone 은 그림 것이라 거절 · head 는 화살표 것이라 그 밖의 도형 · 그림은 거절).
 """
 import re
 
@@ -87,8 +87,14 @@ def check_shape(d, where):
             return e
     if "border" in d:
         return f"{w}: border 는 그림만(도형의 선은 line)"
-    if "effect" in d or "effectLevel" in d:
-        return f"{w}: effect 는 그림만(도형에는 쓰지 않는다)"
+    if any(k in d for k in shape_style.FX_KEYS):  # 도형 효과(glow · softEdge · 수준 · 빛 색 - 0.26.63 · 슬라이드 도형 · 페이지 도형과 같은 표기) - 닫힌 도형만
+        if lined:
+            return f"{w}: 선·화살표에는 effect 를 쓰지 않는다"
+        e = shape_style.check_effect(d, w, shape=True)
+        if e:
+            return e
+    if "tone" in d:
+        return f"{w}: tone 은 그림만(도형에는 쓰지 않는다)"
     if "crop" in d:
         return f"{w}: crop 은 그림만(도형에는 쓰지 않는다)"
     if "opacity" in d:
@@ -177,8 +183,12 @@ def validate(deck):
                     e = shape_style.check_shadow(d["shadow"], f"{where} 그림 {d.get('id') or '(id 없음)'}")
                     if e:
                         return e
-                if d.get("type") in (None, "image") and ("effect" in d or "effectLevel" in d):  # 그림 효과 - 페이지 그림 개체 · 슬라이드 그림과 같은 표기
+                if d.get("type") in (None, "image") and any(k in d for k in shape_style.FX_KEYS):  # 그림 효과(액자 · 빛 · 색 · 두께 0.26.63) - 페이지 그림 개체 · 슬라이드 그림과 같은 표기
                     e = shape_style.check_effect(d, f"{where} 그림 {d.get('id') or '(id 없음)'}")
+                    if e:
+                        return e
+                if d.get("type") in (None, "image") and "tone" in d:  # 그림 톤(0.26.63) - 페이지 그림 개체 · 슬라이드 그림과 같은 표기
+                    e = shape_style.check_tone(d, f"{where} 그림 {d.get('id') or '(id 없음)'}")
                     if e:
                         return e
                 if d.get("type") in (None, "image") and "crop" in d:  # 그림 자르기 - 페이지 그림 개체 · 슬라이드 그림과 같은 표기

@@ -551,14 +551,31 @@
   /** 그림 효과(effect "round" | "circle" | "softEdge" · effectLevel 1~3, 없으면 2 - 슬라이드 그림과 같은 표기 · 같은 값 = render.js effectCss · shape_style.py) → img 에 줄 인라인 CSS 글("" = 없음).
    *  round = 모서리 반경 px(8/16/32) · circle = 50% · softEdge = 가장자리 흐림 px(6/12/24 - 슬라이드와 같은 가로·세로 마스크 겹침) · 단위는 페이지 · 시트 모두 CSS px.
    *  페이지 그림 개체(objectEl)와 시트 그림(sheet.js renderDrawings)이 같이 쓴다. 테두리(img 의 border)는 border-radius 를 저절로 따라간다 */
-  const EFFECT_PX = { softEdge: [6, 12, 24], round: [8, 16, 32] };
+  /*  0.26.63 - 액자(frame · 테두리 frameWidth px(없으면 수준 3/6/10) · 색 frameColor(없으면 흰색) + 그림자 상자) · 빛(glow · 수준 8/16/24 · 색 effectColor(없으면 GLOW_DEF) 60% 상자 그림자)도
+   *  슬라이드 render.js effectCss 와 같은 CSS. 액자면 부르는 쪽이 테두리(border)를 그리지 않는다(액자가 이긴다 - 슬라이드 imageBorderCss 와 같다) */
+  const EFFECT_PX = { softEdge: [6, 12, 24], round: [8, 16, 32], frame: [3, 6, 10], glow: [8, 16, 24] }, GLOW_DEF = "#C8553D", HEX6 = /^#[0-9a-f]{6}$/i;  // GLOW_DEF = shape_style.GLOW_DEF
+  const fxPx = (o) => (EFFECT_PX[o.effect] || [0, 0, 0])[Math.max(1, Math.min(3, +o.effectLevel || 2)) - 1];
+  const glowColor = (o) => (HEX6.test(o.effectColor || "") ? o.effectColor : GLOW_DEF);
+  const softMask = (px) => { const g = (dir) => `linear-gradient(${dir},transparent,#000 ${px}px,#000 calc(100% - ${px}px),transparent)`, m = `${g("to right")},${g("to bottom")}`; return `-webkit-mask-image:${m};-webkit-mask-composite:source-in;mask-image:${m};mask-composite:intersect`; };
   function effectCss(o) {
-    const e = o && o.effect; if (e !== "round" && e !== "circle" && e !== "softEdge") return "";
+    const e = o && o.effect; if (!["round", "circle", "softEdge", "frame", "glow"].includes(e)) return "";
     if (e === "circle") return "border-radius:50%";
-    const px = EFFECT_PX[e][Math.max(1, Math.min(3, +o.effectLevel || 2)) - 1];
+    const px = fxPx(o);
     if (e === "round") return `border-radius:${px}px`;
-    const g = (dir) => `linear-gradient(${dir},transparent,#000 ${px}px,#000 calc(100% - ${px}px),transparent)`, m = `${g("to right")},${g("to bottom")}`;
-    return `-webkit-mask-image:${m};-webkit-mask-composite:source-in;mask-image:${m};mask-composite:intersect`;
+    if (e === "frame") return `box-sizing:border-box;border:${typeof o.frameWidth === "number" && o.frameWidth > 0 ? o.frameWidth : px}px solid ${HEX6.test(o.frameColor || "") ? o.frameColor : "#fff"};box-shadow:0 2px 6px rgba(0,0,0,.3)`;
+    if (e === "glow") return `box-shadow:0 0 ${px}px ${Math.round(px / 2)}px ${glowColor(o)}99`;
+    return softMask(px);
+  }
+  /** 그림 톤(tone gray · blur · dim · sepia - 0.26.63 · 슬라이드 render.js elImage TONE 과 같은 값) → CSS filter 값("" = 원본). 그림(img)에만 - 그림자 drop-shadow 앞에 붙인다 */
+  const TONE_CSS = { gray: "grayscale(1)", blur: "blur(4px)", dim: "brightness(.5)", sepia: "sepia(.8)" };
+  const toneCss = (o) => (o && TONE_CSS[o.tone]) || "";
+  /** 도형 효과(effect glow · softEdge - 0.26.63 · 슬라이드 render.js 도형(경로)과 같은 CSS) - 도형 그림(SVG)에 줄 것.
+   *  filter = 빛(경로를 따라 drop-shadow 둘 · 그림자 뒤에 붙인다) · css = 부드러운 가장자리(마스크). 둘 다 "" = 없음 · 선 · 화살표는 부르지 않는다 */
+  function shapeFx(o) {
+    const e = o && o.effect;
+    if (e === "glow") { const px = fxPx(o), c = glowColor(o), b = Math.round(px / 2); return { filter: `drop-shadow(0 0 ${b}px ${c}) drop-shadow(0 0 ${b}px ${c}99)`, css: "" }; }
+    if (e === "softEdge") return { filter: "", css: softMask(fxPx(o)) };
+    return { filter: "", css: "" };
   }
   /** 그림 자르기(crop [왼, 위, 오른, 아래] 비율 - 슬라이드 그림과 같은 표기 · shape_style.check_crop) → null(없음 · 넷 다 0) 또는 { l, t, r, b }(각 0~0.95 로 묶음).
    *  render.js elImage 와 같은 규칙 - 남는 폭(1 - l - r · 1 - t - b)은 그림을 키울 때 최소 0.05 로 본다(cropImgCss) */
@@ -663,12 +680,14 @@
       const crop = cropImgCss(o), box = crop ? d.createElement("span") : img;
       if (crop) { box.className = "pg-crop"; img.style.cssText = crop; box.appendChild(img); }
       el.appendChild(box);
-      const bcss = [borderCss(o.border, ctx, "mm"), effectCss(o)].filter(Boolean).join(";"); if (bcss) box.style.cssText = bcss;  // 그림 테두리(상자 안쪽 · 크기 그대로) + 효과 - 한 번에 넣고 그림자 · 투명도는 뒤에 따로(지우지 않게)
+      const bcss = [o.effect === "frame" ? "" : borderCss(o.border, ctx, "mm"), effectCss(o)].filter(Boolean).join(";"); if (bcss) box.style.cssText = bcss;  // 액자면 테두리 대신 액자(슬라이드 규칙)  // 그림 테두리(상자 안쪽 · 크기 그대로) + 효과 - 한 번에 넣고 그림자 · 투명도는 뒤에 따로(지우지 않게)
       // 그림 개체의 회전·그림자 - 도형과 같은 필드 · 같은 방식(상자를 통째로 돌린다 · 그림에 drop-shadow)
       const irot = typeof o.rot === "number" && o.rot % 360 ? o.rot : 0;
       if (irot) { el.style.transform = `rotate(${f2(irot)}deg)`; el.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(irot)); }
       flipInto(box, o);  // 뒤집기 - 상자 안 그림(래퍼)만(손잡이 · 고른 테두리는 그대로)
-      if (o.shadow) box.style.filter = shadowCss(o.shadow);
+      const tone = toneCss(o);  // 그림 톤(0.26.63) - 그림(img)에만: 잘린 그림은 안쪽 img · 아니면 상자(= img)에 그림자 앞으로
+      if (tone && crop) img.style.filter = tone;
+      if (o.shadow || (tone && !crop)) box.style.filter = [crop ? "" : tone, o.shadow ? shadowCss(o.shadow) : ""].filter(Boolean).join(" ");
       if (typeof o.opacity === "number" && o.opacity >= 0 && o.opacity < 1) box.style.opacity = String(f2(o.opacity));  // 투명도 - 슬라이드 그림의 opacity 와 같은 뜻
       return el;
     }
@@ -680,7 +699,9 @@
     const rot = !OBJ_LINES.includes(o.shape) && typeof o.rot === "number" && o.rot % 360 ? o.rot : 0, svg = el.firstElementChild;
     if (rot) { el.style.transform = `rotate(${f2(rot)}deg)`; el.style.transformOrigin = "50% 50%"; el.dataset.rot = String(f2(rot)); }
     if (svg && !OBJ_LINES.includes(o.shape)) flipInto(svg, o);  // 뒤집기 - 도형 그림만(안의 글은 읽히게 · 선은 기울기 flip 으로 따로)
-    if (svg && o.shadow && !OBJ_LINES.includes(o.shape)) svg.style.filter = shadowCss(o.shadow);
+    const sfx = svg && !OBJ_LINES.includes(o.shape) ? shapeFx(o) : { filter: "", css: "" };  // 도형 효과(빛 · 부드러운 가장자리 - 0.26.63) · 없으면 전과 같다
+    if (svg && (o.shadow || sfx.filter) && !OBJ_LINES.includes(o.shape)) svg.style.filter = [o.shadow ? shadowCss(o.shadow) : "", sfx.filter].filter(Boolean).join(" ");
+    if (sfx.css) svg.style.cssText += ";" + sfx.css;
     if (Array.isArray(o.blocks) && !OBJ_LINES.includes(o.shape)) {
       const t = d.createElement("div"); t.className = "pg-obj-text"; t.style.padding = (o.pad === undefined ? 1.5 : o.pad) + "mm";
       t.style.justifyContent = { middle: "center", bottom: "flex-end" }[o.valign] || "flex-start";
@@ -785,5 +806,5 @@
 `;
   function injectCss(d) { d = d || document; if (d.getElementById("pg-css")) return; const s = d.createElement("style"); s.id = "pg-css"; s.textContent = CSS; d.head.appendChild(s); }
 
-  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, listCounts, fixStarts, pageBorderCss, countText, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, tocEntries, fillToc, setTocPages, tocExportBody, TOC_LEVELS, BM_RE, bodyBlocks, bookmarks, refTarget, seqNumbers, blockText, fillFields, fieldValue, pageRefTargets, blockEl, objectSvg, borderCss, shadowCss, effectCss, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
+  root.NexaPage = { SIZES, LIST_INDENT, pageBox, colRatio, styleOf, numberLabel, NUM_FMTS, fmtNum, listPat, pageLabel, markers, listCounts, fixStarts, pageBorderCss, countText, blockCss, decorate, tableGrid, tableClass, tableLook, rowLook, bandOf, cellLook, reserveOf, applyReserve, rotBox, wrapBox, floatOf, floatX, floatY, floatStack, applyFloat, roman, endnoteList, fillEndnotes, tocEntries, fillToc, setTocPages, tocExportBody, TOC_LEVELS, BM_RE, bodyBlocks, bookmarks, refTarget, seqNumbers, blockText, fillFields, fieldValue, pageRefTargets, blockEl, objectSvg, borderCss, shadowCss, effectCss, toneCss, shapeFx, GLOW_DEF, cropBox, cropImgCss, objectEl, renderInto, CSS, injectCss };
 })(typeof window !== "undefined" ? window : globalThis);

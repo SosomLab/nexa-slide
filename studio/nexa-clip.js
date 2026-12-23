@@ -5,7 +5,7 @@
         (전에는 그 화면의 변수에만 있어 슬라이드 → 페이지 · 시트로는 붙일 수 없었다)
      ③ 화면 사이 공용 모형(portable) - 화면마다 개체 모형이 다르다(슬라이드 px · 요소 / 페이지 mm · 개체 · 블록 / 시트 셀 기준 px). 복사하는 화면이 공용 모형으로도 적어 두고
         받는 화면이 제 모형으로 바꾼다. 공용 모형의 길이 단위 = px(96dpi) · 색 = #RRGGBB(토큰은 복사하는 쪽이 푼다):
-          { kind: "image", x, y, w, h, src, url, crop?, opacity?, alt?, rot? }
+          { kind: "image", x, y, w, h, src, url, crop?, opacity?, alt?, rot?, tone?, effect?, effectLevel?, effectColor?, frameColor?, frameWidth? }   - 톤 · 효과 0.26.63(NexaShape.fxPortable · 도형도 effect glow | softEdge · effectLevel · effectColor)
           { kind: "shape", x, y, w, h, shape: rect|round|ellipse|line|arrow, fill?, line?: {c, w, dash}|null, flip?, head?, arrowStart?, arrowEnd?({type, size} - 0.26.62 화살촉), text?, size?(pt), bold?, color?, align?, rot?, rich? }
           { kind: "text",  x, y, w, h, text, size?(pt), bold?, color?, align?, rot?, rich? }
         rot = 회전(도 · 시계 방향 · 상자 가운데 기준 - x y w h 는 돌리기 전 상자) · 선 · 화살표 · 표에는 없다(F6). 모르는 쪽(옛 판)은 무시해 돌지 않은 채로 붙는다
@@ -1079,7 +1079,7 @@
     for (const it of list || []) {
       const b = { x: +it.x || 0, y: +it.y || 0, w: +it.w || 0, h: +it.h || 0, ...(it.kind !== "table" && rotNorm(it.rot) ? { rot: rotNorm(it.rot) } : {}) };  // 회전 = 요소 rot(PPTX 내보내기와 같은 xfrm - F6) · 선은 아래에서 x1 … 로 다시 만든다
       const txt = (el) => { if (it.text) Object.assign(el, { text: String(it.text), size: pxOfPt(it.size, 14), ...(it.color ? { color: it.color } : {}), ...(it.bold ? { bold: true } : {}), ...(it.align ? { align: it.align } : {}) }); return el; };
-      if (it.kind === "image" && it.src) out.push({ type: "image", ...b, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}) });
+      if (it.kind === "image" && it.src) out.push({ type: "image", ...b, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(root.NexaShape && root.NexaShape.fxPortable ? root.NexaShape.fxPortable(it, "image") : {}) });  // 톤 · 효과(0.26.63)
       else if (it.kind === "table") out.push(tableObj(it));
       else if (it.kind === "text") out.push(txt({ type: "text", ...b, valign: "top" }));
       else if (it.kind === "shape" && (it.shape === "line" || it.shape === "arrow")) {
@@ -1090,6 +1090,7 @@
         const el = { type: it.shape === "ellipse" ? "ellipse" : "rect", ...b, ...(it.shape === "round" ? { radius: Math.round(Math.min(b.w, b.h) * 0.15) } : {}) };
         if (it.fill) el.fill = it.fill;
         if (it.line && it.line.c) Object.assign(el, { stroke: it.line.c, strokeWidth: Math.max(0.5, (+it.line.w || 1) * PT_PX), ...(it.line.dash ? { strokeDash: it.line.dash } : {}) });
+        Object.assign(el, (root.NexaShape && root.NexaShape.fxPortable ? root.NexaShape.fxPortable(it, "shape") : {}));  // 도형 효과(0.26.63)
         if (!el.fill && !el.stroke && it.text && el.type === "rect") el.type = "text";
         out.push(txt(Object.assign(el, { valign: "middle", ...(it.text && !it.align ? { align: "center" } : {}) })));
       }
@@ -1136,7 +1137,7 @@
         }
         return;
       }
-      if (el.type === "image") { list.push({ kind: "image", ...b, src: el.src, url: url(el.src), ...(el.crop ? { crop: el.crop } : {}), ...(typeof el.opacity === "number" ? { opacity: el.opacity } : {}), ...(el.alt ? { alt: el.alt } : {}) }); return; }
+      if (el.type === "image") { list.push({ kind: "image", ...b, src: el.src, url: url(el.src), ...(el.crop ? { crop: el.crop } : {}), ...(typeof el.opacity === "number" ? { opacity: el.opacity } : {}), ...(el.alt ? { alt: el.alt } : {}), ...(root.NexaShape && root.NexaShape.fxPortable ? root.NexaShape.fxPortable({ ...el, effectColor: col(el.effectColor), frameColor: col(el.frameColor) }, "image") : {}) }); return; }  // 톤 · 효과(0.26.63)
       if (el.type === "table-obj") {
         const rows = (el.rows || []).map((r) => (Array.isArray(r) ? r : r.cells || []).map((c) => unmark(c && typeof c === "object" ? c.v : c)));
         const cells = (el.rows || []).map((r) => (Array.isArray(r) ? r : r.cells || []).map((c) => (c && typeof c === "object" ? { ...(c.bold ? { b: true } : {}), ...(c.italic ? { i: true } : {}), ...(col(c.color) ? { c: col(c.color) } : {}), ...(col(c.fill) ? { bg: col(c.fill) } : {}), ...(c.align ? { al: c.align } : {}), ...(/^(top|bottom)$/.test(c.valign || "") ? { va: c.valign } : {}), ...(c.size ? { size: pt(c.size) } : {}) } : {})));

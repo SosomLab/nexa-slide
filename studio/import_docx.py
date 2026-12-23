@@ -725,6 +725,8 @@ class Reader:
                     o["radius"] = round(min(50000, int(m.group(1))) / 100000 * min(o["w"], o["h"]), 1)
             if sp.find(f"{A}effectLst/{A}outerShdw") is not None:
                 o["shadow"] = True
+            if o["shape"] not in page_doc.OBJ_LINES:  # 도형 효과(빛 a:glow · 부드러운 가장자리 a:softEdge - 0.26.63 · 우리가 만든 수준과 멀면 읽지 않는다)
+                o.update(shape_style.fx_of_shape(sp))
             f = sp.find(f"{A}solidFill/{A}srgbClr")
             if f is not None and re.fullmatch(r"[0-9A-Fa-f]{6}", f.get("val", "")):
                 o["fill"] = "#" + f.get("val").upper() + _alpha_hex(f)
@@ -915,11 +917,7 @@ class Reader:
         crop = shape_style.crop_from_src_rect(an.find(f".//{A}srcRect"))
         if crop:
             o["crop"] = crop
-        eff = shape_style.effect_of_pic(an, w * 96 / 25.4, h * 96 / 25.4)  # 크기 = 내보내기와 같은 개체 mm → px(96dpi)
-        if eff:
-            o["effect"] = eff[0]
-            if eff[1]:
-                o["effectLevel"] = eff[1]
+        o.update(shape_style.fx_of_pic(an, w * 96 / 25.4, h * 96 / 25.4))  # 효과(모양 · 부드러운 가장자리 · 빛 - 0.26.63) · 톤(a:blip 의 a:grayscl · a:lum · a:duotone) - 크기 = 내보내기와 같은 개체 mm → px(96dpi)
         if ph is not None and ph.get("relativeFrom") in ("margin", "column") and not para:
             self._warn("일부 그림은 여백 기준 자리라 조금 어긋날 수 있다")
         alt = (an.find(WP + "docPr").get("descr") if an.find(WP + "docPr") is not None else "") or ""

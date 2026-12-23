@@ -990,11 +990,7 @@ def _pic_props(pic, d, A):
     crop = shape_style.crop_from_src_rect(pic.find(f".//{A}srcRect"))
     if crop:
         d["crop"] = crop
-    eff = shape_style.effect_of_pic(pic, d["w"], d["h"])
-    if eff:
-        d["effect"] = eff[0]
-        if eff[1]:
-            d["effectLevel"] = eff[1]
+    d.update(shape_style.fx_of_pic(pic, d["w"], d["h"]))  # 효과(모양 · 부드러운 가장자리 · 빛 - 0.26.63) · 톤(a:blip 의 a:grayscl · a:lum · a:duotone)
     rot = _xfrm_rot(pic, A)
     if rot:  # 회전(0.26.59 - 시트 그림 회전 · 도 · 0.1 단위) - 0 이면 적지 않는다
         d["rot"] = rot

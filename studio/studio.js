@@ -1595,10 +1595,10 @@
       const sh = toShape(el), nsNo = ["rot", "radius", ...(hasStroke(el) ? [] : ["line"])];  // 선(테두리) 투명도 칸도 보인다(페이지 · 시트와 같다 - 테두리 색이 테마 색 이름이면 공용 칸이 스스로 숨긴다 · 색 창의 투명도 줄로 고른다)
       // 여러 개의 '섞임' - 공용 모형으로 옮긴 값끼리 견준다(잠긴 요소는 공용 칸이 고치지 않으니 뺀다 · 주 선택이 잠겼으면 판정 없음)
       const nsMixed = el.locked ? [] : NexaShape.mixedOf(mixPeers().filter((x) => !x.locked).map(toShape));  // 공용 판정(페이지 · 시트와 같은 것)
-      h += `<div class="sec"><h3>면·테두리</h3><div class="pp" data-nsp="1">${NexaShape.rows(sh, { unit: "px", lw0: 0.75, no: [...nsNo, "shadow"], mixed: nsMixed })}
+      h += `<div class="sec"><h3>면·테두리</h3><div class="pp" data-nsp="1">${NexaShape.rows(sh, { unit: "px", lw0: 0.75, no: [...nsNo, "shadow", "effect"], mixed: nsMixed })}
         ${el.type !== "ellipse" && el.type !== "pill" && el.type !== "shape" ? `<label>모서리</label><select data-k="radius"${mixedKey(el, "radius") ? ' data-mixed="radius"' : ""}>${mixedKey(el, "radius") ? MIX_OPT : ""}${["", "r-s", "r-m", "r-l", "r-full"].map((r) => `<option value="${r}"${(el.radius || "") === r && !mixedKey(el, "radius") ? " selected" : ""}>${r || "없음"}</option>`).join("")}${typeof el.radius === "number" && !mixedKey(el, "radius") ? `<option selected value="${el.radius}">${el.radius}px</option>` : ""}</select>` : ""}
         ${NexaShape.rows(sh, { unit: "px", only: ["shadow"], mixed: nsMixed })}</div>
-        ${el.type !== "plan" ? `<div class="row"><label>효과</label>${seg("", "effect", { effect: el.effect === "glow" || el.effect === "softEdge" ? el.effect : "" }, [["", "없음"], ["glow", "빛"], ["softEdge", "부드러운 가장자리"]], "").replace('<div class="row">', '<span class="row" style="margin:0">').replace(/<\/div>$/, "</span>")}${el.effect === "glow" || el.effect === "softEdge" ? seg("", "effectLevel", { effectLevel: String(el.effectLevel || 2) }, [["1", "약"], ["2", "중"], ["3", "강"]], "2").replace('<div class="row">', '<span class="row" style="margin:0 0 0 6px">').replace(/<\/div>$/, "</span>") : ""}</div>${el.effect === "glow" ? colorRow("빛 색", "effectColor", el, true) : ""}` : ""}</div>`;
+        ${el.type !== "plan" ? `${NexaShape.effectRow(el, { kind: "shape", attr: "k" })}${el.effect === "glow" ? colorRow("빛 색", "effectColor", el, true) : ""}` : ""}</div>`;  // 도형 효과 = 공용 그림 단추(effectRow · 0.26.63 - 페이지 · 시트와 같은 칸 · .seg[data-k=effect] · [data-k=effectLevel] 그대로)
     }
     if (el.type === "chart") h += `<div class="sec"><h3>차트 <span class="hint">PPTX 는 PowerPoint 차트(편집 가능)</span></h3>
         ${seg("종류", "chart", el, CHART_KINDS.map(([k, , l]) => [k, l]), "column")}
@@ -1620,9 +1620,9 @@
     // 그림 - 모양(테두리) → 그림(효과 · 자르기 · 투명도) → 그림자 → 대체 텍스트 → 톤(슬라이드 고유). 자르기 · 투명도 · 대체 텍스트는 공용 칸(NexaShape.imageRows - 페이지 · 시트와 같은 이름표 · 같은 값 · 어댑터 toImgModel)
     if (el.type === "image") { const im = toImgModel(el); h += `<div class="sec"><h3>그림</h3><div class="row"><label>경로</label><input type="text" data-k="src" value="${esc(el.src)}"></div>
         ${imgBorderable(el) ? `<div class="pp" data-nsp="1">${NexaShape.rows(im, { kind: "image", only: ["border"] })}</div>` : ""}
-        <div class="row"><label>효과</label><select data-k="effect" title="프레임 효과 - 원본 파일은 그대로 두고 속성으로만 적용(PPTX 도 같은 효과)">${EFFECTS.map(([k, l]) => `<option value="${k}"${(el.effect || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select>${el.effect ? seg("효과 세기", "effectLevel", { effectLevel: String(el.effectLevel || 2) }, [["1", "약"], ["2", "중"], ["3", "강"]], "2").replace('<div class="row">', '<span class="row" style="margin:0 0 0 6px">').replace(/<\/div>$/, "</span>") : ""}</div>${el.effect === "frame" ? `${colorRow("테두리 색", "frameColor", el, true)}<div class="row"><label>테두리(pt)</label><input type="number" min="0.75" max="30" step="0.25" data-k="frameWidth" data-lwpt="1" value="${el.frameWidth == null ? "" : NexaShape.lwPt(el.frameWidth)}" placeholder="수준 기본" title="액자 두께(pt) - 비우면 수준(약 2.25·중 4.5·강 7.5)" style="width:70px"></div>` : ""}
+        ${NexaShape.effectRow(el, { kind: "image", attr: "k" })}${el.effect === "glow" ? colorRow("빛 색", "effectColor", el, true) : ""}${el.effect === "frame" ? `${colorRow("테두리 색", "frameColor", el, true)}<div class="row"><label>테두리(pt)</label><input type="number" min="0.75" max="30" step="0.25" data-k="frameWidth" data-lwpt="1" value="${el.frameWidth == null ? "" : NexaShape.lwPt(el.frameWidth)}" placeholder="수준 기본" title="액자 두께(pt) - 비우면 수준(약 2.25·중 4.5·강 7.5)" style="width:70px"></div>` : ""}
         <div class="pp" data-nsp="1">${NexaShape.rows(im, { kind: "image", only: ["crop", "opacity"] })}${NexaShape.rows(im, { kind: "image", only: ["shadow"] })}${NexaShape.rows(im, { kind: "image", only: ["alt"] }).replace('placeholder="그림 설명(대체 텍스트)"', 'placeholder="그림을 설명하는 한 문장(접근성 · PPTX 대체 텍스트)"')}</div>
-        ${seg("톤", "tone", el, [["", "원본"], ["gray", "흑백"], ["blur", "흐리게"], ["dim", "어둡게"], ["sepia", "세피아"]], "")}
+        ${NexaShape.toneRow(el, { attr: "k", mixed: !!mixedKey(el, "tone", ""), mixTag: mixedKey(el, "tone", "") ? mixTag("tone") : "" })}
         <div class="row"><button class="chip sm" data-imgpick="1" title="새 그림 파일을 올려 이 자리에 바꿔 넣습니다(폭 유지, 높이는 비율로)">그림 바꾸기</button>${el.mermaid != null ? `<button class="chip sm" data-mermaid="1" title="mermaid 코드를 고쳐 다시 그립니다(폭 유지)">다이어그램 코드 수정</button>` : ""}<span class="hint" style="margin:0">assetRoot 기준 경로 · 모서리 핸들은 비율 유지</span></div></div>`; }
     // 선·화살표 - 선 종류 · 선 색 · 굵기는 공용 칸(페이지·시트의 선과 같은 이름 · 순서 · 컨트롤). 머리는 슬라이드 고유 칸(선에도 있다)이라 뒤에 - 공용 머리 칸(head)은 no 로 뺀다
     if (isLine(el)) h += `<div class="sec"><h3>선</h3><div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { unit: "px", lw0: 1.5, no: ["head", "arrow", ...(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(el.color || "") ? [] : ["lalpha"])] })}</div>
@@ -3109,11 +3109,11 @@
         return;
       }
       const bx = NexaClip.xfBox(m, +x.x || 0, +x.y || 0, +x.w || 0, +x.h || 0, +x.rot || 0), base = { x: bx.x, y: bx.y, w: bx.w, h: bx.h, ...(bx.rot ? { rot: bx.rot } : {}) };  // 표 · 목록처럼 모형에 회전이 없는 종류는 clean 이 뺀다
-      if (x.type === "image") out.push({ kind: "image", ...base, src: x.src, url: absUrl(x.src), ...(x.crop ? { crop: x.crop } : {}), ...(typeof x.opacity === "number" ? { opacity: x.opacity } : {}), ...(x.alt ? { alt: x.alt } : {}) });
+      if (x.type === "image") out.push({ kind: "image", ...base, src: x.src, url: absUrl(x.src), ...(x.crop ? { crop: x.crop } : {}), ...(typeof x.opacity === "number" ? { opacity: x.opacity } : {}), ...(x.alt ? { alt: x.alt } : {}), ...NexaShape.fxPortable({ ...x, ...(x.effectColor ? { effectColor: hex(x.effectColor) } : {}), ...(x.frameColor ? { frameColor: hex(x.frameColor) } : {}) }, "image") });  // 톤 · 효과(0.26.63 - 색 토큰은 #RRGGBB 로)
       else if (["rect", "pill", "ellipse"].includes(x.type)) {
         const t = elPlain(x), f = hex(x.fill);
         out.push({ kind: "shape", ...base, shape: x.type === "ellipse" ? "ellipse" : x.type === "pill" || x.radius ? "round" : "rect", ...(f ? { fill: f } : {}),
-          line: x.stroke && hex(x.stroke) ? { c: hex(x.stroke), w: Math.min(20, Math.max(0.5, (+x.strokeWidth || 1) * 0.75)) } : null, ...(t ? { text: t, ...mark(x) } : {}) });
+          line: x.stroke && hex(x.stroke) ? { c: hex(x.stroke), w: Math.min(20, Math.max(0.5, (+x.strokeWidth || 1) * 0.75)) } : null, ...(t ? { text: t, ...mark(x) } : {}), ...NexaShape.fxPortable({ ...x, ...(x.effectColor ? { effectColor: hex(x.effectColor) } : {}) }, "shape") });  // 도형 효과(0.26.63)
       } else if (x.type === "text") out.push({ kind: "text", ...base, text: elPlain(x), ...mark(x) });
       else if (["bullets", "code", "plan"].includes(x.type)) out.push({ kind: "text", ...base, text: elPlain(x), ...ffOf(x.type === "code" ? "mono" : x.font, x.type === "bullets" ? x.face : null), ...(x.size ? { size: Math.round(x.size * 0.75 * 2) / 2 } : {}) });
       else if (["table", "table-obj", "plan-table"].includes(x.type)) {
@@ -3191,7 +3191,7 @@
       const x = Math.round(ox + (it.x - b.x) * k), y = Math.round(oy + (it.y - b.y) * k), w = Math.round(it.w * k), h = Math.round(it.h * k), p = { x, y, w: Math.max(4, w), h: Math.max(4, h) };
       const px = (pt, dflt) => (pt ? Math.max(8, Math.round((pt / 0.75) * k)) : dflt);
       let el;
-      if (it.kind === "image") el = { type: "image", ...p, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
+      if (it.kind === "image") el = { type: "image", ...p, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}), ...NexaShape.fxPortable(it, "image") };  // 톤 · 효과(0.26.63)
       else if (it.kind === "table" && (it.cells || it.spans || it.colW)) el = portableTable(it, p, k);  // 칸 서식 · 병합 · 너비가 실린 표 = 표 객체(F1 - 전에는 렌더 표에 글만)
       else if (it.kind === "table") {
         const cols = Math.max(1, ...it.rows.map((r) => r.length)), rows = it.rows.map((r) => Array.from({ length: cols }, (_, i) => rawText(r[i])));
@@ -3203,7 +3203,7 @@
       } else if (it.kind === "shape") {
         const st = richOf(it);
         el = { type: it.shape === "ellipse" ? "ellipse" : "rect", ...p, ...(it.fill ? { fill: it.fill } : {}), ...(it.shape === "round" ? { radius: "r-m" } : {}), ...(it.line && it.line.c ? { stroke: it.line.c, strokeWidth: Math.max(1, Math.round((it.line.w || 1) / 0.75)) } : {}),
-          ...(it.text ? { text: st ? st.text : rawText(it.text), size: st && st.size ? Math.max(8, Math.round(st.size * k)) : px(it.size, 16), color: (st && st.color) || it.color || "on-surface", ...((st && st.bold) || it.bold ? { bold: true } : {}), ...((st && st.align) || it.align ? { align: (st && st.align) || it.align } : {}) } : {}) };  // 맞춤도(F6 - 전에는 빠졌다)
+          ...(it.text ? { text: st ? st.text : rawText(it.text), size: st && st.size ? Math.max(8, Math.round(st.size * k)) : px(it.size, 16), color: (st && st.color) || it.color || "on-surface", ...((st && st.bold) || it.bold ? { bold: true } : {}), ...((st && st.align) || it.align ? { align: (st && st.align) || it.align } : {}) } : {}), ...NexaShape.fxPortable(it, "shape") };  // 맞춤도(F6 - 전에는 빠졌다) · 도형 효과(0.26.63)
       } else {
         const st = richOf(it);
         el = { type: "text", ...p, text: st ? st.text : rawText(it.text), size: st && st.size ? Math.max(8, Math.round(st.size * k)) : px(it.size, 20), color: (st && st.color) || it.color || "on-surface", lineHeight: 1.4, ...((st && st.bold) || it.bold ? { bold: true } : {}), ...((st && st.align) || it.align ? { align: (st && st.align) || it.align } : {}) };
@@ -3740,6 +3740,7 @@
       ...NexaShape.alignCommands(slideAlign()),
       NexaShape.lockCommand({ n: edit ? sel : 0, on: sel > 0 && selEls().every((x) => x.locked), run: () => toggleLock() }),
       ...NexaShape.lineCommands({ nDash: edit ? selEls().filter((x) => !x.locked && (isLine(x) || hasStroke(x))).length : 0, nArrow: edit ? selEls().filter((x) => !x.locked && isLine(x)).length : 0, run: (w) => { switchTab("props"); renderProps(); NexaShape.lineFocus($("#tab-props"), w); } }),  // 선 모양… · 화살촉…(0.26.62 - 세 편집기 같은 id lineDash · arrowHeads · 속성 탭의 공용 칸으로)
+      ...NexaShape.fxCommands({ nTone: edit ? selEls().filter((x) => !x.locked && x.type === "image").length : 0, nFx: edit ? selEls().filter((x) => !x.locked && (x.type === "image" || ["rect", "ellipse", "pill", "text", "shape"].includes(x.type))).length : 0, run: (w) => { switchTab("props"); renderProps(); NexaShape.fxFocus($("#tab-props"), w); } }),  // 그림 톤… · 효과…(0.26.63 - 세 편집기 같은 id picTone · objEffect)
       NexaShape.linkCommand({ n: edit && el && !el.locked && !isLine(el) && !(el.link && typeof el.link === "object") ? 1 : 0, run: () => { switchTab("props"); renderProps(); NexaShape.linkFocus($("#tab-props")); } }),  // 개체 링크…(0.26.61 - 세 편집기 같은 id objLink · 속성 탭의 링크 칸으로)
       ...NexaShape.flipCommands({ n: edit ? selEls().filter(TURNABLE).length : 0, run: (k) => mutate((x) => { if (x["flip" + k]) delete x["flip" + k]; else x["flip" + k] = true; }, TURNABLE) }),  // 뒤집기(0.26.59 - 세 편집기 같은 id flipH · flipV · 고른 것마다 제자리에서) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 고른 것이 조건에 안 맞으면 흐리게 + 까닭)
       { id: "bwd", label: "뒤로", key: "Ctrl+[", kw: "z order backward 순서", disabled: !el, why: WHY_EL, run: () => zorder("bwd") },

@@ -45,7 +45,9 @@ PAT_RE = re.compile(r"^(?:[^%]|%[1-9]){1,20}$")
 #   {id, type: "shape", shape, anchor, rel, x, y, w, h, fill?, line?: {c, w(pt), dash}|None, flip?(선이 오른쪽 위로), z?: "front"|"behind",
 #    blocks?: 안의 글(문단들 - 선에는 없다), valign?: "top"|"middle"|"bottom", pad?(mm)}
 #   그림 개체 {type: "image", src, …, border?: {c, w(pt), dash}} - 테두리(없으면 테두리 없음 · shape_style.check_line)
-#     · effect?: "round" | "circle" | "softEdge" · effectLevel?: 1 | 2 | 3 - 그림 효과(슬라이드 그림과 같은 표기 · shape_style.check_effect · 도형에는 없다)
+#     · effect?: "round" | "circle" | "softEdge" | "frame" | "glow" · effectLevel?: 1 | 2 | 3 · effectColor? · frameColor? · frameWidth? - 그림 효과(슬라이드 그림과 같은 표기 · shape_style.check_effect)
+#     · tone?: "gray" | "blur" | "dim" | "sepia" - 그림 톤(0.26.63 · 슬라이드 그림과 같은 표기 · shape_style.check_tone)
+#   닫힌 도형의 effect?: "glow" | "softEdge" · effectLevel? · effectColor? - 도형 효과(0.26.63 · 슬라이드 도형과 같은 표기 · 선 · 화살표에는 없다)
 #     · crop?: [왼, 위, 오른, 아래] 비율 0~0.95 - 그림 자르기(슬라이드 그림과 같은 표기 · shape_style.check_crop · 도형에는 없다)
 #     · opacity?: 0~1(1 미만 = 그 불투명도 · shape_style.check_opacity) · alt?: 글(대체 텍스트 - DOCX descr) - 그림 개체만
 #   화살표 도형(shape arrow)의 head?: "none" | "start" | "end" | "both" - 머리 방향(슬라이드 화살표와 같은 표기 · 없으면 end · shape_style.check_head · 선 · 다른 도형 · 그림에는 없다)
@@ -719,12 +721,18 @@ def _check_objects(objs, anchor_ids, styles):
             be = shape_style.check_line(o["border"], lambda c: bool(c))  # 색(글 - 토큰 · #색)
             if be:
                 return f"{w}: border: {be}"
-        if "effect" in o or "effectLevel" in o:  # 그림 효과(round · circle · softEdge · 수준 1~3) - 그림 개체만 · 슬라이드 그림과 같은 표기(shape_style.check_effect)
-            if not is_img:
-                return f"{w}: effect 는 그림 개체만(도형에는 쓰지 않는다)"
-            ee = shape_style.check_effect(o, w)
+        if any(k in o for k in shape_style.FX_KEYS):  # 효과 - 그림(round · circle · softEdge · frame · glow) · 닫힌 도형(glow · softEdge - 0.26.63) · 수준 1~3 · 색 · 액자 두께(shape_style.check_effect)
+            if not is_img and o.get("shape") in OBJ_LINES:
+                return f"{w}: effect 는 그림 · 닫힌 도형만(선·화살표에는 쓰지 않는다)"
+            ee = shape_style.check_effect(o, w, shape=not is_img)
             if ee:
                 return ee
+        if "tone" in o:  # 그림 톤(gray · blur · dim · sepia - 0.26.63 · 슬라이드 그림과 같은 표기 · shape_style.check_tone) - 그림 개체만
+            if not is_img:
+                return f"{w}: tone 은 그림 개체만(도형에는 쓰지 않는다)"
+            te = shape_style.check_tone(o, w)
+            if te:
+                return te
         if "crop" in o:  # 그림 자르기([왼, 위, 오른, 아래] 비율) - 그림 개체만 · 슬라이드 그림과 같은 표기(shape_style.check_crop)
             if not is_img:
                 return f"{w}: crop 은 그림 개체만(도형에는 쓰지 않는다)"
