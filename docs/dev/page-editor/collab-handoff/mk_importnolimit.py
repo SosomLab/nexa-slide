@@ -2,7 +2,10 @@
 #   → studio/tests/scenarios/importnolimit_test.json
 #   ① (가장 중요) 기본 한도로 가져오기(잘림) → 시트 열기 → 자동 저장을 기다림 → 띠 #importNoticeGo → 성공(409 가 아님) → 다시 읽은 시트에 한도 밖 칸
 #      열자마자 저장되어 해시가 바뀌면 409 가 된다 - 그때는 '열고 기다리는 사이 서버 문서가 달라졌다(달라진 키)' · '고치지 않았는데 409' 로 결함을 적는다
-#   ①-2 한도 밖 칸을 가리키는 수식(A2 =IP6000 · 엑셀 계산값 6000250)이 든 잘린 파일 - 열 때 다시 계산되어 자동 저장되면 같은 409(결함 확인용)
+#   ①-2 한도 밖 칸을 가리키는 수식(A2 =IP6000 · 엑셀 계산값 6000250 · A3 =A2+1 의존 수식)이 든 잘린 파일 - PG-232(5af8e83) 뒤로는 표지 farRef 로
+#      다시 계산하지 않고 엑셀 값 그대로(A2 6000250 · A3 6000251 · 격자 td.far 왼쪽 위 주황 삼각형 + 풍선말 - 한국어 · ?lang=en 영어) · 열기만 → 다시 가져오기 200 ·
+#      제한 없이 다시 가져오면 표지 없음 / 같은 파일을 하나 더(e) - 새 수식 =A2+1 이 가져온 값을 씀 · XLSX 내보내기에 <f>IP6000</f><v>6000250</v> ·
+#      A2 를 직접 고치면(같은 글이어도) 표지가 풀려 다시 계산(0 · 의존 칸 1) / noLimit 가져오기(g)에는 표지 없음
 #   ② 새 문서 창(NexaNewDoc) - #ndNoLimit 기억(localStorage nexa-import-nolimit · '자세히' 창 #snNoLimit 와 같은 키) · 가져오는 중 글 · 잘림 → #ndReimport ·
 #      .nd-foot 단추 셋(취소 · 다시 가져오기 · 열기) 한 줄 · 넘침 없음 → 다시 가져오기(진행 글) → #ndBig 크기 한 줄 · 단추 숨김 / 서버에서 고친 뒤 → #ndReErr 409 까닭
 #   ③ 시트 띠 자리(#engNotice 바로 뒤 · 격자 위) · 고친 뒤(저장 대기 중 = 알림만 · 저장 뒤 = 409 까닭 · 단추 숨김) · 닫으면 격자가 띠 높이만큼 커짐
@@ -49,7 +52,10 @@ OUT_R, OUT_C = f"A{MR + 1}", f"{col_name(MC)}1"        # A5001 · GS1 - 한도 �
 FAR = f"{col_name(249)}6000"                           # IP6000 - 원본 끝(6000행 × 250열)
 FAR_RC = [5999, 249]
 CELLS_A = {"A1": "머리", "B1": 1, "C1": {"f": "B1*2", "v": 2}, IN_R: "끝행", IN_C: "끝열", OUT_R: "넘은행", OUT_C: "넘은열", FAR: 6000250}
-CELLS_B = {**CELLS_A, "A2": {"f": FAR, "v": 6000250}}   # 한도 밖 칸을 가리키는 수식(엑셀 계산값)
+CELLS_B = {**CELLS_A, "A2": {"f": FAR, "v": 6000250}, "A3": {"f": "A2+1", "v": 6000251}}   # 한도 밖 칸을 가리키는 수식(엑셀 계산값) · 그것에 기대는 수식(한도 안)
+FAR_KO = "한도 밖 칸을 참조 - 가져온 값 표시 중 · 제한 없이 다시 가져오면 풀림"   # sheet.js FAR_TIP · i18n/en.js(PG-232)
+FAR_EN = "Refers to cells beyond the import limit - showing the imported value · re-import without the limit to recalculate"
+FAR_COLOR = "rgb(245, 158, 11)"   # sheet.html #grid td.far > .cv::before border-top #F59E0B
 assert (IN_C, OUT_C, FAR) == ("GR1", "GS1", "IP6000")
 
 
@@ -76,7 +82,8 @@ PROG = "다시 가져오는 중… 큰 파일은 몇 분 걸릴 수 있습니다
 NL_LABEL = "큰 파일도 전부 가져오기"
 NL_HINT = "5,000행 · 200열을 넘는 칸까지 읽습니다. 가져오기와 편집이 느려질 수 있습니다"
 BIG_A = f"칸 {len(CELLS_A)}개 · 6,000행 × 250열 - 큰 문서라 느릴 수 있습니다"
-KEYS = ["inl_a", "inl_b", "inl_c", "inl_f", "inl_n", "inl_n2", "inl_t1"]
+KEYS = ["inl_a", "inl_b", "inl_c", "inl_e", "inl_f", "inl_g", "inl_n", "inl_n2", "inl_t1"]
+LANG_BACK = r"""{ const pv=SS('inl_lang'); if(pv!=null){ if(pv==='\u0000') localStorage.removeItem('nexa-lang'); else localStorage.setItem('nexa-lang',pv); SSdel('inl_lang'); } }"""   # ?lang=en 단계 앞의 표시 언어로 되돌림
 PIDS = ["zinl_p1", "zinl_p2", "zinl_p3", "zinl_p4", "zinl_p5", "zinl_p6", "zinl_p7", "zinl_p8", "zinl_p9", "zinl_pa", "zinl_pb"]
 
 # ---------------------------------------------------------------- 공용(모든 단계 앞) - 저장소 · 서버 · 지문 · zip/xlsx 작성기 · 가져오기
@@ -120,6 +127,11 @@ const XLSX=(cells,tab)=>{ const rows=new Map(); for(const k of Object.keys(cells
     ['xl/_rels/workbook.xml.rels',H+'<Relationships xmlns="'+NS+'package/2006/relationships"><Relationship Id="rId1" Type="'+REL+'/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'],
     ['xl/worksheets/sheet1.xml',H+'<worksheet xmlns="'+NS+'spreadsheetml/2006/main"><sheetData>'+sd.join('')+'</sheetData></worksheet>']]); };
 const B64=(u)=>{ let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s); };
+const unzip1=async(buf,name)=>{ const dv=new DataView(buf), u8=new Uint8Array(buf), td=new TextDecoder(); let e=buf.byteLength-22; while(e>=0&&dv.getUint32(e,true)!==0x06054b50) e--; if(e<0) return null;
+  let p=dv.getUint32(e+16,true); const n=dv.getUint16(e+10,true);
+  for(let i=0;i<n;i++){ const m=dv.getUint16(p+10,true), cs=dv.getUint32(p+20,true), fl=dv.getUint16(p+28,true), xl=dv.getUint16(p+30,true), cl=dv.getUint16(p+32,true), lo=dv.getUint32(p+42,true); const nm=td.decode(u8.subarray(p+46,p+46+fl));
+    if(nm===name){ const s0=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true), data=u8.subarray(s0,s0+cs); if(m===0) return td.decode(data); return await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); }
+    p+=46+fl+xl+cl; } return null; };
 const CELLS_A=__CELLS_A__, CELLS_B=__CELLS_B__;
 const imp=async(tag,cells,noLimit)=>{ const body={action:'import',name:'inl-'+tag+'-'+Date.now()+'.xlsx',title:'한도 시험 '+tag,data:B64(XLSX(cells))}; if(noLimit) body.noLimit=true;
   const r=await post('/api/decks',body); if(r.j&&r.j.id){ SSset('inl_'+tag,r.j.id); const d=await srv(r.j.id); SSset('inl_doc_'+tag,d.j); SSset('inl_res_'+tag,r.j); } return r; };
@@ -139,6 +151,8 @@ const put=async(k,t)=>{ await sel(k); X.startEdit('enter',t); await w(80); KD(ED
 const saved=async()=>{ await until(()=>!S.dirty&&!S.edit,15000); await w(300); return !S.dirty; };
 const TOAST=()=>{ const t=q('#toast'); return t?t.textContent:null; };
 const R=(e)=>e.getBoundingClientRect();
+const TD=(k)=>{ const p=X.parseRef(k); return q('#grid td[data-r="'+p.r+'"][data-c="'+p.c+'"]'); }; const isFar=(k)=>{ const t=TD(k); return !!t&&t.classList.contains('far'); };
+const FARS=(cells)=>Object.keys(cells||{}).filter(k=>{ const c=cells[k]; return !!c&&typeof c==='object'&&'farRef' in c; });
 const tap=()=>{ if(window.__inlTap) return; window.__inlTap=1; window.__X=[]; const f0=window.fetch.bind(window);
   window.fetch=async(u,o)=>{ const s=String(u&&u.url||u); let b=null; if(o&&o.method==='POST'&&/\/api\/decks(\?|$)/.test(s)){ try{ b=JSON.parse(o.body); }catch(e){} }
     const res=await f0(u,o); if(b&&b.action){ let j=null; try{ j=await res.clone().json(); }catch(e){} const rec={act:b.action,st:res.status,j,body:{...b,data:b.data?'(b64)':undefined}}; window.__X.push(rec);
@@ -157,16 +171,18 @@ def step(name, js, **kw):
     return d
 
 
-def nav(tag, cut):
-    js = LIB + sub(r"""if(window.NexaSheet&&NexaSheet.S&&(NexaSheet.S.dirty||NexaSheet.S.edit)){ if(NexaSheet.S.edit) NexaSheet.x.endEdit(true); await until(()=>!NexaSheet.S.dirty,15000); }
+def nav(tag, cut, en=False):
+    """en = ?lang=en 으로 연다(앞 표시 언어를 sessionStorage inl_lang 에 두고 - en 이 아닌 nav · ⑦ 정리가 되돌린다)"""
+    lang = (r"""if(SS('inl_lang')==null) SSset('inl_lang',localStorage.getItem('nexa-lang')==null?'\u0000':localStorage.getItem('nexa-lang'));""" if en else LANG_BACK) + "\n"
+    js = LIB + lang + sub(r"""if(window.NexaSheet&&NexaSheet.S&&(NexaSheet.S.dirty||NexaSheet.S.edit)){ if(NexaSheet.S.edit) NexaSheet.x.endEdit(true); await until(()=>!NexaSheet.S.dirty,15000); }
 const id=SS('inl_'+__TAG__); if(!id) return '앞 단계에서 만든 문서 id 없음(inl_'+__TAG__+')';
 if(__CUT__) SSset('nexaImportCut',id); else SSdel('nexaImportCut');
-setTimeout(()=>{ location.href='/studio/sheet.html?deck='+encodeURIComponent(id); },30); return true;""", TAG=tag, CUT=cut)
-    return step(f"(옮김) 시트 '{tag}' 열기 - sessionStorage nexaImportCut {'= 그 id(새 문서 창 · 자세히 창이 남기는 것과 같게)' if cut else '없음'}", js, wait=3500)
+setTimeout(()=>{ location.href='/studio/sheet.html?deck='+encodeURIComponent(id)+__Q__; },30); return true;""", TAG=tag, CUT=cut, Q="&lang=en" if en else "")
+    return step(f"(옮김) 시트 '{tag}' 열기{' - 영어 화면(?lang=en)' if en else ''} - sessionStorage nexaImportCut {'= 그 id(새 문서 창 · 자세히 창이 남기는 것과 같게)' if cut else '없음'}", js, wait=3500)
 
 
 # ---------------------------------------------------------------- P0 - 가져오기(API · 기본 한도 / 전체)
-S0 = LIB + sub(r"""for(const k of Object.keys(sessionStorage)) if(/^inl_/.test(k)) SSdel(k); SSdel('nexaImportCut'); SSdel('nexaImportWarn'); localStorage.removeItem('nexa-import-nolimit');
+S0 = LIB + LANG_BACK + "\n" + sub(r"""for(const k of Object.keys(sessionStorage)) if(/^inl_/.test(k)) SSdel(k); SSdel('nexaImportCut'); SSdel('nexaImportWarn'); localStorage.removeItem('nexa-import-nolimit');
 const r={}, chk=(tag,res,st,cut,warnIn)=>{ const j=res.j||{}; const tabs=(j.stats&&j.stats.tabs)||[]; const ws=j.warnings||[];
   const o={st:res.st,id:!!j.id,kind:j.kind,sheets:j.sheets,cut:j.cut,noLimit:j.noLimit,tabs:JK(tabs)===JK([st]),warnOk:warnIn.every(x=>ws.includes(x)),noCutWarn:cut||!ws.some(x=>x.includes('넘는 칸'))};
   o.ok=o.st===200&&o.id&&o.kind==='sheet'&&o.sheets===1&&o.cut===cut&&o.noLimit===!cut&&o.tabs&&o.warnOk&&o.noCutWarn; if(!o.ok){ o.got={tabs,ws}; } return o; };
@@ -174,9 +190,15 @@ r.a=chk('a',await imp('a',CELLS_A,false),__ST_A_CUT__,true,[__W_CUT__]);
 r.b=chk('b',await imp('b',CELLS_B,false),__ST_B_CUT__,true,[__W_CUT__,__W_FAR__]);
 r.c=chk('c',await imp('c',CELLS_A,false),__ST_A_CUT__,true,[__W_CUT__]);
 r.f=chk('f',await imp('f',CELLS_A,true),__ST_A_FULL__,false,[]);
+r.e=chk('e',await imp('e',CELLS_B,false),__ST_B_CUT__,true,[__W_CUT__,__W_FAR__]);
+r.g=chk('g',await imp('g',CELLS_B,true),__ST_B_FULL__,false,[]);
 const da=SJ('inl_doc_a'); r.src=!!(da&&/^\d{8}-\d{6}-inl-a-\d+\.xlsx$/.test(da.source||'')); r.cellsA=da&&JK(Object.keys(da.sheets[0].cells).sort())===JK(__KEYS_A__);
-return (['a','b','c','f'].every(k=>r[k].ok)&&r.src&&r.cellsA)||J(r);""",
-               ST_A_CUT=ST_A_CUT, ST_B_CUT=ST_B_CUT, ST_A_FULL=ST_A_FULL, W_CUT=W_CUT, W_FAR=W_FAR,
+const FR=(tag)=>{ const d=SJ('inl_doc_'+tag); const c=(d&&d.sheets&&d.sheets[0].cells)||{}; return {far:Object.keys(c).filter(k=>c[k]&&typeof c[k]==='object'&&'farRef' in c[k]),a2:c.A2,a3:c.A3}; };
+r.farB=FR('b'); r.farE=FR('e'); r.farG=FR('g');
+const cutFar=(x)=>J(x.far)===J(['A2'])&&x.a2&&x.a2.f==='='+__FAR__&&x.a2.farRef===x.a2.f&&x.a2.v===6000250&&x.a3&&x.a3.v===6000251;
+r.farOk=cutFar(r.farB)&&cutFar(r.farE)&&r.farG.far.length===0&&!!r.farG.a2&&r.farG.a2.v===6000250;
+return (['a','b','c','f','e','g'].every(k=>r[k].ok)&&r.src&&r.cellsA&&r.farOk)||J(r);""",
+               ST_A_CUT=ST_A_CUT, ST_B_CUT=ST_B_CUT, ST_A_FULL=ST_A_FULL, ST_B_FULL=ST_B_FULL, W_CUT=W_CUT, W_FAR=W_FAR, FAR=FAR,
                KEYS_A=sorted(k for k in CELLS_A if k not in (OUT_R, OUT_C, FAR)))
 
 
@@ -218,18 +240,63 @@ return (r.fresh&&r.res.cut===false&&r.res.noLimit===true&&r.res.re===true&&r.res
 
 
 P0 = [
-    step("⓪ (준비) 브라우저에서 XLSX 를 만들어(무압축 zip · 칸 A1 B1 C1(=B1*2) A5000 GR1 + 한도 밖 A5001 GS1 IP6000) POST /api/decks import - a · c 기본(잘림: stats 5000행 × 200열 · 칸 5 · dropped 3 · 원본 6000 × 250 · 경고 '큰표: 5000행·200열을 넘는 칸 3개는 옮기지 않았다(원본 6,000행 × 250열)') · b = 그 + A2 =IP6000(경고 '옮기지 않은 칸을 참조하는 수식 1개' 도) · f = noLimit(잘리지 않음 · 6000 × 250 · 칸 8) · source = out/import 의 '<시각>-inl-a-….xlsx'", S0, timeout=120000),
+    step("⓪ (준비) 브라우저에서 XLSX 를 만들어(무압축 zip · 칸 A1 B1 C1(=B1*2) A5000 GR1 + 한도 밖 A5001 GS1 IP6000) POST /api/decks import - a · c 기본(잘림: stats 5000행 × 200열 · 칸 5 · dropped 3 · 원본 6000 × 250 · 경고 '큰표: 5000행·200열을 넘는 칸 3개는 옮기지 않았다(원본 6,000행 × 250열)') · b · e = 그 + A2 =IP6000 · A3 =A2+1(경고 '옮기지 않은 칸을 참조하는 수식 1개' 도 · A2 만 표지 farRef = '=IP6000' · v 6000250) · f = noLimit(잘리지 않음 · 6000 × 250 · 칸 8) · g = b 를 noLimit(칸 10 · 표지 없음) · source = out/import 의 '<시각>-inl-a-….xlsx'", S0, timeout=120000),
     nav("a", True),
     step("① 잘린 시트(a) 열기 - 띠 #importNotice '큰 파일이라 5,000행 · 200열까지만 가져왔습니다' · [제한 없이 다시 가져오기] · S.importCut · A5000 있음 · A5001 · IP6000 없음 / 5초 기다린 뒤 저장 대기 없음 · 서버 문서 = 가져온 때 그대로(updated · 수식 칸 v 빼고 - 다르면 결함으로 달라진 곳을 적는다)", open_wait("a", "", ""), timeout=60000),
     step("① 띠 [제한 없이 다시 가져오기] → POST reimport {id, noLimit:true} = 200 · reimported(409 면 결함: 고치지 않았는데 거절) → 문서 다시 읽기(location.reload)", click_go("a"), timeout=240000, wait=1500),
     step("① 다시 읽은 시트 - 새 쪽(새로 고침) · 응답 cut false · noLimit · stats 6000 × 250 · 칸 8 · '넘는 칸' 경고 없음 / A5001 '넘은행' · GS1 '넘은열' · IP6000 6000250 · 띠 없음 · nexaImportCut 지움 · S.importCut 아님 · 서버도 · source 그대로", verify_re("a", ST_A_FULL, ""), timeout=60000),
 ]
+ST_FAR = sheet_js("b", sub(r"""const r={}; await w(300); const td=TD('A2'), cv=td&&td.querySelector('.cv');
+r.far=[isFar('A2'),isFar('A3'),isFar('A1')]; r.n=qa('#grid td.far').length; r.tt=td&&td.getAttribute('title'); r.txt=cv&&cv.textContent;
+if(cv){ const b=getComputedStyle(cv,'::before'); r.tri=[b.borderTopColor,b.content!=='none',parseFloat(b.borderTopWidth)>0,b.left,b.top]; }
+r.fr=(raw('A2')||{}).farRef; r.vals=[V('A2'),V('A3')]; r.dirty=!!S.dirty;
+return (J(r.far)===J([true,false,false])&&r.n===1&&r.tt===__KO__&&r.txt==='6000250'&&!!r.tri&&r.tri[0]===__COL__&&r.tri[1]&&r.tri[2]&&r.tri[3]==='0px'&&r.tri[4]==='0px'
+ &&r.fr==='='+__FAR__&&J(r.vals)===J([6000250,6000251])&&!r.dirty)||J(r);""", KO=FAR_KO, COL=FAR_COLOR, FAR=FAR))
+
+ST_FAR_EN = sheet_js("b", sub(r"""const r={}; await w(300); r.eff=window.I18N&&I18N.effective(); const td=TD('A2');
+r.far=isFar('A2'); r.tt=td&&td.getAttribute('title'); r.dirty=!!S.dirty;
+""" + LANG_BACK + r"""
+r.back=localStorage.getItem('nexa-lang');
+return (r.eff==='en'&&r.far&&r.tt===__EN__&&!r.dirty)||J(r);""", EN=FAR_EN))
+
+S_E1 = sheet_js("e", sub(r"""const r={}; await w(300);
+r.far0=[isFar('A2'),isFar('A3')]; r.fr0=(raw('A2')||{}).farRef; r.v0=[V('A2'),V('A3')];
+await put('B2','=A2+1'); r.b2f=(raw('B2')||{}).f; r.b2=V('B2'); r.far1=[isFar('A2'),isFar('B2')]; r.fr1=(raw('A2')||{}).farRef; r.a2=V('A2');
+r.saved=await saved(); const c=((((await srv(ID)).j||{}).sheets||[{}])[0].cells)||{}; r.srv=[(c.A2||{}).farRef,CV0(c.A2),CV0(c.A3),CV0(c.B2)];
+return (J(r.far0)===J([true,false])&&r.fr0==='='+__FAR__&&J(r.v0)===J([6000250,6000251])&&r.b2f==='=A2+1'&&r.b2===6000251&&J(r.far1)===J([true,false])&&r.fr1==='='+__FAR__&&r.a2===6000250
+ &&r.saved&&J(r.srv)===J(['='+__FAR__,6000250,6000251,6000251]))||J(r);""", FAR=FAR))
+
+S_EX = sheet_js("e", sub(r"""const r={}; if(S.dirty||S.edit) await saved();
+const ex=await post('/api/export/'+encodeURIComponent(ID),{}); r.st=ex.st; r.url=ex.j&&ex.j.url; if(!(ex.st===200&&ex.j&&ex.j.ok&&r.url)) return '내보내기 실패 '+J(ex);
+r.ext=/\.xlsx(\?|$)/.test(r.url); const res=await fetch(r.url,{cache:'no-store'}); r.get=res.status; const buf=await res.arrayBuffer();
+const xml=await unzip1(buf,'xl/worksheets/sheet1.xml'); if(!xml) return 'sheet1.xml 없음 '+J(r);
+const cellX=(k)=>{ const m=xml.match(new RegExp('<c r="'+k+'"[^>]*>(.*?)</c>')); return m?m[1]:null; };
+r.a2=cellX('A2'); r.a3=cellX('A3'); r.b2=cellX('B2');
+r.ok=[/<f>IP6000<\/f><v>6000250(\.0)?<\/v>/.test(r.a2||''),/<f>A2\+1<\/f><v>6000251(\.0)?<\/v>/.test(r.a3||''),/<f>A2\+1<\/f><v>6000251(\.0)?<\/v>/.test(r.b2||'')];
+r.noFar=!/farRef/.test(xml); r.dirty=!!S.dirty; r.fr=(raw('A2')||{}).farRef;
+return (r.ext&&r.get===200&&J(r.ok)===J([true,true,true])&&r.noFar&&!r.dirty&&r.fr==='='+__FAR__)||J(r);""", FAR=FAR))
+
+S_E2 = sheet_js("e", sub(r"""const r={}; await put('A2','=IP6000'); await w(300);
+r.f=(raw('A2')||{}).f; r.fr=(raw('A2')||{}).farRef===undefined; r.far=isFar('A2'); r.tt=TD('A2')&&TD('A2').getAttribute('title'); r.n=qa('#grid td.far').length;
+r.v=[V('A2'),V('A3'),V('B2')]; r.txt=(TD('A2')&&TD('A2').querySelector('.cv')||{}).textContent;
+r.saved=await saved(); const c=((((await srv(ID)).j||{}).sheets||[{}])[0].cells)||{}; r.srv=[(c.A2||{}).f,'farRef' in (c.A2||{}),CV0(c.A2),CV0(c.A3),CV0(c.B2)]; r.srvFar=FARS(c);
+return (r.f==='='+__FAR__&&r.fr&&!r.far&&r.tt!==__KO__&&r.n===0&&J(r.v)===J([0,1,1])&&r.saved&&J(r.srv)===J(['='+__FAR__,false,0,1,1])&&r.srvFar.length===0)||J(r);""", FAR=FAR, KO=FAR_KO))
+
 P1 = [
     nav("b", True),
-    step("①-2 한도 밖을 가리키는 수식이 든 잘린 시트(b · A2 =IP6000 엑셀 값 6000250) 열기 - 띠 · A2 수식 있음 / 5초 뒤 서버 문서가 다시 계산(수식 칸 v)말고는 그대로인가(서버 해시도 그것을 뺀다 - b0e5a9e · 수식 v 가 바뀌어 자동 저장돼도 다시 가져오기 200)",
-         open_wait("b", "&&r.a2f==='='+" + jd(FAR), "r.a2f=(raw('A2')||{}).f; r.a2=V('A2');"), timeout=60000),
-    step("①-2 띠 [제한 없이 다시 가져오기] → 200(409 면 결함 - 열기만 했는데 거절)", click_go("b"), timeout=240000, wait=1500),
-    step("①-2 다시 읽은 시트 - stats 6000 × 250 · 칸 9 · 한도 밖 칸 · A2 = 6000250(IP6000 을 다시 가리킴)", verify_re("b", ST_B_FULL, "&&V('A2')===6000250"), timeout=60000),
+    step("①-2 한도 밖을 가리키는 수식이 든 잘린 시트(b · A2 =IP6000 엑셀 값 6000250 · A3 =A2+1) 열기 - 띠 · A2 수식 · 표지 farRef 그대로 · A2 6000250 · A3 6000251(PG-232 - 다시 계산하지 않고 엑셀 값) / 5초 뒤 서버 문서가 가져온 때 그대로(수식 칸 v 빼고) · 저장 대기 없음",
+         open_wait("b", "&&r.a2f==='='+" + jd(FAR) + "&&r.a2fr===r.a2f&&r.a2===6000250&&r.a3===6000251", "r.a2f=(raw('A2')||{}).f; r.a2fr=(raw('A2')||{}).farRef; r.a2=V('A2'); r.a3=V('A3');"), timeout=60000),
+    step("①-2 ⓐ 격자 표지 - A2 칸(td)만 class far(A3 · A1 아님 · 격자에 하나) · 왼쪽 위 주황 삼각형(.cv::before border-top #F59E0B · left 0 · top 0) · 풍선말(title) '" + FAR_KO + "' · 칸 글 6000250 · 저장 대기 없음", ST_FAR, timeout=30000),
+    nav("b", True, en=True),
+    step("①-2 ⓖ 영어 화면(?lang=en) - A2 td.far 풍선말 '" + FAR_EN + "'(i18n/en.js) · 저장 대기 없음 → 표시 언어 되돌림", ST_FAR_EN, timeout=30000),
+    nav("b", True),
+    step("①-2 ⓓ 띠 [제한 없이 다시 가져오기] → 200(409 면 결함 - 열기만 했는데 거절 · 해시에서 farRef 를 뺀다)", click_go("b"), timeout=240000, wait=1500),
+    step(f"①-2 ⓔ 다시 읽은 시트 - stats 6000 × 250 · 칸 {len(CELLS_B)} · 한도 밖 칸 · A2 = 6000250(IP6000 을 다시 계산) · A3 6000251 · 표지 farRef 없음(화면 · 서버) · td.far 없음",
+         verify_re("b", ST_B_FULL, "&&V('A2')===6000250&&V('A3')===6000251&&FARS(SH().cells).length===0&&FARS(d.sheets[0].cells).length===0&&qa('#grid td.far').length===0"), timeout=60000),
+    nav("e", True),
+    step("①-2 ⓒ 같은 잘린 파일(e) - A2 표지 · A2 6000250 · A3(=A2+1) 6000251 / 빈 칸 B2 에 새 수식 =A2+1 → 6000251(가져온 값을 씀 · B2 는 표지 없음) · A2 표지 그대로 → 저장 → 서버 A2 farRef · B2 6000251", S_E1, timeout=60000),
+    step("①-2 ⓕ XLSX 내보내기(POST /api/export/<id> → /out/<id>.xlsx) - xl/worksheets/sheet1.xml 에 A2 <f>IP6000</f><v>6000250</v> · A3 · B2 <f>A2+1</f><v>6000251</v> · farRef 글 없음 · 문서 그대로", S_EX, timeout=150000),
+    step("①-2 ⓑ A2 를 직접 고침(같은 글 =IP6000 다시 입력 - setInput 은 같은 글이어도 표지를 푼다) → farRef 없음 · td.far · 풍선말 없음 · 다시 계산 A2 0 · A3 1 · B2 1 → 저장 → 서버도 표지 없음", S_E2, timeout=60000),
 ]
 
 # ---------------------------------------------------------------- P2 - ③ 시트 띠 · ② 새 문서 창
@@ -406,7 +473,7 @@ const ta=((a.j.stats||{}).tabs||[{}])[0], tb=((b.j.stats||{}).tabs||[{}])[0];
 const del=await post('/api/decks',{action:'delete',id});
 return '시간(판정 없음) 기본 가져오기 '+Math.round(t1-t0)+'ms(칸 '+ta.cells+' · '+ta.rows+'×'+ta.cols+' · 버림 '+ta.dropped+') · 다시 가져오기(전체) '+Math.round(t2-t1)+'ms(칸 '+tb.cells+' · '+tb.rows+'×'+tb.cols+') · 지움 '+del.st;"""
 
-S8 = LIB + sub(r"""const r={}, del=async(id)=>{ const x=await post('/api/decks',{action:'delete',id}); return x.st===200||(x.st===400&&/없는/.test((x.j&&x.j.error)||'')); };
+S8 = LIB + LANG_BACK + "\n" + sub(r"""const r={}, del=async(id)=>{ const x=await post('/api/decks',{action:'delete',id}); return x.st===200||(x.st===400&&/없는/.test((x.j&&x.j.error)||'')); };
 for(const k of __KEYS__){ const id=SS(k); r[k]=id?await del(id):true; }
 for(const id of __PIDS__) r[id]=await del(id);
 const lst=await (await fetch('/api/decks',{cache:'no-store'})).text(); r.left=[...__KEYS__.map(k=>SS(k)).filter(Boolean),...__PIDS__].filter(id=>lst.includes('"'+id+'"'));
@@ -416,7 +483,7 @@ return (Object.entries(r).filter(([k])=>k!=='left').every(([,v])=>v===true)&&!r.
 P4 = [
     step("⑤ reimport 경로 검사(fetch) - 시트 문서 source 에 '../<원본>' · '..' · 'x/<원본>' · 'x\\<원본>' · '..\\<원본>' · 'C:<원본>' · '.' · '' · '../../decks/<id>.json' → 모두 409 '가져온 원본이 작업 공간 out/import 에 없다(…)' / 남의 원본(a 의 source) → 409 '이 문서를 가져온 기록이 없다' / 슬라이드 문서 → 409 '시트 문서가 아니다' / id '../<id>' · 'a/b' · 'a\\b' · 없는 id · 빈 id → 400 '없는 문서' · a 는 그대로", S6, timeout=60000),
     step("⑥ (덤 · 판정 없음) 촘촘한 6000행 × 4열 + GS1 - 기본 가져오기 · 전체 다시 가져오기 걸린 시간 · 크기 → 바로 지움", S7, timeout=180000, dump=True),
-    step("⑦ 정리 - 가져온 문서 a b c f n n2(t1 은 ⑥ 에서) · 경로 시험 문서 zinl_p* 지우기(휴지통) · 덱 목록에 없음 · sessionStorage inl_* · nexaImportCut · localStorage nexa-import-nolimit 지움 (out/import 원본 · .import.json 은 지우는 API 가 없어 남는다)", S8, timeout=60000),
+    step("⑦ 정리 - 표시 언어 되돌림(inl_lang 이 남았으면) · 가져온 문서 a b c e f g n n2(t1 은 ⑥ 에서) · 경로 시험 문서 zinl_p* 지우기(휴지통) · 덱 목록에 없음 · sessionStorage inl_* · nexaImportCut · localStorage nexa-import-nolimit 지움 (out/import 원본 · .import.json 은 지우는 API 가 없어 남는다)", S8, timeout=60000),
 ]
 
 HOME = "/studio/#tbltest/1"
