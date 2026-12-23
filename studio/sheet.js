@@ -96,6 +96,7 @@
     const ks = Object.keys(x);
     if (!ks.length) delete sh.cells[k]; else if (ks.length === 1 && ks[0] === "v") sh.cells[k] = x.v; else sh.cells[k] = x;
   }
+  const farAt = (sh, k) => !!(window.NexaCalc && NexaCalc.farKept && NexaCalc.farKept(sh.cells[k]));  // 한도 밖 참조 표지(PG-232) 칸 - 같은 글을 다시 넣어도 넣기를 태워 표지를 푼다(endEdit · 입력줄)
   const cellVal = (sh, k) => { const v = sh.cells[k]; return v == null ? null : typeof v === "object" ? (v.v === undefined ? null : v.v) : v; };
 
   function normSheet(sh, i) {
@@ -2024,11 +2025,11 @@
     focusGrid(); const n = e.value.length; e.setSelectionRange(n, n);
     placeEditor(); $("#fxIn").value = e.value;
   }
-  function endEdit(commit) {
+  function endEdit(commit, sure) {  // sure = Enter · Tab 으로 확정 - 글이 같아도 한도 밖 참조 표지(PG-232) 칸이면 넣어 표지를 푼다(다른 칸 누르기 · 초점 잃음 · 화살표 · 탭 전환 · 저장은 표지 유지)
     if (!S.edit) return;
     const e = ED(), { r, c, orig } = S.edit, text = commit && e.value !== orig ? typedText(e.value) : e.value;  // 고친 글만(그대로 Enter 한 옛 글 칸은 건드리지 않는다)
     S.edit = null; e.classList.remove("on"); e.value = ""; fmlHl();
-    if (commit && text !== orig) { mutate(() => { const sh = sheet(); setInput(sh, key(r, c), text); growSize(sh, r, c); if (window.NexaSheetX && NexaSheetX.tableGrow) NexaSheetX.tableGrow(sh, r, c, text); }); dvAfter(r, c, text); }
+    if (commit && (text !== orig || (sure && farAt(sheet(), key(r, c))))) { mutate(() => { const sh = sheet(); setInput(sh, key(r, c), text); growSize(sh, r, c); if (window.NexaSheetX && NexaSheetX.tableGrow) NexaSheetX.tableGrow(sh, r, c, text); }); dvAfter(r, c, text); }
     else renderSel();
   }
   /** 넣은 값이 데이터 유효성에 맞지 않으면(sheetx.js dvVerdict) - 중지 = 되돌리고 그 칸을 다시 고치게 · 경고 = 계속할지 묻고 아니면 되돌림 · 정보 = 알리기만 */
@@ -2270,8 +2271,8 @@
     if (S.edit) {
       if (e.key === "Escape") { e.preventDefault(); endEdit(false); return; }
       if (e.key === "Enter" && e.altKey) { e.preventDefault(); insertRef("\n"); return; }
-      if (e.key === "Enter") { e.preventDefault(); endEdit(true); advance(e.shiftKey ? -1 : 1, 0); return; }
-      if (e.key === "Tab") { e.preventDefault(); endEdit(true); advance(0, e.shiftKey ? -1 : 1); return; }
+      if (e.key === "Enter") { e.preventDefault(); endEdit(true, true); advance(e.shiftKey ? -1 : 1, 0); return; }
+      if (e.key === "Tab") { e.preventDefault(); endEdit(true, true); advance(0, e.shiftKey ? -1 : 1); return; }
       if (e.key.startsWith("Arrow") && !ctrl && pointKey(e)) return;  // 수식의 참조 자리 - 화살표로 칸을 골라 참조(Excel point)
       if (e.key === "F4" && !ctrl && !e.altKey) { e.preventDefault(); pointF4(ED()); return; }  // 참조 절대/상대 순환
       if (S.edit.mode === "enter" && e.key.startsWith("Arrow")) {
@@ -4383,7 +4384,7 @@
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault(); const v = fx.value, k = key(S.cur.r, S.cur.c), tv = v !== rawText(sheet(), k) ? typedText(v) : v;
         if (S.edit) { S.edit = null; ED().classList.remove("on"); ED().value = ""; }
-        if (tv !== rawText(sheet(), k)) { const r0 = S.cur.r, c0 = S.cur.c; mutate(() => setInput(sheet(), k, tv)); dvAfter(r0, c0, tv); }  // 입력줄에서 넣어도 데이터 유효성(칸 안 편집의 endEdit 와 같다 - 전에는 입력줄 경로만 검사가 빠졌다)
+        if (tv !== rawText(sheet(), k) || farAt(sheet(), k)) { const r0 = S.cur.r, c0 = S.cur.c; mutate(() => setInput(sheet(), k, tv)); dvAfter(r0, c0, tv); }  // 입력줄에서 넣어도 데이터 유효성(칸 안 편집의 endEdit 와 같다 - 전에는 입력줄 경로만 검사가 빠졌다)
         focusGrid(); if (e.key === "Enter") advance(e.shiftKey ? -1 : 1, 0); else advance(0, e.shiftKey ? -1 : 1);
       }
       if (e.key === "Escape") { e.preventDefault(); if (S.edit) endEdit(false); fx.value = rawText(sheet(), key(S.cur.r, S.cur.c)); fx.blur(); focusGrid(); fmlHl(); }  // 참조 표시도 바로 걷는다(초점이 이미 격자에 있으면 blur 가 오지 않는다)
