@@ -1097,11 +1097,14 @@
   const IMG_ATTR = () => (LAZY ? ' loading="lazy" decoding="async"' : ' decoding="sync"');
   /** 그림 테두리 border {c, w(pt), dash} → CSS(상자 안쪽 · 1pt = 4/3px · 기본 색 #333333) - page-render.js borderCss 와 같은 방식 · export_pptx.image_border 와 같은 값.
    *  없거나 액자(effect frame)면 "" - 액자가 이긴다 */
+  /** 그림 테두리 선 모양(border.dash - LINE_DASHES 9가지 · 0.26.65) → CSS border-style. CSS 로 못 그리는 꼴은 가까운 것으로(점 무늬 dot · sysDot = dotted · 그 밖 무늬 = dashed · 모르는 값 = solid - 전과 같다) - 저장값 · PPTX prstDash 는 그대로.
+   *  page-render.js borderCss 와 같은 규칙 */
+  const imgBorderStyle = (d) => (d === "dot" || d === "sysDot" ? "dotted" : typeof d === "string" && d !== "solid" && Object.prototype.hasOwnProperty.call(LINE_DASHES, d) ? "dashed" : "solid");
   function imageBorderCss(el) {
     const b = el.border;
     if (!b || typeof b !== "object" || el.effect === "frame") return "";
     const w = typeof b.w === "number" && b.w > 0 ? Math.min(b.w, 20) : 1;
-    return `box-sizing:border-box;border:${R2(w * 4 / 3)}px ${b.dash === "dash" ? "dashed" : b.dash === "dot" ? "dotted" : "solid"} ${strokeCss(b.c || "#333333", "#333333")};`;
+    return `box-sizing:border-box;border:${R2(w * 4 / 3)}px ${imgBorderStyle(b.dash)} ${strokeCss(b.c || "#333333", "#333333")};`;
   }
   function elImage(el) {
     const TONE = { gray: "grayscale(1)", blur: "blur(4px)", dim: "brightness(.5)", sepia: "sepia(.8)" };  // export_pptx.do_image 의 a:grayscl·a:blur·a:lum 과 같은 뜻

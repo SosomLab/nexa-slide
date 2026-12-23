@@ -718,5 +718,22 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
   const T = (x) => (w.I18N ? w.I18N.t(x) : x);
   eq("영어 - 링크… · 링크 열기 · 링크 지우기", ["링크…", "링크 열기", "링크 지우기"].map(T), ["Link…", "Open link", "Remove link"]);
 }
+// ---- 22. 0.26.65 그림 테두리 선 모양 9가지(bdash = 도형 선 dash 와 같은 DASH_PAT 이름 · 속성 칸 = 공용 dashRow(key bdash) · 메뉴 네 항목은 그대로)
+{
+  const img = { type: "image", w: 10, h: 10 }, names = Object.keys(S.DASH_PAT);
+  eq("apply bdash - 9가지 저장(solid = dash 키 삭제 · sysDot 보존) · 없음 · 모르는 값 그대로 · 도형 그대로",
+    [names.map((v) => (S.apply(img, "bdash", v).border || {}).dash || "solid"), S.apply(img, "bdash", "zzz") === img, S.apply({ ...img, border: { w: 2, dash: "lgDash" } }, "bdash", "none").border, S.apply({ type: "shape", shape: "rect" }, "bdash", "lgDash").border],
+    [names, true, undefined, undefined]);
+  const r = S.rows({ type: "image", border: { w: 1, dash: "lgDashDot" } }, { kind: "image", only: ["border"] }), r0 = S.rows(img, { kind: "image", only: ["border"] }), rs = S.rows({ type: "image", border: { w: 1, dash: "sysDot" } }, { kind: "image", only: ["border"] });
+  const vals = (h) => [...h.matchAll(/data-ns="bdash" data-v="([^"]+)"/g)].map((m) => m[1]), on = (h) => [...h.matchAll(/data-ns="bdash" data-v="([^"]+)" class="on"/g)].map((m) => m[1]);
+  eq("속성 칸 - <label>테두리</label> + .nx-dash(aria 테두리 모양) · 단추 = 없음 + 선 모양 8 · 켜짐 lgDashDot / 없음 / sysDot → 점선 단추 · 액자는 칸 없음",
+    [/<label>테두리<\/label><div class="nx-dash" role="group" aria-label="테두리 모양">/.test(r), vals(r), on(r), on(r0), on(rs), /data-ns="bdash"/.test(S.rows({ type: "image", effect: "frame", border: { w: 1 } }, { kind: "image", only: ["border"] }))],
+    [true, ["none", ...S.DASH_LIST.map((x) => x[0])], ["lgDashDot"], ["none"], ["dot"], false]);
+  eq("dashRow - key · group 없이는 전과 같은 글(data-ns=\"dash\" · aria 선 모양)", [/data-ns="dash"/.test(S.dashRow({ shape: "rect" })), /aria-label="선 모양"/.test(S.dashRow({ shape: "rect" })), /bdash/.test(S.dashRow({ shape: "rect" }))], [true, true, false]);
+  const m = S.menu({ type: "image", w: 10, h: 10, border: { w: 1, dash: "lgDash" } }, { title: "그림", kind: "image" }).filter((x) => x && /^테두리/.test(x.label || ""));
+  eq("메뉴 - 테두리 네 항목 그대로(없음 · 실선 · 긴 점선 · 점선) · 새 값이면 켜진 것 없음", [m.map((x) => x.label), m.filter((x) => x.on).length], [["테두리 없음", "테두리 실선", "테두리 긴 점선", "테두리 점선"], 0]);
+  const en = read("i18n/en.js");
+  eq("i18n - 테두리 모양 사전", en.includes('"테두리 모양": "Border style"'), true);
+}
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
 if (bad) process.exit(1);

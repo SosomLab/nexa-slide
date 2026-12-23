@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import (cur_fonts, line_dash, font_face, font_role, use_fonts, BULLET_HEAVY, BULLET_LVL, para_spec, table_edges, CODE_GUTTER_W, CODE_PAD_Y, OUT, REPO, HL_ROLE, bullet_rows, level_hangs, num_hang, code_lines, code_style, color, color_alpha, fill_spec, bg_spec, load_deck,  # noqa: E402
-                    pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens, PRESET_GEOM, LINE_ROUTES, arrow_of, prst_dash)
+                    pad_of, plan_runs, radius, runs, safe_id, table_grid, tokens, PRESET_GEOM, LINE_ROUTES, LINE_DASHES, arrow_of, prst_dash)
 
 from lxml import etree  # noqa: E402  (python-pptx 의존성)
 from pptx import Presentation  # noqa: E402
@@ -617,7 +617,7 @@ def do_image(slide, el, page):
 
 def image_border(pic, el):
     """그림 테두리 border {c, w(pt), dash} → a:ln(render.js imageBorderCss 와 같은 값 · 페이지·시트 그림과 같은 표기). 없거나 액자(effect frame)면 넣지 않는다 - 액자가 이긴다.
-    기본 색 = #333333(페이지·시트의 '검정') · 굵기 0 < w ≤ 20(그 밖은 1) · dash = 선 요소·도형 테두리와 같은 매핑(dot = sysDot · dash = dash)."""
+    기본 색 = #333333(페이지·시트의 '검정') · 굵기 0 < w ≤ 20(그 밖은 1) · dash = 선 요소·도형 테두리와 같은 매핑(dot = sysDot · dash = dash · 그 밖 9가지 같은 이름 - 0.26.65)."""
     b = el.get("border")
     if not isinstance(b, dict) or el.get("effect") == "frame":
         return
@@ -625,9 +625,10 @@ def image_border(pic, el):
     w = min(float(w), 20.0) if isinstance(w, (int, float)) and not isinstance(w, bool) and w > 0 else 1.0
     pic.line.width = Pt(w)
     set_line_color(pic.line, b.get("c") or "#333333", "#333333")
-    if b.get("dash") in ("dash", "dot"):
+    d = b.get("dash")
+    if isinstance(d, str) and d != "solid" and d in LINE_DASHES:  # 선 모양 9가지(0.26.65 - 도형 테두리 strokeDash 와 같은 prst_dash: dot = sysDot · dash · 그 밖 같은 이름) · 모르는 값은 실선(전과 같다)
         from pptx.enum.dml import MSO_LINE_DASH_STYLE
-        pic.line.dash_style = MSO_LINE_DASH_STYLE.ROUND_DOT if b["dash"] == "dot" else MSO_LINE_DASH_STYLE.DASH
+        pic.line.dash_style = MSO_LINE_DASH_STYLE.from_xml(prst_dash(d))
 
 
 def do_line(slide, el, page):

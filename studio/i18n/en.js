@@ -1113,4 +1113,6 @@
   Object.assign(en.dict, { "한도 밖 칸을 참조 - 가져온 값 표시 중 · 제한 없이 다시 가져오면 풀림": "Refers to cells beyond the import limit - showing the imported value · re-import without the limit to recalculate" });
   // ---- 0.26.65 개체 오른쪽 메뉴 링크 항목(nexa-shape.js linkItems - 링크… 와 링크 지우기 는 위 사전에 있다)
   Object.assign(en.dict, { "링크 열기": "Open link" });
+  // ---- 0.26.65 그림 테두리 선 모양(공용 dashRow 의 묶음 이름 - 단추 풍선말은 0.26.62 선 모양 이름 그대로)
+  Object.assign(en.dict, { "테두리 모양": "Border style" });
 })();
