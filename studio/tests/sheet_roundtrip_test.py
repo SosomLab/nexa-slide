@@ -272,7 +272,7 @@ def pic_rot_check():
     want = [str(a * 60000) if a else None for a, _ in PIC_ANGS]
     check("그림 회전 → XLSX - xfrm rot = 도 × 60000(0° 는 rot 없음) · 자르기 srcRect 는 그대로 · 그림 앵커 6개 모두 twoCellAnchor",
           rots == want and [("<a:srcRect" in p) for p in pics] == [bool(c) for _, c in PIC_ANGS] and x.count("<xdr:twoCellAnchor") == len(PIC_ANGS), {"rots": rots, "want": want})
-    tabs, _, _ = sheet_import.import_xlsx(out)
+    tabs = sheet_import.to_doc("pr", "그림 회전", out, TMP)[0]["sheets"]  # 그림은 to_doc(asset_root 있음 = 서버 가져오기 길)에서만 - import_xlsx 는 칸만
     got = [(d.get("at"), d.get("dx"), d.get("dy"), d.get("w"), d.get("h"), d.get("rot"), d.get("crop")) for d in tabs[0].get("drawings") or []]
     want2 = [(f"C{6 + i * 12}", 10, 5, 160, 40, a or None, c) for i, (a, c) in enumerate(PIC_ANGS)]
     check("그림 회전 왕복 - 0 · 30 · 90 · 200 · 270° (자르기 있음/없음) - 회전 · 고정 칸 · 칸 안 위치 · 크기 · 자르기가 그대로(90 · 270° 는 앵커를 거꾸로 풀어)", got == want2, {"got": got, "want": want2})
@@ -293,7 +293,7 @@ def pic_rot_check():
           sx == ['<a:xfrm flipH="1">', '<a:xfrm rot="5400000" flipV="1">', '<a:xfrm rot="1800000" flipH="1">', '<a:xfrm flipV="1">', '<a:xfrm flipV="1">'], sx)
     pdeck = {**fdeck, "sheets": [{**fdeck["sheets"][0], "drawings": fl[3:]}]}  # 가져오기는 그림만 있는 파일로(도형이 있으면 Excel 경로 - 그림으로 굳힌다)
     export_xlsx.export(copy.deepcopy(pdeck), TMP / "flipp.xlsx")
-    ftabs, _, _ = sheet_import.import_xlsx(TMP / "flipp.xlsx")
+    ftabs = sheet_import.to_doc("fl", "뒤집기", TMP / "flipp.xlsx", TMP)[0]["sheets"]
     fp = [(d.get("at"), d.get("w"), d.get("h"), d.get("rot"), d.get("flipH"), d.get("flipV")) for d in ftabs[0].get("drawings") or [] if d.get("type") == "image"]
     check("뒤집기 왕복 - 그림 flipH · flipV(+rot 90 · 앵커 풀기)가 그대로", fp == [("F2", 80, 40, None, True, None), ("F8", 80, 40, 90, None, True)], fp)
 
