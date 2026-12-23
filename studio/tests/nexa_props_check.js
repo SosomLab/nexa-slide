@@ -168,7 +168,7 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
     [/rules: \(id\) => \{ const x = elById\(id\) \|\| \{\}; return \{ locked: !!x\.locked/.test(st2), /rot: lined\(o\) \? 0 : \+o\.rot \|\| 0, locked: !!o\.locked \}/.test(pg2), (sj.match(/locked: lk \}/g) || []).length],
     [true, true, 4]);
   eq("회전 손잡이 - 잠긴 개체는 대상이 아니다(세 편집기)",
-    [/if \(!el \|\| el\.locked \|\| !ROTATABLE\(el\)/.test(st2), /return o && !o\.locked \? \{ id: o\.id, el, rot/.test(pg2), /o\.type === "shape" && !o\.locked \? \{ id, el, rot/.test(sj)], [true, true, true]);
+    [/if \(!el \|\| el\.locked \|\| !ROTATABLE\(el\)/.test(st2), /return o && !o\.locked \? \{ id: o\.id, el, rot/.test(pg2), /o\.type !== "chart"\) && !o\.locked \? \{ id, el, rot/.test(sj)], [true, true, true]);
   eq("지우기 - 시트 drawDelete 가 잠긴 것을 뺀다 · 페이지 changeObj/changeObjs 가 막는다 · 메뉴 지우기 없음(세 편집기)",
     [/ids = new Set\(all\.filter\(\(id\) => !drawLocked\(id\)\)\)/.test(sj), /if \(why !== "lock" && objLocked\(id\)\) \{ toast\(LOCK_SAY\); return; \}/.test(pg2), /ids = ids\.filter\(\(id\) => !objLocked\(id\)\)/.test(pg2),
       /del: lk \? null : \(\) => delEl\(\)/.test(st2), /del: o\.locked \? null :/.test(pg2), /del: locked \? null : \(\) => drawAct\("del"\)/.test(sd)], [true, true, true, true, true, true]);

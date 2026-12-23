@@ -176,6 +176,8 @@ def validate(deck):
                     e = shape_style.check_opacity(d, f"{where} 그림 {d.get('id') or '(id 없음)'}")
                     if e:
                         return e
+                if d.get("type") in (None, "image") and "rot" in d and not _num(d["rot"], -3600, 3600):  # 그림 회전(0.26.59) - 도형과 같은 표기(도 · 시계 방향)
+                    return f"{where} 그림 {d.get('id') or '(id 없음)'}: rot(도)"
                 if d.get("type") in (None, "image") and "head" in d:  # 화살표 머리 방향은 화살표 도형만(그림에는 없다)
                     return f"{where} 그림 {d.get('id') or '(id 없음)'}: head 는 화살표(shape arrow)만"
                 continue

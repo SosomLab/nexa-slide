@@ -1264,15 +1264,15 @@
       box = document.createElement("div"); box.id = "drawHandles"; drawUi().appendChild(box);
       for (const k of NexaObjects.HANDLES) { const h = document.createElement("i"); h.className = "nx-h"; h.dataset.nxh = k; h.title = "끌어서 크기(모서리 = 비율 그대로 · Shift = 풀기)"; if (k === "se") h.id = "drawHandle"; box.appendChild(h); }
       { const h = document.createElement("i"); h.className = "nx-h"; h.dataset.nxh = "p1"; h.dataset.end = "1"; h.title = "끌어서 끝점 옮기기(Shift = 15° 단위)"; h.hidden = true; box.appendChild(h); }  // 선 · 화살표의 시작 끝점(끝 쪽은 #drawHandle 이 p2 로)
-      const rt = document.createElement("i"); rt.className = "drw-rot"; rt.title = "끌어서 회전(Shift = 15° 단위)"; box.appendChild(rt);  // 도형만(그림은 숨긴다)
+      const rt = document.createElement("i"); rt.className = "drw-rot"; rt.title = "끌어서 회전(Shift = 15° 단위)"; box.appendChild(rt);  // 닫힌 도형 · 그림(0.26.59) - 선 · 차트는 숨긴다
     }
     box.hidden = !one; if (!one) return;
     box.classList.toggle("nx-locked", drawLocked(one.dataset.did));  // 잠긴 개체 - 손잡이를 감춘다(nexa-shell.css · 슬라이드와 같은 표시)
     const l = one.offsetLeft, t = one.offsetTop, w = one.offsetWidth, h = one.offsetHeight, rot = +one.dataset.rot || 0;
-    box.style.transformOrigin = `${l + w / 2}px ${t + h / 2}px`; box.style.transform = rot ? `rotate(${rot}deg)` : "";  // 돌린 도형 - 손잡이도 같이 돈다
+    box.style.transformOrigin = `${l + w / 2}px ${t + h / 2}px`; box.style.transform = rot ? `rotate(${rot}deg)` : "";  // 돌린 도형 · 그림 - 손잡이도 같이 돈다(뒤집기는 손잡이 상자와 무관 - 상자가 좌우 · 상하 대칭)
     const lined = one.classList.contains("lined"), flip = lined && one.classList.contains("nx-flip");  // 선·화살표 - 손잡이는 양 끝(p1 = 시작 · p2 = 끝 = #drawHandle) · 회전 손잡이 없음
     { const se = box.querySelector("#drawHandle"); if (se) se.dataset.nxh = lined ? "p2" : "se"; }
-    const rt = box.querySelector(".drw-rot"); if (rt) { rt.hidden = !one.classList.contains("shape") || lined; rt.style.left = l + w / 2 + "px"; rt.style.top = t - 22 + "px"; }
+    const rt = box.querySelector(".drw-rot"); if (rt) { rt.hidden = one.classList.contains("chart") || lined; rt.style.left = l + w / 2 + "px"; rt.style.top = t - 22 + "px"; }
     for (const hd of box.children) {
       const k = hd.dataset.nxh; if (!k) continue;
       if (k === "p1" || k === "p2") { hd.hidden = !lined; hd.style.left = l + (k === "p1" ? 0 : w) + "px"; hd.style.top = t + ((k === "p1") === flip ? h : 0) + "px"; continue; }  // 시작 = 왼쪽 끝(뒤집힌 선은 아래) · 끝 = 오른쪽 끝
@@ -1341,9 +1341,9 @@
       if (d.type === "chart") {  // 차트 = 화면의 SVG 를 실어 받는 화면이 붙일 때 그림으로(슬라이드 차트 복사와 같은 길 - NexaClip.chartSvg · svgPics)
         let svg = null; try { svg = NexaClip.chartSvg ? NexaClip.chartSvg(im.innerHTML) : null; } catch (e) { svg = null; }
         out.push({ kind: "other", ...base, label: "chart", ...(svg ? { svg } : {}) });
-      } else if (d.type !== "shape") out.push({ kind: "image", ...base, src: d.src, url: absUrl(d.src), ...(d.crop ? { crop: d.crop } : {}), ...(typeof d.opacity === "number" ? { opacity: d.opacity } : {}), ...(d.alt ? { alt: d.alt } : {}) });
+      } else if (d.type !== "shape") out.push({ kind: "image", ...base, ...(NexaClip.rotNorm(d.rot) ? { rot: NexaClip.rotNorm(d.rot) } : {}), src: d.src, url: absUrl(d.src), ...(d.crop ? { crop: d.crop } : {}), ...(typeof d.opacity === "number" ? { opacity: d.opacity } : {}), ...(d.alt ? { alt: d.alt } : {}) });
       else if (["rect", "round", "ellipse", "line", "arrow"].includes(d.shape)) {
-        const rot = SHAPE_LINES.includes(d.shape) ? 0 : NexaClip.rotNorm(d.rot);  // 회전(F6 - 도형만 · 그림은 시트에 회전이 없다)
+        const rot = SHAPE_LINES.includes(d.shape) ? 0 : NexaClip.rotNorm(d.rot);  // 회전(F6 - 선 · 화살표는 끝점으로 · 그림도 0.26.59 부터 위에서 싣는다)
         out.push({ kind: "shape", ...base, ...(rot ? { rot } : {}), shape: d.shape, ...(typeof d.fill === "string" && d.fill ? { fill: d.fill } : {}), line: d.line === null ? null : { c: (d.line && d.line.c) || "#333333", w: d.line && typeof d.line.w === "number" ? d.line.w : 1, ...(d.line && d.line.dash ? { dash: d.line.dash } : {}) },
           ...(d.flip ? { flip: true } : {}), ...(d.head ? { head: d.head } : {}), ...(d.text ? { text: String(d.text) } : {}) });
       } else out.push({ kind: "other", ...base, label: d.shape || d.type });
@@ -1371,11 +1371,11 @@
         let id = (it.kind === "image" ? "pic" : "shape") + stamp + i; while (have.has(id)) id += "x"; have.add(id);
         const g = { id, at, dx: Math.round(4 + (it.x - b.x) * k + d0), dy: Math.round(4 + (it.y - b.y) * k + d0), w: Math.round(it.w * k), h: Math.round(it.h * k) };
         let d;
-        if (it.kind === "image") d = { type: "image", ...g, src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
+        if (it.kind === "image") d = { type: "image", ...g, ...(NexaClip.rotNorm(it.rot) ? { rot: NexaClip.rotNorm(it.rot) } : {}), src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
         else if (it.kind === "shape") {
           const ln = SHAPE_LINES.includes(it.shape);
           d = { type: "shape", ...g, shape: SHAPE_KINDS.includes(it.shape) ? it.shape : "rect", ...(it.fill && !ln ? { fill: it.fill } : {}), ...(it.line === null ? { line: null } : it.line ? { line: it.line } : {}), ...(ln && it.flip ? { flip: true } : {}), ...(ln && it.head ? { head: it.head } : {}),
-            ...(it.text && !ln ? { text: it.text } : {}), ...(it.rot && !ln ? { rot: it.rot } : {}) };  // 회전(F6 - 도형 · 글 상자만 · 그림은 시트에 회전이 없어 버린다)
+            ...(it.text && !ln ? { text: it.text } : {}), ...(it.rot && !ln ? { rot: it.rot } : {}) };  // 회전(F6 - 도형 · 글 상자 · 그림(0.26.59 - 전에는 시트가 그림 회전을 못 그려 버렸다) · 선은 끝점으로)
           if (ln && !d.w && !d.h) d.w = 1;
         } else d = { type: "shape", ...g, shape: "rect", line: null, text: it.text || "", ...(it.rot ? { rot: it.rot } : {}) };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
         sh.drawings.push(d); out.push(id);
@@ -1429,7 +1429,7 @@
       place: (v, free) => (free ? v : Math.round(v / 8) * 8),  // 격자 8px - 떠 있는 개체(그림 · 도형)에만: 옮기기 · 크기 조절의 끈 변 · Ctrl = 풀기(슬라이드와 같다)
       hit: (t) => { if (!t.closest) return null; const im = t.closest("#draws .drw"); if (im) return im.dataset.did; return t.closest("#drawHandles .nx-h") && S.drawSel && S.drawSel.size === 1 ? [...S.drawSel][0] : null; },
       el: drawEl, rect: (id) => { const im = drawEl(id); return im ? { x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight } : { x: HW, y: HH, w: 8, h: 8 }; },
-      scale: () => Z, rules: (id) => { const d = drawOf(id), lk = !!(d && d.locked); if (d && d.type === "chart") return { ratio: "shift", min: 40, locked: lk }; return d && d.type === "shape" ? (SHAPE_LINES.includes(d.shape) ? { ratio: "shift", min: 0, line: true, flip: !!d.flip, locked: lk } : { ratio: "shift", min: 8, rot: +d.rot || 0, locked: lk }) : { ratio: "keep", min: 8, locked: lk }; },  // locked = 끌기 · 크기 · 키 · 잘라내기를 공용 모듈이 막는다  // 도형 = Shift 로 비율 · 그림 = 늘 비율(Shift 로 풀기) - 페이지와 같은 기준
+      scale: () => Z, rules: (id) => { const d = drawOf(id), lk = !!(d && d.locked); if (d && d.type === "chart") return { ratio: "shift", min: 40, locked: lk }; return d && d.type === "shape" ? (SHAPE_LINES.includes(d.shape) ? { ratio: "shift", min: 0, line: true, flip: !!d.flip, locked: lk } : { ratio: "shift", min: 8, rot: +d.rot || 0, locked: lk }) : { ratio: "keep", min: 8, rot: (d && +d.rot) || 0, locked: lk }; },  // 그림 rot(0.26.59) = 돌린 그림도 도형처럼 resizeRot · locked = 끌기 · 크기 · 키 · 잘라내기를 공용 모듈이 막는다  // 도형 = Shift 로 비율 · 그림 = 늘 비율(Shift 로 풀기) - 페이지와 같은 기준
       onPress: () => { if (S.edit) endEdit(true); focusGrid(); },
       // 안내선·붙음(공용) - 목표선 = 다른 그림·도형의 왼쪽·가운데·오른쪽(위·가운데·아래) · 좌표는 격자 px(rect 와 같다)
       guides: (ids) => {
@@ -1519,7 +1519,7 @@
   function bindDrawRotate() {
     NexaObjects.rotator({
       find: (e) => (e.target.closest ? e.target.closest("#drawHandles .drw-rot") : null),
-      target: () => { if (!S.drawSel || S.drawSel.size !== 1) return null; const id = [...S.drawSel][0], el = drawEl(id), o = drawOf(id); return el && o && o.type === "shape" && !o.locked ? { id, el, rot: +o.rot || 0 } : null; },  // 잠긴 도형은 돌리지 않는다
+      target: () => { if (!S.drawSel || S.drawSel.size !== 1) return null; const id = [...S.drawSel][0], el = drawEl(id), o = drawOf(id); return el && o && (o.type === "shape" ? !SHAPE_LINES.includes(o.shape) : o.type !== "chart") && !o.locked ? { id, el, rot: +o.rot || 0 } : null; },  // 닫힌 도형 · 그림(0.26.59) · 잠긴 개체는 돌리지 않는다
       show: (t, a) => { t.el.style.transform = a ? `rotate(${a}deg)` : ""; const box = $("#drawHandles"); if (box) box.style.transform = a ? `rotate(${a}deg)` : ""; },
       commit: (t, a) => mutate(() => { const o = drawOf(t.id); if (!o) return; if (!o.id) o.id = t.id; if (a) o.rot = a; else delete o.rot; }),
       cancel: (t) => { S.drawSel = new Set([t.id]); markDrawings(); renderReqTarget(); },  // Esc - 회전만 그만두고 고르기는 남긴다
@@ -1654,11 +1654,12 @@
       const ishf = d.shadow && window.NexaPage ? NexaPage.shadowCss(d.shadow) : "";  // 그림 그림자 - 도형·페이지 그림 개체와 같은 공용 규칙
       const ifx = d.effect && window.NexaPage && NexaPage.effectCss ? NexaPage.effectCss(d) : "";  // 그림 효과(둥근 모서리 · 원 · 부드러운 가장자리) - 페이지 그림 개체와 같은 공용 규칙
       const icrop = d.crop && window.NexaPage && NexaPage.cropImgCss ? NexaPage.cropImgCss(d) : "";  // 그림 자르기 - 페이지 그림 개체와 같은 공용 규칙(안쪽 img 를 키워 상자 밖은 감춘다)
+      const irot = typeof d.rot === "number" && d.rot % 360 ? d.rot : 0;  // 그림 회전(도 · 시계 방향 · 0.26.59) - 도형 shapeHtml 과 같은 규칙
       const iop = typeof d.opacity === "number" && d.opacity >= 0 && d.opacity < 1 ? Math.round(d.opacity * 100) / 100 : null;  // 그림 투명도 - 페이지 그림 개체와 같은 뜻(1 · 없음 = 불투명 · 상자에 붙여 잘린 결과 · 테두리 · 그림자까지 같이)
-      const ibox = `left:${x}px;top:${y}px;width:${+d.w || 120}px;height:${+d.h || 60}px${d.border && window.NexaPage ? ";" + esc(NexaPage.borderCss(d.border, {}, "px")) : ""}${ifx ? ";" + esc(ifx) : ""}${ishf ? ";filter:" + esc(ishf) : ""}${iop !== null ? ";opacity:" + iop : ""}`;
-      const ititle = `그림 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 요청 대상`;
-      if (icrop) out.push(`<div class="drw crop" data-did="${esc(id)}" title="${ititle}" style="${ibox};overflow:hidden"><img src="${esc(src)}" alt="${esc(d.alt || id)}" draggable="false" style="${esc(icrop)};pointer-events:none"></div>`);  // 잘린 그림 - 상자(div.drw)에 테두리 · 효과 · 그림자 · 안쪽 img 만 fill
-      else out.push(`<img class="drw" data-did="${esc(id)}" src="${esc(src)}" alt="${esc(d.alt || id)}" title="${ititle}" draggable="false" style="${ibox}">`);  // 그림 테두리 - 페이지 그림 개체와 같은 공용 규칙(상자 안쪽 · 1pt = 96/72px)
+      const ibox = `left:${x}px;top:${y}px;width:${+d.w || 120}px;height:${+d.h || 60}px${d.border && window.NexaPage ? ";" + esc(NexaPage.borderCss(d.border, {}, "px")) : ""}${ifx ? ";" + esc(ifx) : ""}${ishf ? ";filter:" + esc(ishf) : ""}${iop !== null ? ";opacity:" + iop : ""}${irot ? `;transform:rotate(${irot}deg)` : ""}`;
+      const ititle = `그림 ${esc(id)} - 누르면 고르기(Ctrl·Shift = 여럿) · 요청 대상`, irs = irot ? ` data-rot="${irot}"` : "";  // 회전 = 상자째(도형과 같은 data-rot · 손잡이 상자도 drawHandles 가 같이 돌린다)
+      if (icrop) out.push(`<div class="drw crop" data-did="${esc(id)}"${irs} title="${ititle}" style="${ibox};overflow:hidden"><img src="${esc(src)}" alt="${esc(d.alt || id)}" draggable="false" style="${esc(icrop)};pointer-events:none"></div>`);  // 잘린 그림 - 상자(div.drw)에 테두리 · 효과 · 그림자 · 안쪽 img 만 fill
+      else out.push(`<img class="drw" data-did="${esc(id)}"${irs} src="${esc(src)}" alt="${esc(d.alt || id)}" title="${ititle}" draggable="false" style="${ibox}">`);  // 그림 테두리 - 페이지 그림 개체와 같은 공용 규칙(상자 안쪽 · 1pt = 96/72px)
     }
     const box = $("#draws");
     if (!fzOn) box.innerHTML = out.join("");  // 틀 고정이 없으면 전과 같다(층 없음)

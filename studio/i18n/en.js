@@ -559,7 +559,7 @@
     "모아 두기": "Queue", "바로 보내기": "Send now",
     "모아 두기 (Enter) - 보내지 않고 적어 둔다. 여러 개를 모아 한꺼번에 보내면 한 번에 처리됩니다": "Queue (Enter) - note it without sending. Send several together and they are handled in one go",
     "바로 보내기 (Ctrl+Enter) - 이 요청 하나를 지금 세션에 전달": "Send now (Ctrl+Enter) - pass this one request to the session right away",
-    "글자·모양": "Text · appearance", "끌어서 회전(Shift = 15° 단위)": "Drag to rotate (Shift = 15° steps)",
+    "글자·모양": "Text · appearance", "끌어서 회전(Shift = 15° 단위)": "Drag to rotate (Shift = 15° steps)", "시계 방향, 가운데 기준": "Clockwise, around the center",
     "새 덱 만들기 - 유형(슬라이드·시트·페이지)을 고른다": "New deck - choose a type (slides · sheet · page)",
     "덱 - 누르면 바뀐다 · 끌거나 휠로 좌우 이동 · 오른쪽 클릭: 제목·복제·시작 덱·삭제": "Decks - click to switch · drag or wheel to scroll · right-click: title · duplicate · start deck · delete",
     "서버가 AI(claude·codex)를 띄워 화면에서 보낸 요청을 처리합니다. 터미널 세션(Monitor)과 함께 쓸 수 없습니다.": "The server starts an AI (claude · codex) to handle requests sent from the editor. It cannot be used together with a terminal session (Monitor).",

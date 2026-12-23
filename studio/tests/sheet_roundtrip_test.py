@@ -129,6 +129,7 @@ def main():
     shapes_check()
     lines_check()
     shape_fx_check()
+    pic_rot_check()
     print("경고:", warnings or "없음")
     print("\n실패:", FAILS or "없음")
     sys.exit(1 if FAILS else 0)
@@ -250,6 +251,31 @@ def lines_check():
     allx = "".join(dx.values())
     check("탭 2개(선만 · 도형만) → 연결선 2 · 글 상자 1 · 빈 자리 표시 글 상자 남지 않음",
           len(dx) == 2 and allx.count("<xdr:cxnSp") == 2 and len(re.findall(r"<xdr:sp[ >]", allx)) == 1 and "남는 도형" in allx, {k: v.count("<xdr:cxnSp") for k, v in dx.items()})
+
+
+PIC_ANGS = [(0, None), (30, None), (90, None), (200, [0.1, 0, 0.2, 0]), (270, [0, 0.1, 0, 0.1]), (90, [0.1, 0.1, 0.1, 0.1])]
+
+
+def pic_rot_check():
+    """시트 그림 회전(0.26.59) → XLSX 그림 xfrm rot(60000분의 1도) · 45°~134° · 225°~314° 는 앵커를 돌린 뒤 상자로(도형과 같은 규칙 - _shape_anchor) →
+    다시 가져오면(_pic_props · _pic_unrot) 회전 · 자리(at · dx · dy) · 크기 · 자르기가 그대로. 회전 없는 그림은 xfrm 에 rot 없음"""
+    _png(TMP / "assets" / "images" / "p.png")
+    dr = [{"type": "image", "id": f"p{i}", "src": "assets/images/p.png", "at": f"C{6 + i * 12}", "dx": 10, "dy": 5, "w": 160, "h": 40,
+           **({"rot": a} if a else {}), **({"crop": c} if c else {})} for i, (a, c) in enumerate(PIC_ANGS)]
+    deck = {"id": "pr", "title": "그림 회전", "kind": "sheet", "sheets": [{"id": "t1", "name": "그림", "cells": {"A1": "값"}, "drawings": dr}]}
+    out = TMP / "picrot.xlsx"
+    export_xlsx.export(copy.deepcopy(deck), out)
+    with zipfile.ZipFile(out) as z:
+        x = z.read("xl/drawings/drawing1.xml").decode("utf-8")
+    pics = re.findall(r"<xdr:pic>.*?</xdr:pic>", x, re.S)
+    rots = [(re.search(r'<a:xfrm(?: rot="(\d+)")?>', p) or [None, "?"])[1] for p in pics]
+    want = [str(a * 60000) if a else None for a, _ in PIC_ANGS]
+    check("그림 회전 → XLSX - xfrm rot = 도 × 60000(0° 는 rot 없음) · 자르기 srcRect 는 그대로 · 그림 앵커 6개 모두 twoCellAnchor",
+          rots == want and [("<a:srcRect" in p) for p in pics] == [bool(c) for _, c in PIC_ANGS] and x.count("<xdr:twoCellAnchor") == len(PIC_ANGS), {"rots": rots, "want": want})
+    tabs, _, _ = sheet_import.import_xlsx(out)
+    got = [(d.get("at"), d.get("dx"), d.get("dy"), d.get("w"), d.get("h"), d.get("rot"), d.get("crop")) for d in tabs[0].get("drawings") or []]
+    want2 = [(f"C{6 + i * 12}", 10, 5, 160, 40, a or None, c) for i, (a, c) in enumerate(PIC_ANGS)]
+    check("그림 회전 왕복 - 0 · 30 · 90 · 200 · 270° (자르기 있음/없음) - 회전 · 고정 칸 · 칸 안 위치 · 크기 · 자르기가 그대로(90 · 270° 는 앵커를 거꾸로 풀어)", got == want2, {"got": got, "want": want2})
 
 
 def _png(path, w=40, h=20):
