@@ -91,6 +91,9 @@ const LEFT=(host)=>host?[...host.querySelectorAll('input,select,textarea,button'
 const CTLN=(host)=>host?host.querySelectorAll('input,select,textarea,button').length:0;
 const LEFTOK=(L)=>!!L&&L.includes('lockb')&&L.every(x=>x==='lockb'||x==='copy'||x==='keep');
 const HID=(els)=>els.every(h=>getComputedStyle(h).display==='none');
+const NM=(c)=>c.matches('[data-nx-lockb]')?'lockb':c.matches('[data-copy]')?'copy':c.matches('[data-nx-keep]')?'keep':(c.dataset.f||c.dataset.ns||c.dataset.k||c.dataset.d||c.dataset.z||c.dataset.nal||c.dataset.poAl||c.dataset.poOrd||c.tagName);
+const DIS=(host)=>host?[...host.querySelectorAll('input,select,textarea,button')].filter(c=>c.disabled).map(NM):null;
+const DIS0SET=(k,host)=>{ const L=DIS(host); localStorage.setItem('lkTest:dis:'+k,J(L)); return L; }; const DIS0=(k)=>localStorage.getItem('lkTest:dis:'+k);
 """
 
 # ---------------------------------------------------------------- 편집기별 도우미
@@ -106,8 +109,8 @@ const undo=async()=>{ q('#undoBtn').click(); await w(450); };
 const pickEls=async(ids)=>{ const c=(id,ctrl)=>{ const d=q('#tab-props .ellist [data-sel="'+id+'"]'); if(d) d.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:!!ctrl})); return !!d; }; let ok=c(ids[0]); await w(250); for(const id of ids.slice(1)){ ok=c(id,true)&&ok; await w(250);} await w(250); return ok; };
 const SELS=()=>{ const s=S.sel?[S.sel]:[]; const m=(S.multi||[]).filter(x=>x!==S.sel); return [...s,...m].sort(); };
 const P=()=>q('#tab-props'); const HEAD=()=>q('#tab-props .elhead');
-const FTB=()=>qa('#ftb button, #ftb input, #ftb select').filter(c=>!c.disabled).map(c=>c.dataset.f||'?'); const FTBN=()=>qa('#ftb button, #ftb input, #ftb select').length;
-const FTBOK=(L)=>L.includes('lock')&&L.every(x=>x==='dup'||x==='fmtcopy'||x==='lock'||x==='memo');
+const FTB=()=>qa('#ftb button, #ftb input, #ftb select').filter(c=>!c.disabled).map(c=>c.dataset.f||(c.classList.contains('nx-more')?'more':'?')); const FTBN=()=>qa('#ftb button, #ftb input, #ftb select').length;
+const FTBOK=(L)=>L.includes('lock')&&L.every(x=>x==='dup'||x==='fmtcopy'||x==='lock'||x==='memo'||x==='more');
 const fb=(f)=>q('#ftb [data-f="'+f+'"]');
 const LWI=()=>q('#tab-props [data-nsp] input[data-ns="lw"]'); const LW=()=>{ const i=LWI(); return i?i.value:null; };
 const LWLAB=()=>qa('#tab-props [data-nsp] label').map(l=>l.textContent.trim()).filter(t=>/^굵기/.test(t));
@@ -177,7 +180,7 @@ def slide_steps():
     a = "slide"
     return [
         step(a, "① 1장 L 고름 → 패널 머리(.elhead) 오른쪽 끝에 자물쇠 단추 하나(button.nx-lockb[data-nx-lockb] · 인라인 SVG) · aria-pressed false · 머리 줄 넘침 없음(scrollWidth ≤ clientWidth) · 서식 줄 잠금 aria-pressed false · 지우기 켜짐",
-             r"""const r={sel:SELS(), lk:LKB(HEAD()), fl:fb('lock')?fb('lock').getAttribute('aria-pressed'):null, del:fb('del')?!fb('del').disabled:null, old:!!q('#tab-props input[data-k="locked"]')};
+             r"""const r={sel:SELS(), lk:LKB(HEAD()), fl:fb('lock')?fb('lock').getAttribute('aria-pressed'):null, del:fb('del')?!fb('del').disabled:null, old:!!q('#tab-props input[data-k="locked"]'), dis0:DIS0SET('slide',P())};
 return (J(r.sel)===J(['L'])&&LKOK(r.lk,false)&&r.fl==='false'&&r.del===true&&!r.old)||J(r);""",
              pre=SL_PICK_L),
         step(a, "② 자물쇠 누름 → L.locked true · 단추 on · aria-pressed true · 패널 칸 모두 꺼짐(남은 것 = 자물쇠 · 복사 · keep) · .elhead 넘침 없음 · #ov .selbox.locked · 손잡이(.hd) 0 · 회전 손잡이(.hdrot) 없음 · 서식 줄 켜진 것 ⊆ 복제 · 서식 복사 · 잠금 · 메모",
@@ -223,9 +226,9 @@ return (r.lk===true&&LKOK(r.btn,true)&&LEFTOK(r.left)&&r.del===true)||J(r);""",
              pre=SL_PICK_L),
         step(a, "⑪ 실제 오른쪽 클릭 → '잠금 풀기' 누름 → locked 없음 · 자물쇠 aria-pressed false · 패널 칸 켜짐 · 서식 줄 지우기 · 맞춤 켜짐 · 저장 JSON 에 locked 없음",
              r"""const m=await until(()=>q('.menu'),2000); if(!m) return 'no menu'; const ok=MCLICK('잠금 풀기'); await w(600); await closeAll(); await pickEls(['L']);
-const r={ok, lk:E('L').locked, btn:LKB(HEAD()), left:LEFT(P()).length, n:CTLN(P()), lp:P().classList.contains('nx-lockedp'), del:fb('del')?fb('del').disabled:null, ftb:FTB().length};
+const r={ok, lk:E('L').locked, btn:LKB(HEAD()), left:LEFT(P()).length, n:CTLN(P()), dis:DIS(P()), dis0:DIS0('slide'), lp:P().classList.contains('nx-lockedp'), del:fb('del')?fb('del').disabled:null, ftb:FTB().length};
 await saved(); const d=await SRV(ID); r.srv=((d.slides[0].elements||[]).find(e=>e.id==='L')||{}).locked;
-return (ok&&r.lk===undefined&&LKOK(r.btn,false)&&r.left===r.n&&!r.lp&&r.del===false&&r.ftb>4&&r.srv===undefined)||J(r);""",
+return (ok&&r.lk===undefined&&LKOK(r.btn,false)&&!!r.dis0&&J(r.dis)===r.dis0&&r.left>0&&!r.lp&&r.del===false&&r.ftb>4&&r.srv===undefined)||J(r);""",
              pre=SL_PICK_L, cdpjs="return J(CLK(D('L'),true));"),
         step(a, "⑫ 실제 Alt+Q '잠금' → 이번에는 '잠금'(켜짐) · '잠금 풀기' 없음 → Esc",
              r"""await until(()=>pal(),2000); await w(300); const L=palLabs(); const r={L:L.slice(0,10)}; await closeAll(); return (L.includes('잠금')&&!L.includes('잠금 풀기')&&!L.includes('잠금(dis)'))||J(r);""",
@@ -271,7 +274,7 @@ def page_steps():
     a = "page"
     return [
         step(a, "① P1 고름 → 패널 머리(h3) 오른쪽 끝 자물쇠 · aria-pressed false · 넘침 없음 → 누름 → P1.locked · aria-pressed true · 칸 꺼짐(남은 것 = 자물쇠 · keep) · .pg-obj.sel.nx-locked · 테두리 점선 · 손잡이(.nx-h · .pg-rot) 감춤",
-             r"""const r={b0:LKB(HEAD())}; const b=q('#sp-props [data-po-sec] [data-nx-lockb]'); if(!b) return J(r); b.click(); await w(600);
+             r"""const r={b0:LKB(HEAD()), dis0:DIS0SET('page',SEC())}; const b=q('#sp-props [data-po-sec] [data-nx-lockb]'); if(!b) return J(r); b.click(); await w(600);
 const el=OE('P1'); r.lk=OB('P1').locked; r.b1=LKB(HEAD()); r.left=LEFT(SEC()); r.n=CTLN(SEC()); r.cls=[el.classList.contains('nx-sel'),el.classList.contains('nx-locked')]; r.ol=getComputedStyle(el).outlineStyle; r.hd=qa('.pg-obj[data-id="P1"] .nx-h, .pg-obj[data-id="P1"] .pg-rot').length; r.hid=HID(qa('.pg-obj[data-id="P1"] .nx-h, .pg-obj[data-id="P1"] .pg-rot'));
 return (LKOK(r.b0,false)&&r.lk===true&&LKOK(r.b1,true)&&LEFTOK(r.left)&&r.n>r.left.length&&J(r.cls)===J([true,true])&&r.ol==='dashed'&&r.hid)||J(r);""",
              pre=r"""const ok=await pickO('P1'); return (ok&&!OB('P1').locked)||J({ok,obj:S.obj});"""),
@@ -308,8 +311,8 @@ def page_reload_steps():
     return [
         step(a, "⑧ 다시 열기 → P1 · T1 locked · P1 고르면 자물쇠 aria-pressed true · 칸 꺼짐 → 메뉴 '잠금 풀기' → locked 없음 · 자물쇠 false · 칸 켜짐 · 저장 JSON P1 locked 없음 · T1 은 그대로",
              r"""const r={lk:[OB('P1').locked,OB('T1').locked], b1:LKB(HEAD()), left:LEFT(SEC())}; const ok=await ctxO('P1'); r.ok=ok&&MCLICK('잠금 풀기'); await w(600); await closeAll(); await pickO('P1');
-r.lk2=OB('P1').locked; r.b2=LKB(HEAD()); r.left2=LEFT(SEC()).length; r.n2=CTLN(SEC()); r.nxl=OE('P1').classList.contains('nx-locked'); await saved(); const d=await SRV(ID); const f=(id)=>(d.objects||[]).find(o=>o.id===id)||{}; r.srv=[f('P1').locked===undefined,f('T1').locked];
-return (J(r.lk)===J([true,true])&&LKOK(r.b1,true)&&LEFTOK(r.left)&&r.ok&&r.lk2===undefined&&LKOK(r.b2,false)&&r.left2===r.n2&&!r.nxl&&J(r.srv)===J([true,true]))||J(r);""",
+r.lk2=OB('P1').locked; r.b2=LKB(HEAD()); r.left2=LEFT(SEC()).length; r.n2=CTLN(SEC()); r.dis=DIS(SEC()); r.dis0=DIS0('page'); r.nxl=OE('P1').classList.contains('nx-locked'); await saved(); const d=await SRV(ID); const f=(id)=>(d.objects||[]).find(o=>o.id===id)||{}; r.srv=[f('P1').locked===undefined,f('T1').locked];
+return (J(r.lk)===J([true,true])&&LKOK(r.b1,true)&&LEFTOK(r.left)&&r.ok&&r.lk2===undefined&&LKOK(r.b2,false)&&!!r.dis0&&J(r.dis)===r.dis0&&r.left2>0&&!r.nxl&&J(r.srv)===J([true,true]))||J(r);""",
              pre=r"""const ok=await pickO('P1'); return ok||J({obj:S.obj});"""),
     ]
 
@@ -322,7 +325,7 @@ def sheet_steps():
     a = "sheet"
     return [
         step(a, "① 도형 d1 고름 → 패널 머리(h3) 오른쪽 끝 자물쇠 · aria-pressed false · 넘침 없음 → 누름 → d1.locked · aria-pressed true · 칸 꺼짐 · #drawHandles.nx-locked 감춤 · .drw.on.nx-locked 점선",
-             r"""const r={b0:LKB(HEAD())}; const b=q('#sp-props [data-dsec] [data-nx-lockb]'); if(!b) return J(r); b.click(); await w(600); await side();
+             r"""const r={b0:LKB(HEAD()), dis0:DIS0SET('sheet',SEC())}; const b=q('#sp-props [data-dsec] [data-nx-lockb]'); if(!b) return J(r); b.click(); await w(600); await side();
 const el=dr('d1'), hb=q('#drawHandles'); r.lk=DW('d1').locked; r.b1=LKB(HEAD()); r.left=LEFT(SEC()); r.n=CTLN(SEC()); r.hb=hb?[hb.classList.contains('nx-locked'),getComputedStyle(hb).display]:null; r.cls=[el.classList.contains('on'),el.classList.contains('nx-locked')]; r.ol=getComputedStyle(el).outlineStyle;
 return (LKOK(r.b0,false)&&r.lk===true&&LKOK(r.b1,true)&&LEFTOK(r.left)&&r.n>r.left.length&&!!r.hb&&r.hb[0]&&r.hb[1]==='none'&&J(r.cls)===J([true,true])&&r.ol==='dashed')||J(r);""",
              pre=r"""const ok=await pickD(['d1']); return (ok&&!DW('d1').locked)||J({sel:[...(S.drawSel||[])]});"""),
@@ -350,7 +353,7 @@ return (r.unl==='on'&&r.lock==='-'&&r.del==='-'&&r.dup==='on'&&r.al!=='on')||J(r
              r"""const s=q('#sp-props .nx-ser'); const l=s&&s.previousElementSibling; const r={b:LKB(HEAD()), lab:l?l.textContent.trim():null, n:s?s.querySelectorAll('input[data-d="c-color"]').length:0};
 const ci=q('#sp-props .nx-ser input[data-d="c-color"][data-i="1"]'); if(!ci) return J(r); ci.value='#ff0000'; ci.dispatchEvent(new Event('change',{bubbles:true})); await w(500);
 r.col=DW('c1').colors; r.fills=DFILLS('c1'); await undo(); r.back=DW('c1').colors; r.f2=DFILLS('c1'); await unsel(); await saved(); const d=await SRV(ID); r.srv=((d.sheets[0].drawings||[]).find(x=>x.id==='d1')||{}).locked;
-const R='rgb(255, 0, 0)'; return (LKOK(r.b,false)&&r.lab==='계열 색'&&r.n===2&&J(r.col)===J(['#4472C4','#ff0000'])&&r.fills.includes(R)&&r.back===undefined&&!r.f2.includes(R)&&r.srv===true)||J(r);""",
+const R='rgb(255, 0, 0)'; return (LKOK(r.b,false)&&r.lab==='계열 색'&&r.n===2&&J((r.col||[]).map(c=>String(c).toLowerCase()))===J(['#4472c4','#ff0000'])&&r.fills.includes(R)&&r.back===undefined&&!r.f2.includes(R)&&r.srv===true)||J(r);""",
              pre=r"""return await pickD(['c1']);"""),
     ]
 
@@ -360,8 +363,8 @@ def sheet_reload_steps():
     return [
         step(a, "⑧ 다시 열기 → d1 locked · 고르면 자물쇠 aria-pressed true · 칸 꺼짐 → 실제 오른쪽 클릭 '잠금 풀기' → locked 없음 · 자물쇠 false · 칸 켜짐 · 손잡이 보임 · 저장 JSON d1 locked 없음",
              r"""const m=await until(()=>q('.menu'),2000); if(!m) return J({noMenu:true, lk:window.__lk1}); const ok=MCLICK('잠금 풀기'); await w(600); await closeAll(); await pickD(['d1']);
-const hb=q('#drawHandles'); const r={pre:JSON.parse(window.__lk1), ok, lk:DW('d1').locked, b:LKB(HEAD()), left:LEFT(SEC()).length, n:CTLN(SEC()), hb:hb?[hb.classList.contains('nx-locked'),getComputedStyle(hb).display]:null}; await unsel(); await saved(); const d=await SRV(ID); r.srv=((d.sheets[0].drawings||[]).find(x=>x.id==='d1')||{}).locked;
-return (r.pre.lk===true&&r.pre.ok&&r.ok&&r.lk===undefined&&LKOK(r.b,false)&&r.left===r.n&&!!r.hb&&!r.hb[0]&&r.hb[1]!=='none'&&r.srv===undefined)||J(r);""",
+const hb=q('#drawHandles'); const r={pre:JSON.parse(window.__lk1), ok, lk:DW('d1').locked, b:LKB(HEAD()), left:LEFT(SEC()).length, n:CTLN(SEC()), dis:DIS(SEC()), dis0:DIS0('sheet'), hb:hb?[hb.classList.contains('nx-locked'),getComputedStyle(hb).display]:null}; await unsel(); await saved(); const d=await SRV(ID); r.srv=((d.sheets[0].drawings||[]).find(x=>x.id==='d1')||{}).locked;
+return (r.pre.lk===true&&r.pre.ok&&r.ok&&r.lk===undefined&&LKOK(r.b,false)&&!!r.dis0&&J(r.dis)===r.dis0&&r.left>0&&!!r.hb&&!r.hb[0]&&r.hb[1]!=='none'&&r.srv===undefined)||J(r);""",
              pre=r"""const ok=await pickD(['d1']); window.__lk1=J({lk:DW('d1').locked, ok:LKOK(LKB(HEAD()),true)&&LEFTOK(LEFT(SEC()))}); return ok;""",
              cdpjs="return J(CLK(dr('d1'),true));"),
         step(a, "  (정리) 도형 고름 풂", r"""await unsel(); await closeAll(); return true;"""),
@@ -376,9 +379,9 @@ const putD=async(id,d)=>(await fetch('/api/deck/'+id+'?force=1',{method:'PUT',he
 MAKE = MKPG + r"""const gone=LSCLR(); const r={gone, a:await putD('zlock',__SD__), b:await putD('zlockpg',await mkPage()), c:await putD('zlocksh',__HD__)};
 return (r.a===200&&r.b===200&&r.c===200&&!LSLEFT().length)||J(r);""".replace("__SD__", json.dumps(SLIDE, ensure_ascii=False)).replace("__HD__", json.dumps(SHEETD, ensure_ascii=False))
 CLEAN = r"""const del=async(id)=>{ const r=await fetch('/api/decks',{method:'POST',headers:{'Content-Type':'application/json'},body:J({action:'delete',id})}); let j=null; try{ j=await r.json(); }catch(e){} return !!(j&&j.ok); };
-const r={del:[await del('zlock'), await del('zlockpg'), await del('zlocksh')]}; r.gone=LSCLR();
+const r={del:[await del('zlock'), await del('zlockpg'), await del('zlocksh')]}; r.gone=LSCLR(); for(const k of Object.keys(localStorage).filter(k=>k.indexOf('lkTest:')===0)) localStorage.removeItem(k); r.lkt=Object.keys(localStorage).filter(k=>k.indexOf('lkTest:')===0);
 const lst=await (await fetch('/api/decks',{cache:'no-store'})).text(); r.left=['zlock','zlockpg','zlocksh'].filter(id=>lst.includes('"'+id+'"')); r.ls=LSLEFT();
-return (r.del.every(Boolean)&&!r.left.length&&!r.ls.length)||J(r);"""
+return (r.del.every(Boolean)&&!r.left.length&&!r.ls.length&&!r.lkt.length)||J(r);"""
 
 
 def build():

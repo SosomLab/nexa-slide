@@ -367,9 +367,13 @@ return (J(r.st0)===OFF2&&r.ok&&J(r.f)===J([true,'-'])&&J(r.st1[0])===J(['true',t
              pre=r"""const ok=await pickD(['d1']); return ok;"""),
         step(a, "⑧ d1 ⇋ → ⇅ → ⇋ 다시 = {flipH} → {flipH, flipV} → {flipV}(flipH 키 없음) · 실행 취소(Ctrl+Z) 한 번씩 = 한 단계씩 → 처음 · 자리 그대로",
              seq + "", pre=r"""const ok=await pickD(['d1']); return ok;"""),
-        step(a, "⑨ d1 + d2 여럿 고름 → ⇋ 한 번 → 둘 다 flipH · 저마다 제자리(at · dx · dy · w · h) · 실행 취소 한 번 → 둘 다 없음",
-             r"""const g0=[GEO('d1'),GEO('d2')]; const r={}; r.ok=await fl('H'); r.f=[HASF(DW('d1')),HASF(DW('d2'))]; r.g1=[GEO('d1'),GEO('d2')]; await undo(); r.back=[HASF(DW('d1')),HASF(DW('d2'))]; await unsel();
+        step(a, "⑨ d1 + d2 여럿 고름 → 기능 찾기 flipH(켜짐 · 패널 ⇋ 와 같은 drawFlip) 한 번 → 둘 다 flipH · 저마다 제자리(at · dx · dy · w · h) · 실행 취소 한 번 → 둘 다 없음",
+             r"""const g0=[GEO('d1'),GEO('d2')]; const r={cmd:CMDF()}; r.ok=CMDRUN('flipH'); await w(500); r.f=[HASF(DW('d1')),HASF(DW('d2'))]; r.g1=[GEO('d1'),GEO('d2')]; await undo(); r.back=[HASF(DW('d1')),HASF(DW('d2'))]; await unsel();
 return (r.ok&&J(r.f)===J([[true,'-'],[true,'-']])&&J(r.g1)===J(g0)&&J(r.back)===J([['-','-'],['-','-']]))||J({g0,r});""",
+             pre=r"""const ok=await pickD(['d1','d2']); return ok;"""),
+        step(a, "⑨-2 d1 + d2 여럿 고름 → 패널에도 ⇋ · ⇅ 단추(켜짐 · 꺼짐 표시) - 슬라이드 · 페이지 여럿 고름 패널과 같은 꼴(세 편집기 같은 꼴) · 누르면 둘 다 flipH · 실행 취소",
+             r"""const r={n:FLN(SEC()), st:FST(SEC())}; r.ok=await fl('H'); r.f=[HASF(DW('d1')),HASF(DW('d2'))]; if(r.ok) await undo(); r.back=[HASF(DW('d1')),HASF(DW('d2'))]; await unsel();
+return (r.n===2&&J(r.st)===OFF2&&r.ok&&J(r.f)===J([[true,'-'],[true,'-']])&&J(r.back)===J([['-','-'],['-','-']]))||J(r);""",
              pre=r"""const ok=await pickD(['d1','d2']); return ok;"""),
         step(a, "⑩ 돌린 그림 g1 ⇅ → flipV · rot 90 그대로 · style 'rotate(90deg) scaleY(-1)'(차례 = 회전 → 뒤집기) · 단추 aria-pressed true (그대로 둔다 - ⑮ 저장 판정)",
              r"""const r={}; r.ok=await fl('V'); const g=DW('g1'); r.f=HASF(g); r.rot=g.rot; r.xf=dr('g1').style.transform; r.st=FST(SEC()); await unsel();

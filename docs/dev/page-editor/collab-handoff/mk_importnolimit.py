@@ -205,7 +205,7 @@ return '결함 - 다시 가져오기 실패 '+(rec?rec.st:'응답 없음')+' '+J
 def verify_re(tag, st_full, extra_ok):
     return sheet_js(tag, sub(r"""const rec=SJ('inl_re_'+ID); if(!(rec&&rec.st===200)) return '앞 단계(다시 가져오기)가 실패해 건너뜀 '+J(rec);
 const r={fresh:!window.__inlTap}, j=rec.j||{}; await w(500);
-r.res={cut:j.cut,noLimit:j.noLimit,re:j.reimported,id:j.id===ID,tabs:JK((j.stats&&j.stats.tabs)||[])===JK(__ST__),noCutWarn:!(j.warnings||[]).some(x=>x.includes('넘는 칸'))};
+r.res={cut:j.cut,noLimit:j.noLimit,re:j.reimported,id:j.id===ID,tabs:JK((j.stats&&j.stats.tabs)||[])===JK([__ST__]),noCutWarn:!(j.warnings||[]).some(x=>x.includes('넘는 칸'))};
 r.vals=[V(__OUT_R__),V(__OUT_C__),V(__FAR__),V(__IN_R__)]; r.notice=!!q('#importNotice'); r.ss=SS('nexaImportCut'); r.cut=!!S.importCut;
 const d=(await srv(ID)).j||{}, d0=SJ('inl_doc_'+TAG)||{}; r.srv=CV0((d.sheets&&d.sheets[0].cells||{})[__FAR__]); r.source=d.source===d0.source; r.n=Object.keys(d.sheets[0].cells).length;
 return (r.fresh&&r.res.cut===false&&r.res.noLimit===true&&r.res.re===true&&r.res.id&&r.res.tabs&&r.res.noCutWarn&&J(r.vals)===J(['넘은행','넘은열',6000250,'끝행'])
@@ -249,9 +249,9 @@ return ((!r.dirtyAtClick||(r.t1===__DT__&&r.sentDirty===0))&&r.saved&&r.srvB1===
  &&r.goHidden&&r.cut===false&&r.ss===null&&r.b1===77&&r.again===1)||J(r);""", DT=DIRTY_TOAST, RE=R_EDIT))
 
 S3C = sheet_js("c", r"""const r={}; const el=q('#importNotice'), gw=q('#gridWrap'); if(!el) return '띠 없음';
-const nh=R(el).height+parseFloat(getComputedStyle(el).marginTop||'0')+parseFloat(getComputedStyle(el).marginBottom||'0'), h0=R(gw).height, t0=R(gw).top;
+const nh=R(el).height+parseFloat(getComputedStyle(el).marginTop||'0')+parseFloat(getComputedStyle(el).marginBottom||'0'), h0=R(gw).height, t0=R(gw).top, c0=gw.clientHeight;
 el.querySelector('#importNoticeClose').click(); await w(500);
-const g=R(gw); r.gone=!q('#importNotice'); r.nh=Math.round(nh); r.grew=Math.round(g.height-h0); r.up=Math.round(t0-g.top); r.bottom=g.bottom<=innerHeight+1; r.ch=gw.clientHeight>=Math.floor(h0+nh-3);
+const g=R(gw); r.gone=!q('#importNotice'); r.nh=Math.round(nh); r.grew=Math.round(g.height-h0); r.up=Math.round(t0-g.top); r.bottom=g.bottom<=innerHeight+1; r.ch=gw.clientHeight-c0>=Math.floor(nh-3);
 r.cut=S.importCut; r.dirty=!!S.dirty;
 return (r.gone&&Math.abs(r.grew-r.nh)<=3&&Math.abs(r.up-r.nh)<=3&&r.bottom&&r.ch&&r.cut===false&&!r.dirty)||J(r);""")
 
