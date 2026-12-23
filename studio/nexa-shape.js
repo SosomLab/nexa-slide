@@ -30,7 +30,7 @@
 //   NexaShape.alignRow(opt) · alignMenu(opt) · alignCommands(opt) · alignIcon(how) · alignTo(ed) → 맞춤 6 + 간격 같게 2(속성 패널 · 메뉴 '맞춤 ›' · 기능 찾기 - 0.26.57 · 계산은 NexaObjects.alignPlan)
 //   NexaShape.lockBtn(on, opt) · lockPanel(host, on) · lockItem · lockExtra · lockCommand → 개체 잠금(locked: true - 패널 머리 자물쇠 · 칸 끄기 · 메뉴 '잠금 / 잠금 풀기' · 기능 찾기 - 0.26.58)
 //   NexaShape.rotRow(o, opt) · flipIcon(k) · flipItems(f) · flipCommands(opt) · rotItems(now, abs, rel, flip) → 회전 · 뒤집기 한 줄(회전(°) + 좌우 ⇋ · 상하 ⇅ 단추 · 메뉴 회전 묶음 · 기능 찾기 - 0.26.59 · 필드 flipH · flipV = 슬라이드와 같다)
-//   NexaShape.linkRow(o, opt) · bindLink(host, a) · linkSafe(v) · setLink(o, v) · linkOpen(v, go) · linkClick(layer, a) · linkCommand(opt) → 개체 링크(필드 link - 주소 · #문서 안 · 거르기 · Ctrl+클릭 · 기능 찾기 objLink - 0.26.61)
+//   NexaShape.linkRow(o, opt) · bindLink(host, a) · linkSafe(v) · setLink(o, v) · linkOpen(v, go) · linkClick(layer, a) · linkCommand(opt) → 개체 링크(필드 link - 주소 · #문서 안 · 거르기 · Ctrl+클릭 · 기능 찾기 objLink - 0.26.61) · linkItems(l, locked) = 개체 메뉴 링크 항목(menu 의 a.link - 0.26.65)
 //   NexaShape.dashRow(o, opt) · arrowRow(o, opt) · arrowOf(o, end) · swapEnds(o) · lineFocus(host, which) · lineCommands(opt) → 선 모양 9가지 · 화살촉(시작 · 끝 종류 6 · 크기 3) 그림 단추(0.26.62 -
 //       apply key dash = DASH_PAT 이름 · key "arrowStart.type" | "arrowStart.size" | "arrowEnd.type" | "arrowEnd.size" = setArrow · 필드 arrowStart · arrowEnd {type, size} = 슬라이드와 같다 · 기능 찾기 lineDash · arrowHeads)
 //   NexaShape.lwPt(px) · lwPx(pt, old) → 선 굵기 px ↔ pt(슬라이드 저장 px · 패널 pt - 같은 pt 를 다시 고르면 old 그대로) · seriesRow · seriesColors → 차트 '계열 색' 칸 · colors 배열(0.26.58)
@@ -505,6 +505,7 @@
     if (a.locked) for (const x of it) if (x && x.act && x.act !== a.dup && x.act !== a.del && x.act !== a.lock) x.disabled = true;  // 잠긴 개체 - 순서·채움·선·회전·그림자는 못 바꾼다(복제 · 잠금 풀기는 된다)
     if (a.locked && a.align) a.align.disabled = true;  // 맞춤 › 묶음도(잠긴 것은 맞추지 않는다)
     if (a.extra && a.extra.length) it.push("-", ...a.extra);
+    if (a.link) { const li = linkItems(a.link, !!a.locked); if (li.length) it.push("-", ...li); }  // 링크… · 링크 열기 · 링크 지우기(0.26.65 - 세 편집기 같은 자리 · 속성… 바로 위)
     if (a.props) it.push("-", { label: "속성…", act: a.props });
     return it;
   }
@@ -876,6 +877,14 @@
     layer.addEventListener("mousedown", (e) => { const v = hit(e); if (!v) return; stop(e); if (Date.now() - at > 600) a.open(v); at = 0; }, true);  // pointerdown 없이 온 누르기(옛 길)도 연다 - 한 번만
     layer.addEventListener("click", (e) => { if (hit(e)) stop(e); }, true);
   }
+  /** 개체 오른쪽 메뉴의 링크 항목(0.26.65 - 세 편집기 같은 문구 · 차례) - l = { v(지금 link 글 - 시트 연결 객체 · 못 쓰는 값은 없음으로) · focus()(속성 탭 링크 칸 = 기능 찾기 objLink 와 같은 일) · open(v) · clear() }.
+   *  '링크…' → (링크가 있으면) '링크 열기' · '링크 지우기'. 잠긴 개체는 '링크 열기' 만(링크가 없으면 항목 없음 - 잠긴 개체의 값은 바꾸지 않는다) */
+  function linkItems(l, locked) {
+    if (!l) return [];
+    const v = linkSafe(typeof l.v === "string" ? l.v : ""), open = { label: "링크 열기", keep: true, act: () => l.open && l.open(v) };
+    if (locked) return v ? [open] : [];
+    return [{ label: "링크…", act: () => l.focus && l.focus() }, ...(v ? [open, { label: "링크 지우기", act: () => l.clear && l.clear() }] : [])];
+  }
   /** 기능 찾기 등록(id objLink - 세 편집기 같은 id · 이름) - opt: n(링크를 걸 수 있는 고른 개체 수 - 잠긴 것 · 선 · 차트 뺌) · run() · group */
   function linkCommand(opt = {}) {
     const n = opt.n || 0;
@@ -1073,5 +1082,5 @@
     ORDERS, orderIcon, orderRow, orderCan, ALIGNS, alignIcon, alignRow, alignItems, alignMenu, alignCommands, alignTo, setAlignTo, ALIGN_TO_LS, LOCK_TIP, lockIcon, lockBtn, lockItem, lockPanel, lockExtra, lockCommand,
     DASH_PAT, DASH_LIST, ARROW_TYPES, ARROW_SIZES, ARROW_LIST, ARROW_SIZE_LIST, arrowOf, endsOf, swapEnds, setArrow, dashIcon, arrowIcon, dashRow, arrowRow, lineFocus, lineCommands,
     EFFECTS, SHAPE_EFFECTS, EFFECT_ALL, SHAPE_EFFECT_LIST, TONES, TONE_LIST, FX_KEYS, canFx, toneIcon, fxIcon, toneRow, effectRow, fxFocus, fxCommands, fxPortable, setFx,
-    LINK_TIP, LINK_BAD, linkSafe, linkWhy, linkKind, canLink, setLink, linkTip, linkRow, linkOpen, bindLink, linkFocus, linkClick, linkCommand, lwPt, lwPx, seriesRow, seriesColors, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
+    LINK_TIP, LINK_BAD, linkSafe, linkWhy, linkKind, canLink, setLink, linkTip, linkRow, linkOpen, bindLink, linkFocus, linkClick, linkItems, linkCommand, lwPt, lwPx, seriesRow, seriesColors, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);

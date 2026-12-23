@@ -1210,6 +1210,8 @@
     if (f === "memo") openMemo({ element: el.id, elements: selIds() });
   }
 
+  /** 속성 탭을 열고 링크 칸에 초점(기능 찾기 objLink · 오른쪽 메뉴 '링크…'가 같이 쓴다 - 0.26.65) */
+  function objLinkFocus() { switchTab("props"); renderProps(); NexaShape.linkFocus($("#tab-props")); }
   /** 잠금 켜고 끄기 - 고른 요소 모두 · 주 선택의 반대로(서식 줄 🔒 · 속성 패널 자물쇠 · 메뉴 · 기능 찾기가 같이 쓴다 · 실행 취소 한 단계) */
   function toggleLock() {
     const el = selEl(); if (!el) return;
@@ -1262,6 +1264,7 @@
       set: (fn) => mutate((x) => fromShape(x, fn(toShape(x))), (x) => !x.locked),  // 고른 요소 모두에(잠긴 것은 빼고)
       dup: () => dupEl(), del: lk ? null : () => delEl(), order: zorder, align: NexaShape.alignMenu(slideAlign()), extra, locked: lk, lock: () => toggleLock(),  // 잠금 / 잠금 풀기(0.26.58 - 페이지 · 시트와 같은 자리)
       props: () => switchTab("props"),  // 속성… = 옆 패널 속성 탭(페이지 · 시트 개체 메뉴와 같은 끝 항목 · 패널을 접었으면 편다)
+      link: !isMulti() && !isLine(el) && !(el.link && typeof el.link === "object") ? { v: el.link, focus: () => objLinkFocus(), open: (v) => followEdit(v), clear: () => mutate((x) => { delete x.link; }, (x) => !isLine(x) && typeof x.link === "string") } : null,  // 링크… · 링크 열기 · 링크 지우기(0.26.65 - 하나 고름 · 선 · 시트 연결 뺌 · 잠기면 열기만)
     });
     // 표 칸 메뉴(DR-P29) - 처음 화면은 표 항목(넣기 · 지우기 · 합치기 · 글)과 묶음(고르기 › · 칸 › · 모양 ›)뿐, 개체 공용 항목(복제 · 순서 · 채움 · 선 · 복사 · 서식 …)은 '표 ›' 묶음으로.
     // 전에는 개체 항목 20여 개 아래에 표 항목 19개가 이어져 한 화면에 35개가 넘었다(기능·문구는 그대로 · 자리만)
@@ -3742,7 +3745,7 @@
       NexaShape.lockCommand({ n: edit ? sel : 0, on: sel > 0 && selEls().every((x) => x.locked), run: () => toggleLock() }),
       ...NexaShape.lineCommands({ nDash: edit ? selEls().filter((x) => !x.locked && (isLine(x) || hasStroke(x))).length : 0, nArrow: edit ? selEls().filter((x) => !x.locked && isLine(x)).length : 0, run: (w) => { switchTab("props"); renderProps(); NexaShape.lineFocus($("#tab-props"), w); } }),  // 선 모양… · 화살촉…(0.26.62 - 세 편집기 같은 id lineDash · arrowHeads · 속성 탭의 공용 칸으로)
       ...NexaShape.fxCommands({ nTone: edit ? selEls().filter((x) => !x.locked && x.type === "image").length : 0, nFx: edit ? selEls().filter((x) => !x.locked && (x.type === "image" || ["rect", "ellipse", "pill", "text", "shape"].includes(x.type))).length : 0, run: (w) => { switchTab("props"); renderProps(); NexaShape.fxFocus($("#tab-props"), w); } }),  // 그림 톤… · 효과…(0.26.63 - 세 편집기 같은 id picTone · objEffect)
-      NexaShape.linkCommand({ n: edit && el && !el.locked && !isLine(el) && !(el.link && typeof el.link === "object") ? 1 : 0, run: () => { switchTab("props"); renderProps(); NexaShape.linkFocus($("#tab-props")); } }),  // 개체 링크…(0.26.61 - 세 편집기 같은 id objLink · 속성 탭의 링크 칸으로)
+      NexaShape.linkCommand({ n: edit && el && !el.locked && !isLine(el) && !(el.link && typeof el.link === "object") ? 1 : 0, run: () => objLinkFocus() }),  // 개체 링크…(0.26.61 - 세 편집기 같은 id objLink · 속성 탭의 링크 칸으로)
       ...NexaShape.flipCommands({ n: edit ? selEls().filter(TURNABLE).length : 0, run: (k) => mutate((x) => { if (x["flip" + k]) delete x["flip" + k]; else x["flip" + k] = true; }, TURNABLE) }),  // 뒤집기(0.26.59 - 세 편집기 같은 id flipH · flipV · 고른 것마다 제자리에서) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 고른 것이 조건에 안 맞으면 흐리게 + 까닭)
       { id: "bwd", label: "뒤로", key: "Ctrl+[", kw: "z order backward 순서", disabled: !el, why: WHY_EL, run: () => zorder("bwd") },
       { id: "modeEdit", label: "편집 모드", key: "E", kw: "edit mode 편집", run: () => setMode("edit") },

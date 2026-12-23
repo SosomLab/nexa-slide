@@ -331,6 +331,7 @@
       dup: () => drawAct("dup"), del: locked ? null : () => drawAct("del"), delLabel: one ? "지우기" : `지우기 (${list.length}개)`, order: drawOrder, align: NexaShape.alignMenu(x.sheetAlignOpt()), extra: NexaShape.lockExtra(extra, locked),
       locked, lock: () => x.drawLock(),  // 잠금 / 잠금 풀기(0.26.58)
       props: () => { document.body.classList.remove("noside"); showTab("props"); },
+      link: one && NexaShape.canLink(d0) && !(d0.link && typeof d0.link === "object") ? { v: d0.link, focus: () => x.drawLinkFocus(), open: (v) => x.openDrawLink(v), clear: () => drawEdit((d) => { if (typeof d.link === "string") delete d.link; }) } : null,  // 링크… · 링크 열기 · 링크 지우기(0.26.65 - 하나 고른 그림 · 도형 · 선 · 차트 뺌 · 잠기면 열기만)
     }));
   }
 

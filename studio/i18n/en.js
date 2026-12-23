@@ -1111,4 +1111,6 @@
   });
   // ---- PG-232 가져오기 한도 밖 칸을 참조하는 수식 칸의 풍선말(sheet.js FAR_TIP)
   Object.assign(en.dict, { "한도 밖 칸을 참조 - 가져온 값 표시 중 · 제한 없이 다시 가져오면 풀림": "Refers to cells beyond the import limit - showing the imported value · re-import without the limit to recalculate" });
+  // ---- 0.26.65 개체 오른쪽 메뉴 링크 항목(nexa-shape.js linkItems - 링크… 와 링크 지우기 는 위 사전에 있다)
+  Object.assign(en.dict, { "링크 열기": "Open link" });
 })();

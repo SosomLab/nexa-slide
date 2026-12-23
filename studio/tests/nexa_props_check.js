@@ -688,5 +688,35 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
       /colorRow\("액자 색", "frameColor", el, true\)\}<div class="row"><label>액자 굵기\(pt\)<\/label><input type="number"[^\n]*data-k="frameWidth"/.test(st), !/colorRow\("테두리 색", "frameColor"/.test(st)],
     [true, true, true, true]);
 }
+// ---- 21. 0.26.65 개체 오른쪽 메뉴 '링크…' · '링크 열기' · '링크 지우기'(공용 linkItems · menu 의 a.link · 세 편집기 같은 문구 · 차례 · 잠기면 열기만)
+{
+  const log = [], L = (v) => ({ v, focus: () => log.push("focus"), open: (x) => log.push("open:" + x), clear: () => log.push("clear") });
+  const lab = (it) => it.map((x) => x.label);
+  eq("linkItems - 링크 있음 = 링크… · 링크 열기 · 링크 지우기 / 없음 · 못 쓰는 값 · 시트 연결 객체 = 링크… 만 / 잠김 = 링크 열기 만(없으면 없음) / l 없음 = []",
+    [lab(S.linkItems(L("https://a.b"), false)), lab(S.linkItems(L(""), false)), lab(S.linkItems(L("javascript:x"), false)), lab(S.linkItems(L({ deck: "d" }), false)), lab(S.linkItems(L("#t"), true)), lab(S.linkItems(L(""), true)), S.linkItems(null, false)],
+    [["링크…", "링크 열기", "링크 지우기"], ["링크…"], ["링크…"], ["링크…"], ["링크 열기"], [], []]);
+  const it = S.linkItems(L(" www.a.b "), false); for (const x of it) x.act();
+  eq("linkItems - 누르면 focus · open(거른 값 - www 는 https:// 붙임) · clear", log, ["focus", "open:https://www.a.b", "clear"]);
+  const tail = (m, k) => m.filter((x) => x === "-" || (x && x.label)).map((x) => (x === "-" ? "-" : x.label + (x.disabled ? "(끔)" : ""))).slice(-k);
+  const m1 = S.menu({ type: "image", w: 10, h: 10, link: "#t" }, { title: "그림", kind: "image", dup: () => 0, lock: () => 0, extra: [{ label: "원래 크기", act: () => 0 }], props: () => 0, link: L("#t") });
+  const m2 = S.menu({ type: "image", w: 10, h: 10, link: "#t" }, { title: "그림", kind: "image", dup: () => 0, lock: () => 0, locked: true, extra: S.lockExtra([{ label: "원래 크기", act: () => 0 }], true), props: () => 0, link: L("#t") });
+  const m3 = S.menu({ type: "image", w: 10, h: 10 }, { title: "그림", kind: "image", props: () => 0 });
+  eq("menu - 링크 묶음 = 고유 항목(extra) 뒤 · 속성… 바로 위 · 잠기면 '링크 열기' 만(켜진 채) · a.link 없으면 전과 같다(링크 항목 없음)",
+    [tail(m1, 7), tail(m2, 6), lab(m3.filter((x) => x && x.label)).filter((x) => /링크/.test(x))],
+    [["원래 크기", "-", "링크…", "링크 열기", "링크 지우기", "-", "속성…"], ["-", "원래 크기(끔)", "-", "링크 열기", "-", "속성…"], []]);
+  const st = read("studio.js"), pg = read("page.js"), sj = read("sheet.js"), sd = read("sheetside.js");
+  eq("세 편집기 배선 - 오른쪽 메뉴 link(슬라이드 하나 · 선 · 시트 연결 뺌 / 페이지 canLink / 시트 하나 · canLink) · 초점 함수 = 기능 찾기 objLink 와 같은 함수",
+    [/link: !isMulti\(\) && !isLine\(el\) && !\(el\.link && typeof el\.link === "object"\) \? \{ v: el\.link, focus: \(\) => objLinkFocus\(\), open: \(v\) => followEdit\(v\)/.test(st), /linkCommand\(\{[^\n]*run: \(\) => objLinkFocus\(\) \}\)/.test(st),
+      /link: NexaShape\.canLink\(o\) && !\(o\.link && typeof o\.link === "object"\) \? \{ v: o\.link, focus: \(\) => objLinkFocus\(\), open: \(v\) => openObjLink\(v\)/.test(pg), /linkCommand\(\{[^\n]*run: \(\) => objLinkFocus\(\) \}\)/.test(pg),
+      /link: one && NexaShape\.canLink\(d0\) && !\(d0\.link && typeof d0\.link === "object"\) \? \{ v: d0\.link, focus: \(\) => x\.drawLinkFocus\(\), open: \(v\) => x\.openDrawLink\(v\)/.test(sd), /linkCommand\(\{[^\n]*run: \(\) => drawLinkFocus\(\) \}\)/.test(sj), /drawLocked, drawLinkFocus, openDrawLink/.test(sj)],
+    [true, true, true, true, true, true, true]);
+  const vm = require("vm"), w = { addEventListener() {}, location: { search: "?lang=en" }, navigator: { language: "ko" }, localStorage: { getItem: () => null, setItem() {} },
+    document: { body: null, addEventListener() {}, documentElement: {} }, confirm() {}, prompt() {}, alert() {}, MutationObserver: class { observe() {} }, CustomEvent: class {}, WeakMap, URLSearchParams };
+  w.window = w; vm.createContext(w);
+  for (const f of fs.readdirSync(path.join(dir, "i18n")).filter((x) => x.endsWith(".js")).sort()) vm.runInContext(read("i18n/" + f), w);
+  vm.runInContext(read("i18n.js"), w);
+  const T = (x) => (w.I18N ? w.I18N.t(x) : x);
+  eq("영어 - 링크… · 링크 열기 · 링크 지우기", ["링크…", "링크 열기", "링크 지우기"].map(T), ["Link…", "Open link", "Remove link"]);
+}
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
 if (bad) process.exit(1);
