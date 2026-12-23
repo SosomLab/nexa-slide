@@ -168,7 +168,7 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
     [/rules: \(id\) => \{ const x = elById\(id\) \|\| \{\}; return \{ locked: !!x\.locked/.test(st2), /rot: lined\(o\) \? 0 : \+o\.rot \|\| 0, locked: !!o\.locked \}/.test(pg2), (sj.match(/locked: lk \}/g) || []).length],
     [true, true, 4]);
   eq("회전 손잡이 - 잠긴 개체는 대상이 아니다(세 편집기)",
-    [/if \(!el \|\| el\.locked \|\| !ROTATABLE\(el\)/.test(st2), /return o && !o\.locked \? \{ id: o\.id, el, rot/.test(pg2), /o\.type !== "chart"\) && !o\.locked \? \{ id, el, rot/.test(sj)], [true, true, true]);
+    [/if \(!el \|\| el\.locked \|\| !ROTATABLE\(el\)/.test(st2), /return NexaShape\.canTurn\(o\) && !o\.locked \? \{ id: o\.id, el, rot/.test(pg2), /NexaShape\.canTurn\(o\) && !o\.locked \? \{ id, el, rot/.test(sj)], [true, true, true]);
   eq("지우기 - 시트 drawDelete 가 잠긴 것을 뺀다 · 페이지 changeObj/changeObjs 가 막는다 · 메뉴 지우기 없음(세 편집기)",
     [/ids = new Set\(all\.filter\(\(id\) => !drawLocked\(id\)\)\)/.test(sj), /if \(why !== "lock" && objLocked\(id\)\) \{ toast\(LOCK_SAY\); return; \}/.test(pg2), /ids = ids\.filter\(\(id\) => !objLocked\(id\)\)/.test(pg2),
       /del: lk \? null : \(\) => delEl\(\)/.test(st2), /del: o\.locked \? null :/.test(pg2), /del: locked \? null : \(\) => drawAct\("del"\)/.test(sd)], [true, true, true, true, true, true]);
@@ -262,10 +262,46 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
   eq("flipCommands - id flipH · flipV · 이름 · 고른 것이 없으면 끔 + 까닭 · 실행은 축(H | V)", [fc.map((c) => [c.id, c.label, c.disabled, !!c.why]), fc2.map((c) => [c.group, c.disabled]), got[got.length - 1]], [[["flipH", "좌우 뒤집기", true, true], ["flipV", "상하 뒤집기", true, true]], [["g", false], ["g", false]], "V"]);
   const st = read("studio.js"), pg = read("page.js"), pr = read("page-render.js"), sj = read("sheet.js"), sd = read("sheetside.js"), sh = read("sheet.html"), rj = read("render.js");
   eq("세 편집기 패널 - 공용 rotRow(슬라이드 data-k · data-flip 그대로 · 페이지 그림 data-pn=rot · 도형 data-ns) · 도형 칸에서 회전은 빼고 순서 · 맞춤 아래로 · 시트 그림 · 도형",
-    [/NexaShape\.rotRow\(el, \{ bare: true, rot: 'data-k="rot"', flip: \(k\) => `data-flip="\$\{k\}"`/.test(st), /NexaShape\.rotRow\(o, \{ rot: 'data-pn="rot"' \}\)/.test(pg), /\$\{isLn \? "" : NexaShape\.rotRow\(o\)\}\$\{NexaShape\.rows\(o, \{[^}]*no: \["rot"\] \}\)/.test(pg),
-      /<label>순서<\/label>\$\{ord\}\n\s*\$\{NexaShape\.rotRow\(d\)\}/.test(sd), /\$\{lined \? "" : NexaShape\.rotRow\(d\)\}\$\{NexaShape\.rows\(d, \{ unit: "px", no: \["rot"\] \}\)\}/.test(sd), /b\.dataset\.flip && el/.test(st)], [true, true, true, true, true, true]);
+    [/NexaShape\.rotRow\(el, \{ bare: true, rot: 'data-k="rot"', flip: \(k\) => `data-flip="\$\{k\}"`/.test(st), /NexaShape\.rotRow\(o, \{ rot: 'data-pn="rot"', disabled: !NexaShape\.canTurn\(o\) \}\)/.test(pg), /\$\{isLn \? "" : NexaShape\.rotRow\(o, \{ disabled: !shapePeers\(o\.id\)\.some\(NexaShape\.canTurn\) \}\)\}\$\{NexaShape\.rows\(o, \{[^}]*no: \["rot"\] \}\)/.test(pg),
+      /<label>순서<\/label>\$\{ord\}\n\s*\$\{NexaShape\.rotRow\(d, \{ disabled: !NexaShape\.canTurn\(d\) \}\)\}/.test(sd), /\$\{lined \? "" : NexaShape\.rotRow\(d, \{ disabled: !NexaShape\.canTurn\(d\) \}\)\}\$\{NexaShape\.rows\(d, \{ unit: "px", no: \["rot"\] \}\)\}/.test(sd), /b\.dataset\.flip && el\) \{ const k = "flip" \+ b\.dataset\.flip; mutate\(\(x\) => \{ if \(x\[k\]\) delete x\[k\]; else x\[k\] = true; \}, TURNABLE\)/.test(st)], [true, true, true, true, true, true]);
+  // 0.26.59 보완 - 잠긴 것 + 선 + 도형을 함께 골라 뒤집기 · 회전 → 도형만 바뀐다(세 편집기 각각 실제 판정 · 실행 줄을 떼어 돌린다)
+  {
+    const vm = require("vm"), mk = () => { const c = { console }; c.window = c; vm.createContext(c); vm.runInContext(read("nexa-shape.js"), c); return c; }, ctx = mk(), cs = mk(), cp = mk();
+    const grab = (s, name) => { const i = s.indexOf(`function ${name}(`); if (i < 0) return ""; let d = 0; const j = s.indexOf("{", i); for (let k = j; k < s.length; k++) { if (s[k] === "{") d++; else if (s[k] === "}") { d--; if (!d) return s.slice(i, k + 1); } } return ""; };
+    const line = (src, re) => { const m = src.match(re); return m ? m[0] : ""; };
+    // 슬라이드 - ROTATABLE · TURNABLE · 패널 ⇋⇅ 처리 줄 · 기능 찾기 실행 · 서식 줄 메뉴의 대상 판정
+    const sl = [{ id: "a", type: "rect", x: 0, y: 0, w: 10, h: 10 }, { id: "b", type: "rect", locked: true }, { id: "c", type: "line", x1: 0, y1: 0, x2: 5, y2: 0 }, { id: "d", type: "table" }];
+    vm.runInContext(`const isLine = (e) => e && (e.type === "line" || e.type === "arrow");
+      ${line(st, /const ROTATABLE = [^\n]*/)}
+      ${line(st, /const TURNABLE = [^\n]*/)}
+      let SEL = []; const selEls = () => SEL, snapshot = () => {}, afterChange = () => {}, Render = { lineBox: (e) => e };
+      ${grab(st, "mutate")}
+      window.slideFlip = (els, f) => { SEL = els; const b = { dataset: { flip: f } }, el = els[0]; (() => { ${line(st, /if \(b\.dataset\.flip && el\) \{[^\n]*?return; \}/)} })(); return els; };
+      window.slideRun = (els, k) => { SEL = els; mutate((x) => { if (x["flip" + k]) delete x["flip" + k]; else x["flip" + k] = true; }, TURNABLE); return els; };
+      window.TURN = TURNABLE;`, ctx);
+    const s1 = ctx.slideFlip(JSON.parse(J(sl)), "H"), s2 = ctx.slideFlip(JSON.parse(J(sl)).slice(1), "V");
+    eq("슬라이드 - 잠긴 것 + 선 + 표 + 도형을 함께 골라 ⇋ → 도형만 flipH · 선 · 잠긴 것 · 표 그대로 · 대상이 없으면(첫 요소가 잠김 · 선 · 표뿐) 아무것도 안 바뀜 · 기능 찾기 판정 같음",
+      [s1.map((x) => !!x.flipH), s2.map((x) => !!x.flipV), ctx.slideRun(JSON.parse(J(sl)), "V").map((x) => !!x.flipV), sl.map(ctx.TURN)], [[true, false, false, false], [false, false, false], [true, false, false, false], [true, false, false, false]]);
+    eq("슬라이드 - 회전 칸(여럿)도 TURNABLE 로 거른다 · 서식 줄 ↻ ▾ 메뉴 · 오른쪽 메뉴(some(TURNABLE))", [/\.filter\(\(x\) => k !== "rot" \|\| TURNABLE\(x\)\)/.test(st), (st.match(/, TURNABLE\)/g) || []).length >= 5, /rotate: selEls\(\)\.some\(TURNABLE\)/.test(st)], [true, true, true]);
+    // 시트 - flipIds · drawFlip(기능 찾기) · 메뉴 / 패널(공용 apply - 잠긴 것은 drawEdit 이 빼고 선 · 차트는 canTurn)
+    const dr = { a: { type: "shape", shape: "rect" }, b: { type: "shape", shape: "rect", locked: true }, c: { type: "shape", shape: "line", w: 10, h: 0 }, d: { type: "chart" }, e: { type: "image", src: "p.png" } };
+    vm.runInContext(`const S = { drawSel: new Set(["a", "b", "c", "d", "e"]) }, D = ${J(dr)}, drawOf = (id) => D[id], toast = () => {}, LOCK_SAY = "", mutate = (fn) => fn();
+      ${line(sj, /const flipIds = [^\n]*/)}
+      ${grab(sj, "drawFlip")}
+      drawFlip("H"); window.sheetD = D;`, cs);
+    const Sx = ctx.NexaShape, viaApply = Object.fromEntries(Object.entries(dr).map(([k, d]) => [k, d.locked ? d : Sx.apply(d, "flipV", "toggle")]));
+    eq("시트 - 잠긴 것 + 선 + 차트 + 도형 + 그림을 함께 골라 뒤집기 → 도형 · 그림만(기능 찾기 drawFlip · 메뉴 · 패널의 공용 apply) · 선에 flipH/V 없음",
+      [Object.values(cs.sheetD).map((d) => !!d.flipH), Object.values(viaApply).map((d) => !!d.flipV), Sx.apply(dr.c, "rot", 30).rot, Sx.apply(dr.b, "rot", 30).rot, Sx.apply(dr.d, "rot", 30).rot], [[true, false, false, false, true], [true, false, false, false, true], undefined, undefined, undefined]);
+    // 페이지 - 기능 찾기 flIds · 패널 · 메뉴(changeObjs 가 잠긴 것을 빼고 공용 apply 가 선을 뺀다)
+    const po = { a: { shape: "rect" }, b: { shape: "rect", locked: true }, c: { shape: "arrow", flip: true }, e: { type: "image" } };
+    vm.runInContext(`const lkIds = ["a", "b", "c", "e"], P = ${J(po)}, objAt = (id) => P[id];
+      ${line(pg, /const flIds = [^\n]*/)}
+      window.pageIds = flIds;`, cp);
+    eq("페이지 - 잠긴 것 + 선 + 도형 + 그림을 함께 골라 뒤집기 → 대상 = 도형 · 그림(기능 찾기 flIds = canTurn) · 선의 기울기 flip 은 그대로 · flipH 생기지 않음",
+      [Array.from(cp.pageIds), J(Sx.apply(po.c, "flipH", "toggle")) === J(po.c), Sx.canTurn(po.b), Sx.canTurn(null)], [["a", "e"], true, false, false]);
+  }
   eq("기능 찾기 - 세 편집기에 flipCommands(시트 drawFlip · 페이지 changeObjs · 슬라이드 mutate ROTATABLE · 잠긴 것 뺌)",
-    [/NexaShape\.flipCommands\(\{ n: lkIds\.length && flipIds\(\)\.length, run: \(k\) => drawFlip\(k\) \}\)/.test(sj), /NexaShape\.flipCommands\(\{ n: flIds\.length, run: \(k\) => changeObjs\(flIds/.test(pg), /NexaShape\.flipCommands\(\{ n: edit \? selEls\(\)\.filter\(\(x\) => ROTATABLE\(x\) && !x\.locked\)/.test(st)], [true, true, true]);
+    [/NexaShape\.flipCommands\(\{ n: lkIds\.length && flipIds\(\)\.length, run: \(k\) => drawFlip\(k\) \}\)/.test(sj), /NexaShape\.flipCommands\(\{ n: flIds\.length, run: \(k\) => changeObjs\(flIds/.test(pg), /NexaShape\.flipCommands\(\{ n: edit \? selEls\(\)\.filter\(TURNABLE\)\.length/.test(st)], [true, true, true]);
   // 그리기 차례 - 슬라이드(기준): rotate → scaleX(-1) → scaleY(-1) · 시트: drwXf 같은 차례 · 페이지: 바깥 상자 rotate + 안쪽 그림 scale(합치면 같은 변환 - 손잡이가 상자 안)
   const sx = /const drwXf = \(rot, d\) => \[rot \? `rotate\(\$\{rot\}deg\)` : "", d && d\.flipH \? "scaleX\(-1\)" : "", d && d\.flipV \? "scaleY\(-1\)" : ""\]/.test(sj);
   eq("그리기 차례 rotate → scale - 슬라이드 render.js(기준) · 시트 drwXf(도형 · 그림 두 갈래 · 회전 손잡이 미리 보기) · 페이지 flipInto(도형 SVG · 그림 래퍼)",
