@@ -60,6 +60,21 @@ const V = (d, k, t = 0) => { const x = d.sheets[t].cells[k]; return x && typeof 
   eq("④ 풍선말 문구", tip, "한도 밖 칸을 참조 - 가져온 값 표시 중 · 제한 없이 다시 가져오면 풀림");
   eq("④ en.js 사전에 있음", !!tip && en.includes(`"${tip}":`), true);
   eq("④ setInput 이 표지를 지움", /function setInput\(sh, k, text\) \{\s*const o = \{ \.\.\.cellObj\(sh, k\) \}; delete o\.f; delete o\.v; delete o\.sp; delete o\.farRef;/.test(sj), true);
+  eq("④ farAt = NexaCalc.farKept", /const farAt = \(sh, k\) => !!\(window\.NexaCalc && NexaCalc\.farKept && NexaCalc\.farKept\(sh\.cells\[k\]\)\);/.test(sj), true);
+  eq("④ endEdit - 같은 글이어도 표지 칸이면 넣기(commit 일 때만 · Esc 는 commit 거짓)", /if \(commit && \(text !== orig \|\| farAt\(sheet\(\), key\(r, c\)\)\)\) \{ mutate\(\(\) => \{ const sh = sheet\(\); setInput\(sh, key\(r, c\)/.test(sj), true);
+  eq("④ Esc = endEdit(false) 그대로", /if \(e\.key === "Escape"\) \{ e\.preventDefault\(\); endEdit\(false\); return; \}/.test(sj), true);
+  eq("④ 입력줄 Enter/Tab - 같은 글이어도 표지 칸이면 setInput", /if \(tv !== rawText\(sheet\(\), k\) \|\| farAt\(sheet\(\), k\)\) \{ const r0 = S\.cur\.r, c0 = S\.cur\.c; mutate\(\(\) => setInput\(sheet\(\), k, tv\)\);/.test(sj), true);
+  {  // 넣기 결정 + setInput 원문을 떼어 실행 - 표지 칸에 같은 글 → 표지 풀림 · 다시 계산 / 표지 없는 칸 같은 글 → 넣지 않음
+    const body = (/function setInput\(sh, k, text\) \{([\s\S]*?)\n  \}/.exec(sj) || [])[1] || "";
+    const cellObj = (sh, k) => { const v = sh.cells[k]; return v == null ? {} : typeof v === "object" ? v : { v }; };
+    const putCell = (sh, k, o) => { if (o.farRef !== undefined && o.farRef !== o.f) delete o.farRef; sh.cells[k] = o; };
+    const setInput = new Function("cellObj", "putCell", "parseNumberText", "sh", "k", "text", body).bind(null, cellObj, putCell, () => null);
+    const farAt = (sh, k) => C.farKept(sh.cells[k]);
+    const d = mk(), sh = d.sheets[0]; C.recalc(d);
+    const commit = (k, text) => { const orig = cellObj(sh, k).f || ""; if (text !== orig || farAt(sh, k)) { setInput(sh, k, text); C.recalc(d); return true; } return false; };
+    eq("④ 표지 칸 B1 에 같은 글(F2+Enter) → 넣음 · 표지 풀림 · 0 · 의존 C1 = 1", [commit("B1", "=A20"), "farRef" in sh.cells.B1, V(d, "B1"), V(d, "C1")], [true, false, 0, 1]);
+    eq("④ 표지 없는 칸 C1 에 같은 글 → 넣지 않음(변화 없음)", commit("C1", "=B1+1"), false);
+  }
   eq("④ putCell 이 낡은 표지를 지움", /if \(x\.farRef !== undefined && x\.farRef !== x\.f\) delete x\.farRef;/.test(sj), true);
   eq("④ 칸 class far", /if \(far\) cls\.push\("far"\);/.test(sj), true);
   eq("④ CSS td.far", /#grid td\.far > \.cv::before \{/.test(html), true);
