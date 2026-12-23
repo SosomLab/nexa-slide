@@ -489,14 +489,15 @@
     const n = opt.n || 0, ao = alignOpt(opt);
     return ALIGNS.map(([how, label, short]) => { const why = alignWhyOf(n, how, ao); return { id: "align:" + how, label: "맞춤: " + short, group: opt.group || "동작", kw: `align 정렬 맞춤 distribute 간격 ${label}`, disabled: !!why, why, run: () => opt.run && opt.run(how) }; });
   }
-  // 토글 '슬라이드에 맞춤' - 바꾸면 기억하고 같은 줄의 단추(간격 같게의 둘 이상 등)를 바로 다시 판정한다(패널을 다시 그리지 않아도)
+  // 토글 '슬라이드에 맞춤' - 바꾸면 기억하고 같은 줄의 단추(간격 같게의 둘 이상 등)를 바로 다시 판정한다(패널을 다시 그리지 않아도).
+  //   document 의 capture 단계 = 편집기 패널의 change 처리기(bubble · 패널을 다시 그릴 수 있다)보다 늘 먼저 - 다시 그린 마크업이 새 값(alignTo)을 읽는다(듣개를 건 차례와 무관)
   if (root.document && root.document.addEventListener) root.document.addEventListener("change", (e) => {
     const t = e.target; if (!t || !t.matches || !t.matches("input[data-nal-to]")) return;
     setAlignTo(t.dataset.nalTo || "", t.checked);
     const box = t.closest(".nx-al"); if (!box) return;
     const n = +box.dataset.nalN || 0, ao = { frame: box.dataset.nalFrame === "1", toFrame: t.checked };
     for (const b of box.querySelectorAll("button[data-nal-how]")) { const a = ALIGNS.find((x) => x[0] === b.dataset.nalHow); if (!a) continue; const why = alignWhyOf(n, a[0], ao); b.disabled = !!why; b.title = why ? `${a[1]} - ${why}` : a[1]; }
-  });
+  }, true);
 
   // ---------------------------------------------------------------- 개체 잠금(0.26.58 - 세 편집기 같은 필드 locked: true · 같은 단추 · 같은 메뉴 항목 · 같은 기능 찾기)
   //   잠긴 개체: 고르기 · 복사 · 복제는 된다 / 옮기기 · 크기 · 회전 · 지우기 · 잘라내기 · 순서 · 맞춤 · 속성 칸 고치기는 막는다(슬라이드 el.locked 와 같은 규칙).

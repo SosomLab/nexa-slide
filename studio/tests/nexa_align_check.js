@@ -95,6 +95,33 @@ eq("공용 attach - 크기 조절 뒤 resizeSnap(Ctrl · 선 · 돌림 · 옵션
   const src = read("nexa-shape.js");
   eq("풍선말 팁 글 = 사전의 글(ALIGN_TO_TIP)", src.includes('ALIGN_TO_TIP = "켜면 둘 이상 고른 것도 슬라이드(쪽 본문)를 기준으로 맞추고, 간격은 양 끝까지 고르게 놓습니다"'), true);
 }
+// ---- 5b. 토글 순서(화면 검증 결함 - 편집기 패널의 change 처리기가 먼저 돌아 다시 그리면 그때 alignTo 가 아직 false 라 간격 단추가 흐린 채였다)
+//   가짜 DOM: change 를 document capture → 패널(host) bubble → document bubble 차례로 돌린다. 패널 처리기는 받는 즉시 맞춤 줄을 다시 그린다(가장 나쁜 차례)
+{
+  const ls = new Map(), docL = [];
+  const fakeLS = { getItem: (k) => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) };
+  const doc = { addEventListener: (type, fn, cap) => docL.push({ type, fn, cap: !!cap }) };
+  const w = { console, localStorage: fakeLS, document: doc }; w.window = w; vm.createContext(w);
+  vm.runInContext(read("nexa-objects.js"), w); vm.runInContext(read("nexa-shape.js"), w);
+  const NS = w.NexaShape, render = () => NS.alignRow({ n: 2, frame: true, toFrame: NS.alignTo("slide"), ed: "slide", attr: (k) => `data-alg="${k}"` });
+  const mkBtn = (how) => ({ dataset: { nalHow: how }, disabled: how === "dx" || how === "dy", title: "" });
+  const run = (redraw) => {
+    ls.clear();
+    const host = { html: render(), btns: ["l", "c", "r", "t", "m", "b", "dx", "dy"].map(mkBtn), attached: true };
+    const box = { dataset: { nalN: "2", nalFrame: "1" }, querySelectorAll: () => (host.attached ? host.btns : []) };
+    const t = { dataset: { nalTo: "slide" }, checked: true, matches: (s) => s === "input[data-nal-to]", closest: (s) => (s === ".nx-al" && host.attached ? box : null) };
+    let stopped = false; const e = { target: t, stopPropagation: () => { stopped = true; } };
+    const hostL = () => { if (redraw) { host.html = render(); host.attached = false; } };  // 편집기 패널 처리기 - 다시 그리면 옛 상자는 떨어져 나간다
+    for (const l of docL) if (l.type === "change" && l.cap && !stopped) l.fn(e);
+    if (!stopped) hostL();
+    for (const l of docL) if (l.type === "change" && !l.cap && !stopped) l.fn(e);
+    return { ls: ls.get("nexa-alignTo:slide"), html: btns(host.html).filter((b) => b.how === "dx" || b.how === "dy").map((b) => b.off), inplace: host.btns.filter((b) => /^d[xy]$/.test(b.dataset.nalHow)).map((b) => b.disabled) };
+  };
+  const a = run(true), b = run(false);
+  eq("토글 순서 - 패널이 먼저 다시 그려도 다시 그린 마크업에서 dx · dy 켬(저장이 capture 에서 먼저) · 기억 '1'", [a.ls, a.html], ["1", [false, false]]);
+  eq("토글 순서 - 패널이 다시 그리지 않으면 그 자리의 dx · dy 단추를 바로 켠다", [b.ls, b.inplace], ["1", [false, false]]);
+  eq("슬라이드 onPropChange - 토글 입력은 요소 속성 변경으로 받지 않는다(snapshot 앞에서 나감)", /if \(t\.dataset\.nalTo !== undefined\) return;/.test(st) && st.indexOf("if (t.dataset.nalTo !== undefined) return;") < st.indexOf("    snapshot();\n    if (t.dataset.k) {"), true);
+}
 // ---- 6. CSS 한 곳(nexa-shell.css) - 슬라이드 .guide 도 같은 규칙 · 표시 묶음 · 맞춤 줄
 {
   const css = read("nexa-shell.css"), idx = read("index.html");
