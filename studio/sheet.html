@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-i18n-scope="#help, #toast, .nxc-back, .nxp-back, #cmdpal, .inspanel">
+<html lang="ko" data-i18n-scope="#help, #toast, .nxc-back, .nxp-back, #importNotice, #cmdpal, .inspanel">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -174,6 +174,7 @@
   #draws .drw.shape > svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; display: block; pointer-events: none; }
   #draws .drw.shape > .drw-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 6px; font-size: 13px; line-height: 1.35; white-space: pre-wrap; overflow: hidden; pointer-events: none; color: #222; }
   #draws .drw.shape.sed > .drw-text { visibility: hidden; }  /* 도형 글을 그 자리에서 고치는 동안(#shapeEd) 그려진 글은 감춘다 */
+  #draws .drw.shape[data-fliph] > .drw-text { transform: scaleX(-1); }  /* 좌우로 뒤집은 도형 · 글 상자의 글은 되돌려 읽히게(슬라이드 [data-fliph] .rs-box · 엑셀과 같은 결과 - 0.26.59) */
   #shapeEd { position: absolute; z-index: 3; pointer-events: auto; box-sizing: border-box; display: flex; align-items: center; padding: 4px 6px; outline: 1.5px dashed var(--sel); outline-offset: -1px; }  /* 도형 글 편집 칸(sheet.js startShapeEdit - PG-129) - 도형과 같은 상자 · 회전 · 손잡이(z 4) 아래 */
   #shapeEd textarea { display: block; width: 100%; max-height: 100%; margin: 0; padding: 0; border: 0; outline: 0; resize: none; overflow: auto; background: transparent; color: #222; font-size: 13px; line-height: 1.35; text-align: center; white-space: pre-wrap; box-sizing: border-box; }  /* 글 모양 = .drw-text 와 같게 */
   #drawHandles .nx-h { position: absolute; z-index: 4; pointer-events: auto; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--sel); border: 1px solid #fff; }

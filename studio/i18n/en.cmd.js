@@ -150,6 +150,10 @@
     // ---- 0.26.57 맞춤 · 간격 같게(세 편집기 같은 8개 · 묶음 '개체' - 페이지 · 시트)
     "맞춤: 왼쪽": "Align: Left", "맞춤: 가로 가운데": "Align: Center", "맞춤: 오른쪽": "Align: Right", "맞춤: 위쪽": "Align: Top", "맞춤: 세로 가운데": "Align: Middle", "맞춤: 아래쪽": "Align: Bottom",
     "맞춤: 가로 간격 같게": "Align: Distribute horizontally", "맞춤: 세로 간격 같게": "Align: Distribute vertically",
+    // 0.26.60 엑셀 가져오기 '제한 없이 다시 가져오기'(시트 기능 찾기 · 열린 시트의 띠 · 새 문서 창 단추가 같이 쓴다)
+    "제한 없이 다시 가져오기": "Re-import without limits",
+    "고친 것이 없을 때(저장 대기 중이면 못 한다)": "Only while there are no edits (not while a save is pending)",
+    "엑셀에서 가져올 때 5,000행 · 200열 한도로 잘린 시트를, 고치기 전에": "On a sheet cut at the 5,000-row · 200-column import limit, before editing it",
   });
   // 다른 사전(en.keys.js 단축키 창 전용 · en.js 의 다른 뜻)에 같은 글이 키로 있어 여기서는 짝 목록으로 - 같은 키를 두 파일에 쓰지 않는다(i18n_check 중복 검사) · 이미 dict 에 있으면 그대로
   for (const [k, v] of [["다시 실행", "Redo"], ["줄바꿈", "Wrap text"], ["행 · 열", "Rows · columns"], ["계산", "Calculation"], ["탭", "Tabs"], ["도움말", "Help"], ["쪽", "Page"], ["개체", "Objects"]]) if (en.dict[k] === undefined) en.dict[k] = v;

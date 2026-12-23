@@ -59,7 +59,7 @@ eq("슬라이드 - 옛 항목 글 그대로(왼쪽 정렬 · 가로 중앙 · �
 eq("슬라이드 alignDo - 잠긴 것 · 선 제외 · 틀 1280×720 · 토글 · 공용 alignPlan · 한 단계", [/const alignEls = \(\) => selEls\(\)\.filter\(\(x\) => !x\.locked && !isLine\(x\)\);/.test(st), /NexaObjects\.alignPlan\(els\.map\(boxOf\), how, \{ frame: fr, toFrame: to \}\)/.test(st), /snapshot\(\); els\.forEach\(\(e, i\) => \{ e\.x = ps\[i\]\.x; e\.y = ps\[i\]\.y; \}\); afterChange\(\);/.test(st)], [true, true, true]);
 eq("페이지 - 맞춤 줄(data-po-al · 순서 줄 바로 뒤 · 그림 · 도형 둘 다) · 클릭 · 메뉴 · 기능 찾기 · 실행 = OBJ.apply(commit → movedObj)",
   [(pg.match(/\$\{ordRow\(o\.id\)\}\$\{NexaShape\.alignRow\(\{ \.\.\.pageAlignOpt\(o\.id\), attr: \(how\) => `data-po-al="\$\{how\}"` \}\)\}/g) || []).length, /else if \(d\.poAl\) alignObjs\(d\.poAl, id\);/.test(pg), /order: \(how\) => objOrder\(id, how\), align: NexaShape\.alignMenu\(pageAlignOpt\(id\)\),/.test(pg),
-    /\.\.\.NexaShape\.alignCommands\(\{ \.\.\.pageAlignOpt\(S\.obj\), group: "개체" \}\)/.test(pg), /return OBJ\.apply\(ids\.map\(/.test(pg), /return o && !lined\(o\) && o\.rel !== "para";/.test(pg)],
+    /\.\.\.NexaShape\.alignCommands\(\{ \.\.\.pageAlignOpt\(S\.obj\), group: "개체" \}\)/.test(pg), /return OBJ\.apply\(ids\.map\(/.test(pg), /return o && !o\.locked && !lined\(o\) && o\.rel !== "para";/.test(pg)],
   [2, true, true, true, true, true]);
 eq("페이지 목표 - 같은 쪽 개체만 · 본문 왼 · 가운데 · 오른 + 쪽 가운데 세로선 · 본문 위 · 가운데 · 아래 가로선 · targetsOf", [/pageOf\(x\.id\) === pg\)/.test(pg), /x: \[b\.l, b\.l \+ b\.cw \/ 2, b\.l \+ b\.cw, b\.w \/ 2\], y: \[top \+ b\.t, top \+ b\.t \+ b\.ch \/ 2, top \+ b\.t \+ b\.ch\]/.test(pg), /guides: \(ids\) => objGuides\(ids\),/.test(pg)], [true, true, true]);
 eq("시트 - 맞춤 줄(순서 줄 ord 뒤 · data-nal) · 클릭 = x.drawAlign · 메뉴 · 기능 찾기 · 선 제외 · 실행 = DRW.apply · 내보냄",

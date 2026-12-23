@@ -238,6 +238,20 @@ check("그림 개체 - 회전 30 → pic:spPr a:xfrm rot 1800000 · 그림자 �
       and [c.tag.split("}")[1] for c in gsp[0]] == ["xfrm", "prstGeom", "effectLst"] and gsp[1].find(f"{A}xfrm").get("rot") is None and gsp[1].find(f"{A}effectLst") is None,
       [(s.find(f"{A}xfrm").attrib, [c.tag.split("}")[1] for c in s]) for s in gsp])
 
+# 좌우 · 상하 뒤집기(0.26.59) - 닫힌 도형 · 글 상자 · 그림의 a:xfrm flipH · flipV(슬라이드 PPTX 와 같은 속성) · 선의 기울기 flip 은 전처럼 flipV 만
+fd = P.new_page("fl", "뒤집기")
+fd["blocks"] = [{"id": "p1", "type": "p", "runs": [{"t": "문단"}]}]
+fd["objects"] = [{"id": "f1", "type": "shape", "shape": "rect", "anchor": "p1", "x": 10, "y": 10, "w": 50, "h": 20, "flipH": True, "rot": 30},
+                 {"id": "f2", "type": "shape", "shape": "rect", "anchor": "p1", "x": 10, "y": 40, "w": 40, "h": 20, "flipV": True, "blocks": [{"id": "ft", "type": "p", "runs": [{"t": "글"}]}]},
+                 {"id": "f3", "type": "shape", "shape": "arrow", "anchor": "p1", "x": 10, "y": 70, "w": 40, "h": 10, "flip": True},
+                 {"id": "f4", "type": "shape", "shape": "ellipse", "anchor": "p1", "x": 60, "y": 70, "w": 40, "h": 10},
+                 {"id": "f5", "type": "image", "src": "assets/a.png", "anchor": "p1", "rel": "page", "x": 80, "y": 100, "w": 50, "h": 25, "flipH": True, "flipV": True}]
+check("뒤집기 - 형식 검사 통과", P.validate(P.normalize(fd)) is None, P.validate(P.normalize(fd)))
+ft = ET.fromstring(zipfile.ZipFile(io.BytesIO(X.build(fd, images={"assets/a.png": (png(4, 2), 400, 200)}))).read("word/document.xml").decode("utf-8"))
+fx_ = [a.find(f".//{A}xfrm").attrib for a in ft.iter(f"{WP}anchor")]
+check("뒤집기 - 도형 rot + flipH · 글 상자 flipV · 화살표는 기울기 flipV 만 · 뒤집지 않은 타원은 속성 없음 · 그림 flipH + flipV",
+      fx_ == [{"rot": "1800000", "flipH": "1"}, {"flipV": "1"}, {"flipV": "1"}, {}, {"flipH": "1", "flipV": "1"}], fx_)
+
 # 돌린 그림의 둘러싸기 상자(wp:effectExtent) - 편집기 wrapBox 와 같은 식(외곽 - Word 기준 상자) / 2 · 좁아지는 쪽은 0 · 위아래 + 9525(0.75pt) · 3175 배수로 올림 · 90° 의 배수와 돌리지 않은 그림은 0(전과 같은 글)
 WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
 rd = P.new_page("re", "둘러싸기 상자")

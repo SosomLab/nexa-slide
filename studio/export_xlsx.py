@@ -804,6 +804,20 @@ def _line_sp(block, dr):
             f'<xdr:spPr><a:xfrm{flip}>{off.group(0)}{ext.group(0)}</a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:noFill/>{line}</xdr:spPr></xdr:cxnSp>')
 
 
+def _xfrm_attrs(dr):
+    """닫힌 도형 · 그림의 a:xfrm 여는 태그 속성 글 - rot(도 → 60000분의 1도 · 0~360 미만) · flipH · flipV(0.26.59 - 슬라이드 PPTX apply_xfrm 과 같은 속성).
+    없으면 ""(전과 같은 바이트) · 선 · 화살표는 부르지 않는다(기울기 flip 은 _line_sp 의 flipV)"""
+    out = ""
+    rot = dr.get("rot")
+    if isinstance(rot, (int, float)) and not isinstance(rot, bool) and rot % 360:
+        out += f' rot="{round(float(rot) % 360 * 60000)}"'
+    if dr.get("flipH") is True:
+        out += ' flipH="1"'
+    if dr.get("flipV") is True:
+        out += ' flipV="1"'
+    return out
+
+
 def _shape_sp(block, dr):
     """글 상자 하나(<xdr:sp>…</xdr:sp>)를 도형 dr 의 모양으로 고친 글 - 타원 · 둥근 모서리 · 회전 · 투명도 · 그림자(페이지 DOCX 와 같은 값).
     선 · 화살표는 _line_sp(글 상자를 xdr:cxnSp 로 바꾼다)"""
@@ -823,9 +837,9 @@ def _shape_sp(block, dr):
             geom = f'<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val {adj}"/></a:avLst></a:prstGeom>'
     if geom:
         block = block.replace('<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>', geom, 1)
-    rot = dr.get("rot")
-    if isinstance(rot, (int, float)) and not isinstance(rot, bool) and rot % 360:
-        block = block.replace("<a:xfrm>", f'<a:xfrm rot="{round(float(rot) % 360 * 60000)}">', 1)
+    xf = _xfrm_attrs(dr)
+    if xf:
+        block = block.replace("<a:xfrm>", f"<a:xfrm{xf}>", 1)
 
     def alpha(part, c):  # 그 조각의 첫 srgbClr 에 a:alpha
         m = re.fullmatch(r"#[0-9a-fA-F]{6}([0-9a-fA-F]{2})", str(c or "").strip())
@@ -879,7 +893,7 @@ def _shape_anchor(block, dr):
     if not (45 <= a < 135 or 225 <= a < 315):
         return block
     cells = dr.get("_rotCells")
-    if cells and len(cells) == 8 and re.search(r"<xdr:sp[ >]", block):
+    if cells and len(cells) == 8 and re.search(r"<xdr:(?:sp|pic)[ >]", block):  # 도형(xdr:sp) · 그림(xdr:pic - 0.26.59 · 같은 규칙)
         c1, r1, x1, y1, c2, r2, x2, y2 = (int(v) for v in cells)
         ft = (f"<xdr:from><xdr:col>{c1}</xdr:col><xdr:colOff>{x1}</xdr:colOff><xdr:row>{r1}</xdr:row><xdr:rowOff>{y1}</xdr:rowOff></xdr:from>"
               f"<xdr:to><xdr:col>{c2}</xdr:col><xdr:colOff>{x2}</xdr:colOff><xdr:row>{r2}</xdr:row><xdr:rowOff>{y2}</xdr:rowOff></xdr:to>")
@@ -888,7 +902,7 @@ def _shape_anchor(block, dr):
             return new
     off = re.search(r'<a:off x="(-?\d+)" y="(-?\d+)"/>', block)
     ext = re.search(r'<a:ext cx="(\d+)" cy="(\d+)"/>', block)
-    body = re.search(r"(<xdr:sp[ >].*</xdr:clientData>|<xdr:sp[ >].*<xdr:clientData/>)", block, re.S)
+    body = re.search(r"(<xdr:(?:sp|pic)[ >].*</xdr:clientData>|<xdr:(?:sp|pic)[ >].*<xdr:clientData/>)", block, re.S)
     if not off or not ext or not body:
         return block
     x, y, cx, cy = int(off.group(1)), int(off.group(2)), int(ext.group(1)), int(ext.group(2))
@@ -930,7 +944,9 @@ def _shape_fx(out, shapes, pics=()):
 
     def pic_alpha(d):  # 그림 투명도 a:alphaModFix(shape_style.alpha_mod_xml - DOCX 그림과 같은 글) · 없거나 1 이면 ""
         return shape_style.alpha_mod_xml(d)
-    bordered = any(pic_add(d) or pic_geom(d) or pic_crop(d) or pic_alpha(d) for d in pics)  # 테두리 · 그림자 · 효과 · 자르기 · 투명도 중 하나라도 있는 그림이 있다
+    def pic_xf(d):  # 그림 회전(0.26.59) - xfrm 여는 태그의 속성 글(rot = 60000분의 1도) · 없으면 ""(그림만 있는 문서는 전과 같은 바이트)
+        return _xfrm_attrs(d)
+    bordered = any(pic_add(d) or pic_geom(d) or pic_crop(d) or pic_alpha(d) or pic_xf(d) for d in pics)  # 테두리 · 그림자 · 효과 · 자르기 · 투명도 · 회전 중 하나라도 있는 그림이 있다
     if not shapes and not bordered:
         return
     data = Path(out).read_bytes()
@@ -963,8 +979,8 @@ def _shape_fx(out, shapes, pics=()):
             if "<xdr:pic>" not in m.group(1):
                 return m.group(0)
             d = next(it2)
-            add, geom, crop, alpha = pic_add(d), pic_geom(d), pic_crop(d), pic_alpha(d)
-            if not add and not geom and not crop and not alpha:
+            add, geom, crop, alpha, xf = pic_add(d), pic_geom(d), pic_crop(d), pic_alpha(d), pic_xf(d)
+            if not add and not geom and not crop and not alpha and not xf:
                 return m.group(0)
 
             def fix(g):
@@ -976,8 +992,10 @@ def _shape_fx(out, shapes, pics=()):
                     s = s.replace("<a:stretch>", crop + "<a:stretch>", 1)
                 if geom:  # 둥근 모서리 · 원 - 사각형 prstGeom 을 바꾼다
                     s = s.replace('<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>', geom, 1)
+                if xf:  # 회전 - spPr 의 a:xfrm 여는 태그에(off · ext 는 돌리기 전 상자 그대로 - 도형 _shape_sp 와 같다)
+                    s = s.replace("<a:xfrm>", f"<a:xfrm{xf}>", 1)
                 return s.replace("</xdr:spPr>", add + "</xdr:spPr>", 1) if add else s
-            return pic.sub(fix, m.group(0), count=1)
+            return _shape_anchor(pic.sub(fix, m.group(0), count=1), d)  # 45°~134° · 225°~314° - 앵커를 돌린 뒤 상자로(도형과 같은 규칙 · 엑셀이 가로 · 세로를 바꿔 읽지 않게)
         try:
             done = {n: anchor.sub(one_pic, t) for n, t in fixed.items()}
             if next(it2, None) is None:  # 그림이 남았다 = 앵커와 어긋남(그림 앵커가 twoCellAnchor 가 아니다 등) → 그림은 고치지 않는다
@@ -1350,7 +1368,9 @@ def _export(deck, out, macros, tmp):
             r0, c0 = xl_cell_to_rowcol(dr["at"])
             ws.insert_image(r0, c0, str(p), {"x_offset": max(0, int(dr.get("dx", 0))), "y_offset": max(0, int(dr.get("dy", 0))),
                                               "x_scale": float(dr.get("w") or iw) / iw, "y_scale": float(dr.get("h") or ih) / ih, "object_position": 1})
-            pic_fx.append({**dr, "w": dr.get("w") or iw, "h": dr.get("h") or ih} if dr.get("effect") else dr)  # 효과(둥근 모서리 adj)는 넣은 크기 px 로 낸다(w · h 가 없으면 그림 원래 크기 - insert_image 와 같다) · 그림 테두리(border) · 그림자(shadow) - XlsxWriter insert_image 에 옵션이 없어 닫은 뒤 _shape_fx 가 xdr:pic 의 spPr 에 a:ln · a:effectLst 를 넣는다(없는 그림도 넣어 순서를 맞춘다)
+            pcells = _rot_cells(ws, dr, r0, c0, {"width": float(dr.get("w") or iw), "height": float(dr.get("h") or ih),  # 돌린 그림(45°~134° · 225°~314°) - 돌린 뒤 상자의 칸(도형과 같은 함수 · 0.26.59)
+                                                 "x_offset": max(0, int(dr.get("dx", 0))), "y_offset": max(0, int(dr.get("dy", 0)))})
+            pic_fx.append({**dr, "w": dr.get("w") or iw, "h": dr.get("h") or ih, **({"_rotCells": pcells} if pcells else {})} if dr.get("effect") or pcells else dr)  # 효과(둥근 모서리 adj)는 넣은 크기 px 로 낸다(w · h 가 없으면 그림 원래 크기 - insert_image 와 같다) · 그림 테두리(border) · 그림자(shadow) - XlsxWriter insert_image 에 옵션이 없어 닫은 뒤 _shape_fx 가 xdr:pic 의 spPr 에 a:ln · a:effectLst 를 넣는다(없는 그림도 넣어 순서를 맞춘다)
         for rng in merged.values():  # 값 없는 병합
             a, b = rng.split(":")
             (r1, c1), (r2, c2) = xl_cell_to_rowcol(a), xl_cell_to_rowcol(b)

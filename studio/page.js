@@ -2333,11 +2333,22 @@
   const objEls = new Map(); let geo = null;
   /** 맞춤 · 간격 같게(0.26.57 - 속성 패널 맞춤 줄 · 메뉴 '맞춤 ›' · 기능 찾기). 대상 = 고른 떠 있는 개체 가운데 선 · 문단 기준(rel para) 개체를 뺀 것.
    *  하나 = 그 개체가 있는 쪽의 본문 영역 기준 · 둘 이상 = 둘레 상자 기준(토글 '쪽에 맞춤'이면 첫 개체의 쪽 본문) · 실행 = bindObjects 가 채운다(종이 기준 상자 objPaperBox 를 쓴다) */
-  const alignIds = (id) => { const sel = OBJ ? OBJ.selection() : []; const ids = id && !sel.includes(id) ? [id] : sel.length ? sel : id ? [id] : []; return ids.filter((x) => { const o = objAt(x); return o && !lined(o) && o.rel !== "para"; }); };
+  const alignIds = (id) => { const sel = OBJ ? OBJ.selection() : []; const ids = id && !sel.includes(id) ? [id] : sel.length ? sel : id ? [id] : []; return ids.filter((x) => { const o = objAt(x); return o && !o.locked && !lined(o) && o.rel !== "para"; }); };
   const pageAlignOpt = (id) => ({ n: alignIds(id).length, frame: true, toFrame: NexaShape.alignTo("page"), toLabel: "쪽에 맞춤", ed: "page", run: (how) => alignObjs(how, id) });
   let alignObjs = () => false;  // geo = 쪽 나눔이 정한 치수 {mm, H, G, gap}
   const objs = () => (Array.isArray(S.deck.objects) ? S.deck.objects : (S.deck.objects = []));
   const objAt = (id) => objs().find((o) => o.id === id);
+  /** 잠긴 개체(locked: true - 슬라이드 el.locked 와 같은 필드 · 0.26.58)인가 · 막았을 때 알림 */
+  const objLocked = (id) => !!(objAt(id) || {}).locked, LOCK_SAY = "잠긴 개체입니다 - 잠금을 풀어야 고칠 수 있습니다";
+  /** 잠금 켜고 끄기 - 고른 것 모두(주 개체 id 가 고른 것 안이면) · on 이 없으면 주 개체의 반대 · 실행 취소 한 단계 */
+  function objLock(id, on) {
+    const sel = OBJ ? OBJ.selection() : [], ids = sel.length > 1 && sel.includes(id) ? sel : [id];
+    if (!objAt(id)) return;
+    const v = on === undefined ? !ids.every(objLocked) : !!on;  // 모두 잠겼으면 풀고 아니면 잠근다
+    changeObjs(ids, (x) => { const y = { ...x }; if (v) y.locked = true; else delete y.locked; return y; }, "lock");
+    toast(v ? "잠갔습니다 - 옮기기·크기·지우기를 막습니다" : "잠금을 풀었습니다");
+    renderProps(true);
+  }
   const lined = (o) => o.shape === "line" || o.shape === "arrow";
   /** 끝점을 끈 결과(rect {w, h, flip, swap})를 선 개체에 - 기울기 뒤집힘(flip)과, 두 끝이 바뀌었으면 화살 머리도 따라 옮긴다 */
   function lineAfter(o, r) {
@@ -2363,6 +2374,7 @@
         color: ctx.color, font: ctx.font, asset: ctx.asset, onSelect: () => { cur = ce; S.boxId = o.id; updTools(); }, undo, redo, richCopy,
       });
       el._ce = ce;  // 되돌린 뒤 이 글상자에 초점을 돌려줄 때 찾는다(histFocus)
+      if (o.locked) body.setAttribute("contenteditable", "false");  // 잠긴 글 상자 - 글을 고치지 않는다(슬라이드 startEdit 이 잠긴 요소를 막는 것과 같다)
       body.addEventListener("focus", () => { cur = ce; S.boxId = o.id; });  // S.boxId = 글을 치는 글상자의 개체 id(S.box 는 본문 상자 치수 - 다른 것)
       body.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
     }
@@ -2564,7 +2576,8 @@
   function pickObj(id) { if (OBJ) OBJ.select(id ? [id] : []); else S.obj = id || null; }
   /** 개체 여럿을 한 번에 고친다(실행 취소 한 단계) - fn(개체 사본) → 새 개체 | null(지움) */
   function changeObjs(ids, fn, why) {
-    snapshot(why || "format");
+    if (why !== "lock") { const all = ids.length; ids = ids.filter((id) => !objLocked(id)); if (!ids.length) { if (all) toast(LOCK_SAY); return; } }  // 잠긴 개체는 고치지 않는다(0.26.58 - 잠금 토글만 why "lock")
+    snapshot(why === "lock" ? "format" : why || "format");
     S.deck.objects = objs().map((o) => (ids.includes(o.id) ? fn({ ...o }) : o)).filter(Boolean);
     drawObjects(); afterChange(true);
   }
@@ -2579,7 +2592,8 @@
     return { ...o, anchor, x: r1(x), y: r1((top - page * sheet) / geo.mm) };
   }
   function changeObj(id, fn, why) {
-    snapshot(why || "format");
+    if (why !== "lock" && objLocked(id)) { toast(LOCK_SAY); return; }  // 잠긴 개체 - 메뉴 · 패널 · 회전 · 맞춤 어느 길로 와도 고치지 않는다(0.26.58)
+    snapshot(why === "lock" ? "format" : why || "format");
     S.deck.objects = objs().map((o) => (o.id === id ? fn({ ...o }) : o)).filter(Boolean);
     if (!objAt(id)) S.obj = null;
     drawObjects(); afterChange(true);
@@ -2664,7 +2678,7 @@
     const made = [], ids = new Set((S.deck.blocks || []).map((b) => b.id));
     snapshot("format");
     for (const o of data) {
-      const c = JSON.parse(JSON.stringify(o)), y0 = c._top; delete c._top;
+      const c = JSON.parse(JSON.stringify(o)), y0 = c._top; delete c._top; delete c.locked;  // 사본은 잠기지 않는다(공용 pasteRec 이 NexaObjects.unlocked 로 이미 뗀다 · 이 화면 길도 복제 dupObjs · 슬라이드 dupEl 과 같은 규칙)
       c.id = rid("o"); c.x = r1((+o.x || 0) + 2 * n); c.y = r1((+o.y || 0) + 2 * n);
       if (c.anchor && !ids.has(c.anchor) && S.deck.blocks && S.deck.blocks[0]) {
         const at = c.rel === "para" ? anchorAtY(y0) : null;
@@ -2809,34 +2823,35 @@
     };
     // 항목과 순서는 공용(NexaShape.menu - 시트 그림·도형 메뉴와 같은 것): 복제 · 지우기 → 순서 → 채움 → 선 → 회전 · 그림자 → 아래의 페이지 고유 항목 → 속성…
     const common = {
-      set: (fn) => changeObj(id, fn), dup: () => { const made = dupObjs([id]); if (made[0]) pickObj(made[0]); }, del: () => changeObj(id, () => null), order: (how) => objOrder(id, how), align: NexaShape.alignMenu(pageAlignOpt(id)),
+      set: (fn) => changeObj(id, fn), dup: () => { const made = dupObjs([id]); if (made[0]) pickObj(made[0]); }, del: o.locked ? null : () => changeObj(id, () => null), order: (how) => objOrder(id, how), align: NexaShape.alignMenu(pageAlignOpt(id)),
+      locked: !!o.locked, lock: () => objLock(id),  // 잠금 / 잠금 풀기(0.26.58 - 잠기면 바꾸는 항목은 꺼진다 · 복제 · 잠금 풀기는 된다)
       props: () => { document.body.classList.remove("noside"); const tab = $("#sideTabs [data-stab=props]"); if (tab) tab.click(); },
     };
     const moves = [{ label: "글 뒤로", on: o.z === "behind", act: () => set({ z: o.z === "behind" ? undefined : "behind" }) }, { label: "문단을 따라 움직임(문단 기준)", on: o.rel === "para", act: toRel }];
     if (o.type === "image") {  // 떠 있는 그림 - 채움·선·글은 없다
-      return openMenu(at, NexaShape.menu(o, { ...common, kind: "image", title: `그림 · ${r1(o.w)} × ${r1(o.h)} mm`, extra: [
+      return openMenu(at, NexaShape.menu(o, { ...common, kind: "image", title: `그림 · ${r1(o.w)} × ${r1(o.h)} mm`, extra: NexaShape.lockExtra([
         { label: "원래 크기", act: () => objNatural(id) },  // 시트 그림 메뉴와 같은 문구 · 자리(고유 항목의 첫째)
         ...PLACES.map(([k, t]) => ({ label: "배치 - " + t + (k === "char" ? "(매인 문단의 처음에 글과 함께)" : k === "inline" ? "(본문 그림으로)" : k === "topbottom" ? "(글을 밀어냄)" : k === "square" ? "(글이 그림 옆으로)" : ""), on: placeOf(o) === k, act: () => placeImage(id, k) })),
-        ...(placeOf(o) === "square" ? [{ label: o.side === "right" ? "왼쪽에 놓기" : "오른쪽에 놓기", act: () => set({ side: o.side === "right" ? undefined : "right" }) }] : []), moves[1]] }));
+        ...(placeOf(o) === "square" ? [{ label: o.side === "right" ? "왼쪽에 놓기" : "오른쪽에 놓기", act: () => set({ side: o.side === "right" ? undefined : "right" }) }] : []), moves[1]], !!o.locked) }));
     }
     const extra = [];
     if (lined(o)) extra.push({ label: "기울기 뒤집기(↗ ↘)", on: !!o.flip, act: () => objFlip(id) });
     else if (Array.isArray(o.blocks)) extra.push({ label: "글 세로 - 위", on: !o.valign || o.valign === "top", act: () => objValign(id, "top") }, { label: "글 세로 - 가운데", on: o.valign === "middle", act: () => objValign(id, "middle") }, { label: "안의 글 지우기", act: () => set({ blocks: undefined, valign: undefined }) });
     else extra.push({ label: "글 넣기", act: () => { set({ blocks: [newPara()] }); const b = objEls.get(id) && objEls.get(id).querySelector(".pg-obj-body"); if (b) b.focus(); } });
     extra.push(...moves);
-    openMenu(at, NexaShape.menu(o, { ...common, kind: "shape", title: `${Array.isArray(o.blocks) ? "글 상자 · " : ""}${name} · ${r1(o.w)} × ${r1(o.h)} mm`, extra }));
+    openMenu(at, NexaShape.menu(o, { ...common, kind: "shape", title: `${Array.isArray(o.blocks) ? "글 상자 · " : ""}${name} · ${r1(o.w)} × ${r1(o.h)} mm`, extra: NexaShape.lockExtra(extra, !!o.locked) }));
   }
   /** 개체 복제(+2mm 옆에 - 격자 1mm 두 칸 · DR-P30 세 화면 같은 규칙) → 새 id 들. 메뉴와 Ctrl+D 가 같이 쓴다 */
   function dupObjs(ids) {
     const made = [];
     snapshot("format");
-    for (const id of ids) { const o = objAt(id); if (!o) continue; const c = JSON.parse(JSON.stringify(o)); c.id = rid("o"); c.x = r1(o.x + 2); c.y = r1(o.y + 2); for (const b of c.blocks || []) b.id = rid("p"); if (Array.isArray(c.blocks)) c.blocks = T.cmStrip(c.blocks); S.deck.objects = [...objs(), c]; made.push(c.id); }
+    for (const id of ids) { const o = objAt(id); if (!o) continue; const c = JSON.parse(JSON.stringify(o)); c.id = rid("o"); delete c.locked; c.x = r1(o.x + 2); c.y = r1(o.y + 2); for (const b of c.blocks || []) b.id = rid("p"); if (Array.isArray(c.blocks)) c.blocks = T.cmStrip(c.blocks); S.deck.objects = [...objs(), c]; made.push(c.id); }
     drawObjects(); afterChange(true); return made;
   }
   /** 개체의 앞뒤 순서(목록 순서 = 겹칠 때 위아래 - 뒤에 있는 것이 위) - front 맨 앞 · fwd 한 단계 앞 · bwd 한 단계 뒤 · back 맨 뒤. 시트 그림의 순서와 같은 뜻 */
   function objOrder(id, how) {  // id = 하나 또는 여럿(여럿이면 서로의 순서는 그대로 - 시트 그림과 같은 규칙)
-    const ids = new Set(Array.isArray(id) ? id : [id]), on = (x) => ids.has(x.id);
-    let all = objs().slice(); if (!all.some(on)) return;
+    const ids = new Set((Array.isArray(id) ? id : [id]).filter((x) => !objLocked(x))), on = (x) => ids.has(x.id);  // 잠긴 개체는 빼고(슬라이드 zorder 와 같다)
+    let all = objs().slice(); if (!all.some(on)) { if (!ids.size) toast(LOCK_SAY); return; }
     const ord = NexaObjects.reorder(all.map(on), how); if (!ord) return;  // 계산은 공용(nexa-objects.js) - 바뀌는 것이 없으면 아무것도 하지 않는다
     all = ord.map((i) => all[i]);
     snapshot("format");
@@ -2858,7 +2873,7 @@
     const inPaper = (e) => !!(e.target.closest && e.target.closest("#paper") && !e.target.closest("#objs, #objsBack"));  // 종이 안(본문·표 칸)을 눌렀을 때만 - 창·창 배경·배너·찾기 막대 같은 덮개는 넘겨받지 않는다
     NexaObjects.rotator({
       find: (e) => { const h = e.target.closest && e.target.closest(".pg-rot"); if (h) return h; const via = inPaper(e) ? behindHandle(e) : null; return via && via.classList.contains("pg-rot") ? via : null; },
-      target: (h) => { const el = h.closest(".pg-obj"), o = el && objAt(el.dataset.id); return o ? { id: o.id, el, rot: +o.rot || 0 } : null; },
+      target: (h) => { const el = h.closest(".pg-obj"), o = el && objAt(el.dataset.id); return NexaShape.canTurn(o) && !o.locked ? { id: o.id, el, rot: +o.rot || 0 } : null; },  // 잠긴 개체는 돌리지 않는다
       start: (t) => t.el.classList.add("turning"), done: (t) => t.el.classList.remove("turning"),
       show: (t, a) => { t.el.style.transform = a ? `rotate(${a}deg)` : ""; },
       commit: (t, a) => changeObj(t.id, (x) => { const y = { ...x }; if (a) y.rot = a; else delete y.rot; return y; }),
@@ -2891,11 +2906,12 @@
       set: (id, fn) => { const ids = shapePeers(id).map((x) => x.id); if (ids.length > 1) changeObjs(ids, fn); else changeObj(id, fn); renderProps(true); },  // 여럿 고른 도형·글 상자는 같은 무리 모두(실행 취소 한 단계 - DP-P73)
       color: (c) => ctx.color(c), groups: (k) => (k === "lc" || k === "fill" ? colorGroups() : {}),  // 테마 색 묶음 = 공용 어댑터(colorGroups) · 채움 · 선 · 테두리 색 창은 투명도 줄까지(NexaShape.bind)
       shapeGroups: SHAPE_GROUPS,  // 도형 바꾸기(모양 칸) - 무리는 위 SHAPE_GROUPS · 실행 취소 한 단계(changeObj)
+      locked: (id) => objLocked(id),  // 잠긴 개체 - 공용 칸이 고치지 않는다(0.26.58)
     });
   }
   function bindObjects() {
     for (const layer of [$("#objs"), $("#objsBack")]) {
-      layer.addEventListener("contextmenu", (e) => { const el = e.target.closest(".pg-obj"); if (!el || e.target.closest(".pg-obj-body")) return; e.preventDefault(); pickObj(el.dataset.id); objMenu(el.dataset.id, { x: e.clientX, y: e.clientY }); });
+      layer.addEventListener("contextmenu", (e) => { const el = e.target.closest(".pg-obj"); if (!el || (e.target.closest(".pg-obj-body") && !objLocked(el.dataset.id))) return; e.preventDefault(); pickObj(el.dataset.id); objMenu(el.dataset.id, { x: e.clientX, y: e.clientY }); });
     }
     // 글 뒤로 보낸 개체는 본문에 가려 눌리지 않는다 - Alt+클릭으로 고르고 Alt+오른쪽 클릭으로 메뉴
     $("#ed").addEventListener("mousedown", (e) => { if (!e.altKey) return; const id = objUnder(e); if (id) { e.preventDefault(); e.stopPropagation(); pickObj(id); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } }, true);
@@ -2928,9 +2944,9 @@
     OBJ = NexaObjects.attach({
       layers: [$("#objs"), $("#objsBack")], toast,
       place: (v, free) => (free ? v : Math.round(v)),  // 격자 1mm(종이 기준) - 떠 있는 개체에만: 옮기기 · 크기 조절의 끈 변 · Ctrl = 풀기(슬라이드와 같은 규칙)
-      hit: (t) => { const el = t.closest && t.closest(".pg-obj"); if (!el || !objAt(el.dataset.id)) return null; return t.closest(".pg-obj-body") && !t.closest(".nx-h") ? null : el.dataset.id; },  // 글 안을 누르면 글 편집
+      hit: (t) => { const el = t.closest && t.closest(".pg-obj"); if (!el || !objAt(el.dataset.id)) return null; return t.closest(".pg-obj-body") && !t.closest(".nx-h") && !objLocked(el.dataset.id) ? null : el.dataset.id; },  // 글 안을 누르면 글 편집(잠긴 글 상자는 고른다 - 글을 고치지 않는다)
       el: (id) => objEls.get(id), rect: (id) => { const o = objAt(id); return { x: o.x, y: o.y, w: o.w, h: o.h }; }, scale: () => (geo ? geo.mm : 3.78) * edScale(),
-      rules: (id) => { const o = objAt(id) || {}; return { ratio: o.type === "image" ? "keep" : "shift", min: 2, line: lined(o), flip: !!o.flip, rot: lined(o) ? 0 : +o.rot || 0 }; }, step: [0.5, 5],
+      rules: (id) => { const o = objAt(id) || {}; return { ratio: o.type === "image" ? "keep" : "shift", min: 2, line: lined(o), flip: !!o.flip, rot: lined(o) ? 0 : +o.rot || 0, locked: !!o.locked }; }, step: [0.5, 5],  // locked = 끌기 · 크기 · 키(지우기 · 순서 · 화살표) · 잘라내기를 공용 모듈이 막는다
       preview: (id, r) => {
         const el = objEls.get(id), o = objAt(id); if (!el || !o) return;
         const turn = el.dataset.rot ? `rotate(${el.dataset.rot}deg)` : "";  // 돌린 개체 - 회전은 남기고 옮김만 앞에 붙인다
@@ -3212,30 +3228,30 @@
     const sizeAttr = (k) => (k === "w" || k === "h" ? `data-pn="${k}"` : `data-nxs="${k}"`);
     if (o && o.type === "image") {
       // 칸 차례: 위치 → 크기 묶음 → 순서 → 회전 → 모양(테두리) → 그림(효과 · 자르기 · 투명도) → 그림자 → 대체 텍스트 → 페이지 고유(배치 · 놓는 쪽)
-      h += `<div class="sec"><h3>그림 <span class="hint">떠 있는 그림</span></h3><div class="pp" data-po="${esc(o.id)}">
+      h += `<div class="sec" data-po-sec="1"><h3>그림 <span class="hint">떠 있는 그림</span>${NexaShape.lockBtn(!!o.locked)}</h3><div class="pp" data-po="${esc(o.id)}">
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
         ${NexaShape.sizeRows({ w: r1(o.w), h: r1(o.h), crop: o.crop }, { unit: "mm", ed: "page", kind: "image", attr: sizeAttr, picture: true, nat: objNat(o.id) })}
         ${ordRow(o.id)}${NexaShape.alignRow({ ...pageAlignOpt(o.id), attr: (how) => `data-po-al="${how}"` })}
-        <label>회전(°)</label>${num("rot", o.rot || 0, 1)}
+        ${NexaShape.rotRow(o, { rot: 'data-pn="rot"', disabled: !NexaShape.canTurn(o) })}
         ${NexaShape.rows(o, { kind: "image", tokens: [["accent", "강조"]], only: ["border"] })}${NexaShape.rows(o, { kind: "image", only: ["effect", "crop", "opacity"] })}${NexaShape.rows(o, { kind: "image", only: ["shadow", "alt"] })}
         <label>배치</label>${seg("po-place", PLACES, placeOf(o))}
         ${placeOf(o) === "square" ? `<label>놓는 쪽</label>${seg("po-side", [["left", "왼쪽"], ["right", "오른쪽"]], o.side === "right" ? "right" : "left")}` : ""}
-        <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div>
+        <div class="full"><button class="chip sm" data-po-more="1" data-nx-keep="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div>
         <div class="full hint">끌어서 옮기고 모서리로 크기를 바꿉니다(비율 유지 · Shift 로 풀기). 글 뒤의 그림은 Alt+누르기로 고릅니다.</div></div></div>`;
     } else if (o) {
       const closed = NexaShape.CLOSED.includes(o.shape), name = (SHAPES.find((x) => x[0] === o.shape) || [])[1] || o.shape, ln = o.line === null ? null : o.line || {};
       const peers = shapePeers(o.id), isLn = lined(o), box = Array.isArray(o.blocks);  // 여럿이면 모양 칸은 같은 무리 모두에 - 값이 다른 칸은 '섞임'
-      h += `<div class="sec"><h3>${box ? "글 상자 · " : "도형 · "}${esc(name)}</h3>${peers.length > 1 ? `<div class="hint multi-hint" style="margin-bottom:6px"><b>${peers.length}개 선택</b> - 채움 · 선 · 그림자 등 모양 칸은 고른 ${peers.length}개에 함께 적용(값이 다른 칸은 '섞임'). 위치 · 크기는 처음 고른 것만 · 순서는 고른 것 모두.</div>` : ""}<div class="pp" data-po="${esc(o.id)}">
+      h += `<div class="sec" data-po-sec="1"><h3>${box ? "글 상자 · " : "도형 · "}${esc(name)}${NexaShape.lockBtn(!!o.locked)}</h3>${peers.length > 1 ? `<div class="hint multi-hint" style="margin-bottom:6px"><b>${peers.length}개 선택</b> - 채움 · 선 · 그림자 등 모양 칸은 고른 ${peers.length}개에 함께 적용(값이 다른 칸은 '섞임'). 위치 · 크기는 처음 고른 것만 · 순서는 고른 것 모두.</div>` : ""}<div class="pp" data-po="${esc(o.id)}">
         <label>가로 위치</label>${num("x", r1(o.x))}<label>세로 위치</label>${num("y", r1(o.y))}
         <label>기준</label><div>${o.rel === "para" ? "문단(문단을 따라 움직임)" : "쪽"} <span class="hint">· mm</span></div>
         ${NexaShape.sizeRows({ w: r1(o.w), h: r1(o.h) }, { unit: "mm", ed: "page", kind: box ? "text" : "shape", attr: sizeAttr, lock: isLn ? null : undefined, min: isLn ? 0 : 1, label: isLn ? "가로 × 세로" : "크기" })}
         ${ordRow(o.id)}${NexaShape.alignRow({ ...pageAlignOpt(o.id), attr: (how) => `data-po-al="${how}"` })}
         ${isLn ? `<label>기울기</label><label style="color:inherit"><input type="checkbox" data-pn="flip"${o.flip ? " checked" : ""}> 뒤집기(↗)</label>` : ""}
-        ${NexaShape.rows(o, { unit: "mm", tokens: [["accent", "강조"]], shape: SHAPES, shapeGroups: SHAPE_GROUPS, mixed: NexaShape.mixedOf(peers) })}
+        ${isLn ? "" : NexaShape.rotRow(o, { disabled: !shapePeers(o.id).some(NexaShape.canTurn) })}${NexaShape.rows(o, { unit: "mm", tokens: [["accent", "강조"]], shape: SHAPES, shapeGroups: SHAPE_GROUPS, mixed: NexaShape.mixedOf(peers), no: ["rot"] })}
         ${box ? `<label>글 세로 정렬</label>${seg("po-va", [["top", "위"], ["middle", "가운데"], ["bottom", "아래"]], o.valign === "middle" || o.valign === "bottom" ? o.valign : "top")}` : ""}
         <label>글과의 관계</label>${seg("po-z", [["", "글 앞"], ["behind", "글 뒤"]], o.z === "behind" ? "behind" : "")}
-        <div class="full"><button class="chip sm" data-po-more="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div></div></div>`;
+        <div class="full"><button class="chip sm" data-po-more="1" data-nx-keep="1">더 보기(메뉴)…</button> <button class="chip sm" data-po-del="1">지우기</button></div></div></div>`;
     } else if (pb && pb.type === "image") {
       h += `<div class="sec"><h3>그림</h3><div class="pp" data-pb="${esc(pb.id)}">
         <label>너비</label><input type="number" step="1" min="10" data-pbn="w" value="${Math.round(pb.w || 60)}">
@@ -3276,10 +3292,12 @@
     h += `<div class="sec"><h3>문서</h3><div class="pp"><label>용지</label><div>${esc(pg.size || "A4")} · ${pg.orient === "landscape" ? "가로" : "세로"}</div><label>쪽 수</label><div>${S.pages || 1}쪽</div><label>단</label><div>${cols}단${colw ? ` <span class="hint">(너비 ${colw})</span>` : ""}</div>
       <div class="full"><button class="chip sm" data-pd-setup="1">쪽 설정…</button></div></div></div>`;
     box.innerHTML = h;
+    if (o && o.locked) NexaShape.lockPanel(box.querySelector("[data-po-sec]"), true);  // 잠긴 개체 - 자물쇠 단추만 남기고 칸을 끈다(0.26.58 · 세 편집기 같다)
   }
   function onPropsClick(e) {
     const t = e.target.closest("button"); if (!t) return;
     const d = t.dataset, po = t.closest("[data-po]"), pb = t.closest("[data-pb]"), pr = t.closest("[data-pr]");
+    if (d.nxLockb) { const ps = t.closest("[data-po-sec]"), pp = ps && ps.querySelector("[data-po]"); if (pp) objLock(pp.dataset.po); return; }  // 자물쇠 단추(머리 오른쪽 - 패널 머리는 [data-po] 밖)
     if (d.pdSetup) return pageSetup();
     if (d.paDlg) return paraDialog();
     if (d.liDlg) return listDialog();
@@ -3334,6 +3352,7 @@
   }
   function onPropsChange(e) {
     const t = e.target, d = t.dataset, po = t.closest("[data-po]"), pb = t.closest("[data-pb]"), pr = t.closest("[data-pr]"), tc = t.closest("[data-toc]");
+    if (po && objLocked(po.dataset.po)) { toast(LOCK_SAY); return renderProps(true); }  // 잠긴 개체의 칸(꺼 두지만 다른 길로 와도)
     if (tc && d.tocn) {  // 목차 - 수준(1~6 · 3 이면 필드를 뺀다) · 제목 글("목차" 면 필드를 뺀다 · 빈 글 = 제목 없음). 고유 data-toc · data-tocn(표 속성 data-pt · data-ptn 과 겹치지 않게) + 블록 종류 확인
       const tb = blockAt(tc.dataset.toc); if (!tb || tb.type !== "toc") return;
       const v = d.tocn === "levels" ? +t.value : String(t.value).trim().slice(0, 100);
@@ -3615,7 +3634,11 @@
       { id: "resetLayout", group: "보기", label: "편집기 화면 배치 초기화", kw: "reset layout 배치 초기화", run: () => resetPageLayout() },
       { id: "help", group: "도움말", label: "단축키 도움말", key: "F1", kw: "help shortcuts 단축키", run: () => NexaKeys.show() },
     ];
-    return [...ins, ...cmds, ...NexaShape.alignCommands({ ...pageAlignOpt(S.obj), group: "개체" })];  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개)
+    const lkIds = S.obj ? (OBJ && OBJ.selection().includes(S.obj) ? OBJ.selection() : [S.obj]).filter((x) => objAt(x)) : [];
+    const flIds = lkIds.filter((x) => NexaShape.canTurn(objAt(x)));  // 뒤집을 수 있는 것(닫힌 도형 · 글 상자 · 그림 - 선 · 화살표 · 잠긴 것 뺌 · 0.26.59)
+    return [...ins, ...cmds, ...NexaShape.alignCommands({ ...pageAlignOpt(S.obj), group: "개체" }),
+      NexaShape.lockCommand({ n: lkIds.length, on: !!S.obj && objLocked(S.obj), run: () => objLock(S.obj) }),
+      ...NexaShape.flipCommands({ n: flIds.length, run: (k) => changeObjs(flIds, (x) => NexaShape.apply(x, "flip" + k, "toggle")) })];  // 뒤집기(0.26.59 - 고른 것마다 제자리에서 · 세 편집기 같은 id flipH · flipV) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개)
   }
   /** 화면 배치 초기화 - ⋯ 더보기 · 기능 찾기가 같이 쓴다 */
   function resetPageLayout() { try { ["nexaPageSide", "nexaPageSideW", "nexaPageRail", "nexaPageRailW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); }
