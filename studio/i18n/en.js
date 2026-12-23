@@ -714,6 +714,10 @@
     "그림 파일을 아직 읽지 못했습니다 - 잠시 뒤 다시 해 주세요": "The image file has not loaded yet - try again in a moment", "이미 원래 크기입니다": "Already at original size",
     // ---- 시트 그림 속성 - 원본 크기 · 배율(%)(공용 NexaObjects.scaleOf · sizeAtScale · NexaFormat.scaleHtml)
     "원본 크기": "Original size", "크기 배율(%)": "Size scale (%)", "그림 크기를 원본 대비 %로(화면 확대/축소와는 다르다 - 그것은 오른쪽 아래 배율)": "Picture size as % of the original (not the screen zoom - that is the zoom at the bottom right)", "비율 고정": "Lock aspect ratio", "그림 파일을 읽지 못했습니다": "Could not read the image file",
+    // ---- 0.26.56 속성 패널 공용 칸(nexa-shape.js sizeRows · orderRow - 세 편집기 같은 꼴)
+    "가로세로 비율 고정": "Lock aspect ratio", "원본 크기 확인 중": "Checking original size", "배치 순서": "Arrange order", "그림 파일의 원래 픽셀 크기로(배율 100%)": "To the image file's original pixel size (100% scale)", "크기(mm)": "Size (mm)", "가로 × 세로(px)": "Width × height (px)", "가로 × 세로(mm)": "Width × height (mm)",
+    "가로 (px)": "Width (px)", "세로 (px)": "Height (px)", "가로 (mm)": "Width (mm)", "세로 (mm)": "Height (mm)", "맞춤": "Align", "글과의 관계": "Relation to text", "글 세로 정렬": "Text vertical alignment", "기울기": "Slope", "뒤집기(↗)": "Flip (↗)",
+    "그림 파일의 픽셀 크기 - 문단처럼 놓인 그림은 너비만 고치고 높이는 비율대로": "Pixel size of the image file - for a picture placed like a paragraph, change only the width and the height follows the ratio",
     "가로 배율(원본 대비 %)": "Horizontal scale (% of original)", "세로 배율(원본 대비 %)": "Vertical scale (% of original)",
     "그림 파일의 픽셀 크기 - 자르기가 있으면 남은 부분이 배율 100%": "Pixel size of the image file - with cropping, the remaining part is 100%",
     "켜면 가로 · 세로를 같은 비율로(배율은 두 칸이 같은 값) · 끄면 따로": "On = width and height keep the same ratio (both scale boxes share one value) · off = separately",
