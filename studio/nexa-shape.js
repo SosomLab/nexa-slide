@@ -131,9 +131,19 @@
   /** 그림 효과 고르기 목록 [[값, 이름]…](세 화면 같은 이름 · 차례 - 슬라이드 서식 줄 select 는 뒤에 액자 · 빛을 더한다 = EFFECT_ALL) */
   const EFFECT_LIST = [["", "없음"], ["round", "둥근 모서리"], ["circle", "원"], ["softEdge", "부드러운 가장자리"]];
   const EFFECT_ALL = [...EFFECT_LIST, ["frame", "액자(흰 테두리·그림자)"], ["glow", "빛(글로우)"]];  // 그림 효과 칸(0.26.63 - 세 편집기 같은 여섯)
+  const FX_TIP = { circle: "원 모양" };  // 효과 단추 풍선말 중 목록 이름과 다른 것(0.26.63 - 사전의 '원' 은 도형 이름 Ellipse 라 효과는 '원 모양' = Circle)
   const SHAPE_EFFECT_LIST = [["", "없음"], ["glow", "빛"], ["softEdge", "부드러운 가장자리"]];  // 도형 효과 칸(슬라이드 도형과 같은 셋)
   /** 그림 톤(tone - 슬라이드 그림과 같은 값 · render.js TONE · shape_style.TONES) - "" = 원본(키 없음) */
   const TONES = ["gray", "blur", "dim", "sepia"], TONE_LIST = [["", "원본"], ["gray", "흑백"], ["blur", "흐리게"], ["dim", "어둡게"], ["sepia", "세피아"]];
+  /** 효과를 value 로 바꾸고 새 효과에 안 맞는 필드를 지운다(세 편집기 공용 정리 - 0.26.63 · o 를 고쳐 돌려준다 · 값 검사는 부르는 쪽).
+   *  "" = 효과 필드 다섯(FX_KEYS) 모두 삭제 · 세기 없는 효과(원) = effectLevel 삭제 · 빛이 아니면 effectColor · 액자가 아니면 frameColor · frameWidth 삭제(수준은 남긴다) */
+  function setFx(o, value) {
+    if (!value) { for (const k of FX_KEYS) delete o[k]; return o; }
+    o.effect = value; if (!LEVELED.includes(value)) delete o.effectLevel;
+    if (value !== "glow") delete o.effectColor;
+    if (value !== "frame") { delete o.frameColor; delete o.frameWidth; }
+    return o;
+  }
   /** 도형 효과를 줄 수 있는 공용 모형 - 도형(shape 가 있다)이고 선 · 화살표가 아니다 */
   const canFx = (o) => !!o && !!o.shape && !isLine(o);
   const HEX6 = /^#[0-9a-f]{6}$/i;
@@ -294,12 +304,9 @@
     }
     if (key === "effect") {  // 효과 - 그림(EFFECTS) · 닫힌 도형(SHAPE_EFFECTS - 0.26.63) · "" = 없음(효과 필드 FX_KEYS 모두 삭제) · circle 은 수준이 없어 effectLevel 삭제 · 수준은 남긴다 · 빛이 아니면 빛 색 · 액자가 아니면 액자 색 · 두께 삭제
       const list = canBorder(o) ? EFFECTS : canFx(o) ? SHAPE_EFFECTS : null; if (!list) return o;
-      if (!value) { if (!FX_KEYS.some((k) => k in o)) return o; for (const k of FX_KEYS) delete y[k]; return y; }
+      if (!value) { if (!FX_KEYS.some((k) => k in o)) return o; return setFx(y, ""); }
       if (!list.includes(value)) return o;
-      y.effect = value; if (!LEVELED.includes(value)) delete y.effectLevel;
-      if (value !== "glow") delete y.effectColor;
-      if (value !== "frame") { delete y.frameColor; delete y.frameWidth; }
-      return y;
+      return setFx(y, value);
     }
     if (key === "effectLevel") {  // 효과 세기 1 · 2 · 3(슬라이드와 같이 고른 수준을 숫자로 적는다) - 세기가 있는 효과일 때만(원은 없다)
       const v = +value, ok = canBorder(o) ? LEVELED.includes(o.effect) : canFx(o) && SHAPE_EFFECTS.includes(o.effect);
@@ -605,14 +612,15 @@
    *  페이지 · 시트(opt.attr 없음)는 더해서 빛 색(빛일 때 · data-ns-more="effectColor") · 액자 색 · 액자 굵기(pt)(그림 액자일 때 - data-ns-more="frameColor" · data-ns="frameWidth").
    *  슬라이드(opt.attr "k")는 효과 · 세기 줄만(색 · 두께 칸은 슬라이드 고유 colorRow · data-k 그대로) - 세기 줄 = <div class="row"><label>효과 세기</label><span class="seg" data-k="effectLevel"> */
   function effectRow(o, opt = {}) {
-    const x = o || {}, img = opt.kind !== "shape", list = img ? EFFECT_ALL : SHAPE_EFFECT_LIST, vals = list.map(([v]) => v);
+    const x = o || {}, img = opt.kind !== "shape", list = (img ? EFFECT_ALL : SHAPE_EFFECT_LIST).map(([v, l]) => [v, FX_TIP[v] || l]), vals = list.map(([v]) => v);  // 풍선말 = 이름(원은 도형 이름 '원'과 구별되는 FX_TIP)
     const e = vals.includes(x.effect) ? x.effect : "", now = opt.mixed ? "\u0000" : e, k = opt.attr === "k";
     const lab = `<label>효과${opt.mixTag || ""}</label>`, box = picBtns("effect", list, now, fxIcon, "nx-fx", "효과", opt);
     let h = k ? `<div class="row">${lab}${box}</div>` : lab + box;
     if (e && LEVELED.includes(e) && !opt.mixed) {
       const lv = String(Math.max(1, Math.min(3, +x.effectLevel || 2))), LV = [["1", "약"], ["2", "중"], ["3", "강"]];
-      h += k ? `<div class="row"><label>효과 세기</label><span class="seg" data-k="effectLevel">${LV.map(([v, l]) => `<button data-v="${v}" class="${v === lv ? "on" : ""}">${l}</button>`).join("")}</span></div>`
-        : `<label>효과 세기</label>${seg("effectLevel", LV, lv)}`;
+      const lb = (v, l) => `${k ? "" : `type="button" data-ns="effectLevel" `}data-v="${v}" class="${v === lv ? "on" : ""}" title="효과 세기 · ${l}" aria-pressed="${v === lv ? "true" : "false"}"`;  // 세 편집기 같은 풍선말 · 눌림 표시(0.26.63)
+      h += k ? `<div class="row"><label>효과 세기</label><span class="seg" data-k="effectLevel">${LV.map(([v, l]) => `<button ${lb(v, l)}>${l}</button>`).join("")}</span></div>`
+        : `<label>효과 세기</label><div class="pseg">${LV.map(([v, l]) => `<button ${lb(v, l)}>${l}</button>`).join("")}</div>`;
     }
     if (k || opt.mixed) return h;
     const sw = (c, title, key) => `<div class="pseg"><button type="button" data-ns-more="${key}" data-now="${esc(c || "")}" title="${esc(title)}"><i style="display:inline-block;width:10px;height:10px;border:1px solid #999;vertical-align:-1px;background:${HEX6.test(c || "") ? esc(c) : key === "frameColor" ? "#fff" : esc(root.NexaPage && root.NexaPage.GLOW_DEF || "#C8553D")}"></i> 색…</button></div>`;
@@ -1064,6 +1072,6 @@
   root.NexaShape = { KINDS, PRESET_CATS, presetCats, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, EFFECT_LIST, orderItems, rotItems, FLIPS, flipIcon, flipItems, flipCommands, rotRow, canTurn, swapShape,
     ORDERS, orderIcon, orderRow, orderCan, ALIGNS, alignIcon, alignRow, alignItems, alignMenu, alignCommands, alignTo, setAlignTo, ALIGN_TO_LS, LOCK_TIP, lockIcon, lockBtn, lockItem, lockPanel, lockExtra, lockCommand,
     DASH_PAT, DASH_LIST, ARROW_TYPES, ARROW_SIZES, ARROW_LIST, ARROW_SIZE_LIST, arrowOf, endsOf, swapEnds, setArrow, dashIcon, arrowIcon, dashRow, arrowRow, lineFocus, lineCommands,
-    EFFECTS, SHAPE_EFFECTS, EFFECT_ALL, SHAPE_EFFECT_LIST, TONES, TONE_LIST, FX_KEYS, canFx, toneIcon, fxIcon, toneRow, effectRow, fxFocus, fxCommands, fxPortable,
+    EFFECTS, SHAPE_EFFECTS, EFFECT_ALL, SHAPE_EFFECT_LIST, TONES, TONE_LIST, FX_KEYS, canFx, toneIcon, fxIcon, toneRow, effectRow, fxFocus, fxCommands, fxPortable, setFx,
     LINK_TIP, LINK_BAD, linkSafe, linkWhy, linkKind, canLink, setLink, linkTip, linkRow, linkOpen, bindLink, linkFocus, linkClick, linkCommand, lwPt, lwPx, seriesRow, seriesColors, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);

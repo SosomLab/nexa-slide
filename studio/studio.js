@@ -1620,7 +1620,7 @@
     // 그림 - 모양(테두리) → 그림(효과 · 자르기 · 투명도) → 그림자 → 대체 텍스트 → 톤(슬라이드 고유). 자르기 · 투명도 · 대체 텍스트는 공용 칸(NexaShape.imageRows - 페이지 · 시트와 같은 이름표 · 같은 값 · 어댑터 toImgModel)
     if (el.type === "image") { const im = toImgModel(el); h += `<div class="sec"><h3>그림</h3><div class="row"><label>경로</label><input type="text" data-k="src" value="${esc(el.src)}"></div>
         ${imgBorderable(el) ? `<div class="pp" data-nsp="1">${NexaShape.rows(im, { kind: "image", only: ["border"] })}</div>` : ""}
-        ${NexaShape.effectRow(el, { kind: "image", attr: "k" })}${el.effect === "glow" ? colorRow("빛 색", "effectColor", el, true) : ""}${el.effect === "frame" ? `${colorRow("테두리 색", "frameColor", el, true)}<div class="row"><label>테두리(pt)</label><input type="number" min="0.75" max="30" step="0.25" data-k="frameWidth" data-lwpt="1" value="${el.frameWidth == null ? "" : NexaShape.lwPt(el.frameWidth)}" placeholder="수준 기본" title="액자 두께(pt) - 비우면 수준(약 2.25·중 4.5·강 7.5)" style="width:70px"></div>` : ""}
+        ${NexaShape.effectRow(el, { kind: "image", attr: "k" })}${el.effect === "glow" ? colorRow("빛 색", "effectColor", el, true) : ""}${el.effect === "frame" ? `${colorRow("액자 색", "frameColor", el, true)}<div class="row"><label>액자 굵기(pt)</label><input type="number" min="0.75" max="30" step="0.25" data-k="frameWidth" data-lwpt="1" value="${el.frameWidth == null ? "" : NexaShape.lwPt(el.frameWidth)}" placeholder="수준 기본" title="액자 두께(pt) - 비우면 수준(약 2.25·중 4.5·강 7.5)" style="width:70px"></div>` : ""}
         <div class="pp" data-nsp="1">${NexaShape.rows(im, { kind: "image", only: ["crop", "opacity"] })}${NexaShape.rows(im, { kind: "image", only: ["shadow"] })}${NexaShape.rows(im, { kind: "image", only: ["alt"] }).replace('placeholder="그림 설명(대체 텍스트)"', 'placeholder="그림을 설명하는 한 문장(접근성 · PPTX 대체 텍스트)"')}</div>
         ${NexaShape.toneRow(el, { attr: "k", mixed: !!mixedKey(el, "tone", ""), mixTag: mixedKey(el, "tone", "") ? mixTag("tone") : "" })}
         <div class="row"><button class="chip sm" data-imgpick="1" title="새 그림 파일을 올려 이 자리에 바꿔 넣습니다(폭 유지, 높이는 비율로)">그림 바꾸기</button>${el.mermaid != null ? `<button class="chip sm" data-mermaid="1" title="mermaid 코드를 고쳐 다시 그립니다(폭 유지)">다이어그램 코드 수정</button>` : ""}<span class="hint" style="margin:0">assetRoot 기준 경로 · 모서리 핸들은 비율 유지</span></div></div>`; }
@@ -1712,6 +1712,7 @@
     else if (k === "strokeDash") { if (v && v !== "solid") el.strokeDash = v; else delete el.strokeDash; }
     else if (k === "head" && isLine(el)) setHead(el, v);
     else if (k === "route") { if (v) el.route = v; else delete el.route; }  // 선 경로(꺾인 · 굽은 연결선)
+    else if (k === "effect") NexaShape.setFx(el, v || "");  // 효과(0.26.63 - 페이지 · 시트와 같은 공용 정리: 없음 = 효과 필드 다섯 삭제 · 새 효과에 안 맞는 빛 색 · 액자 색 · 두께 삭제)
     else if (k === "dash" && isLine(el)) { if (v && v !== "solid") el.dash = v; else delete el.dash; }
     else if (/^arrow(Start|End)\.(type|size)$/.test(k)) {  // 화살촉 - 한 끝을 고치면 그 끝을 {type, size} 로 적고 head(옛 필드)도 맞춘다
       const [key, part] = k.split("."), end = key === "arrowStart" ? "start" : "end", cur = Render.arrowOf(el, end) || { type: "none", size: "med" };
@@ -1741,7 +1742,7 @@
     else if (k === "secondaryAxis") { if (v === "on") el.secondaryAxis = true; else delete el.secondaryAxis; }
     else if (k === "title") { const t = String(v || "").trim(); if (t) el.title = t; else delete el.title; }
     else if (k === "link") { const t = NexaShape.linkSafe(String(v || "")); if (el.link && typeof el.link === "object") return; if (t) el.link = t; else if (!String(v || "").trim()) delete el.link; }  // 못 쓰는 값(javascript: 등)은 그대로 둔다 · 시트 연결(객체)은 건드리지 않는다(0.26.61 공용 거르기)
-    else if (v === "" && ["fill", "stroke", "radius", "effect", "frameColor", "tone"].includes(k)) delete el[k];
+    else if (v === "" && ["fill", "stroke", "radius", "frameColor", "effectColor", "tone"].includes(k)) delete el[k];  // 빛 색 '(없음)' = 키 삭제(0.26.63 - 전에는 "" 로 남았다)
     else el[k] = v;
     if (isLine(el)) Object.assign(el, Render.lineBox(el));
   }

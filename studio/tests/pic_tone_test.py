@@ -224,5 +224,59 @@ for pic in root.iter("{http://schemas.openxmlformats.org/drawingml/2006/spreadsh
 check("XLSX 가져오기(_pic_props) - 톤 gray · sepia(+ 빛 3 · 색) · blur 없음 · dim",
       back == [{"tone": "gray"}, {"tone": "sepia", "effect": "glow", "effectLevel": 3, "effectColor": "#0000FF"}, {}, {"tone": "dim"}], back)
 
+# ---- 7. 슬라이드 PPTX - 효과에 안 맞는 낡은 필드(빛 색 · 액자 색 · 두께 · 원 · 없음의 세기)는 결과를 바꾸지 않는다(편집할 때 setFx 가 지워도 PPTX 가 같다)
+import export_pptx as EP  # noqa: E402
+from lxml import etree  # noqa: E402
+from pptx import Presentation  # noqa: E402
+from pptx.util import Emu  # noqa: E402
+
+FX_KEYS = ("effect", "effectLevel", "effectColor", "frameColor", "frameWidth")
+
+
+def set_fx(o, v):
+    """nexa-shape.js setFx 와 같은 정리(시험용 옮김)"""
+    o = dict(o)
+    if not v:
+        for k in FX_KEYS:
+            o.pop(k, None)
+        return o
+    o["effect"] = v
+    if v not in ("round", "softEdge", "frame", "glow"):
+        o.pop("effectLevel", None)
+    if v != "glow":
+        o.pop("effectColor", None)
+    if v != "frame":
+        o.pop("frameColor", None)
+        o.pop("frameWidth", None)
+    return o
+
+
+def pptx_sp(el):
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    if el["type"] == "image":
+        shp = sl.shapes.add_picture(io.BytesIO(PNG), Emu(0), Emu(0), Emu(952500), Emu(476250))
+    else:
+        from pptx.enum.shapes import MSO_SHAPE
+        shp = sl.shapes.add_shape(MSO_SHAPE.RECTANGLE, Emu(0), Emu(0), Emu(952500), Emu(476250))
+    EP.apply_shadow(shp, el)
+    EP.apply_effect(shp, el)
+    if el["type"] == "image":
+        EP.image_border(shp, el)
+    return etree.tostring(shp._element.spPr).decode()
+
+
+STALE = {"effectColor": "#00FF00", "frameColor": "#112233", "frameWidth": 9, "effectLevel": 3, "border": {"c": "#FF0000", "w": 2}, "shadow": {"blur": 4}}
+diff = []
+for typ in ("image", "rect"):
+    for e in ("", "round", "circle", "softEdge", "frame", "glow"):
+        el = {"id": "e", "type": typ, "x": 0, "y": 0, "w": 100, "h": 50, **STALE, **({"effect": e} if e else {})}
+        clean = set_fx(el, e)
+        if e and e != "circle" and "effectLevel" not in clean:
+            clean["effectLevel"] = 3
+        if pptx_sp(el) != pptx_sp(clean):
+            diff.append((typ, e))
+check("슬라이드 PPTX - 낡은 효과 필드가 남은 그림 · 상자 = 정리한 것과 같은 spPr(효과 여섯 × 2)", not diff, diff)
+
 print(f"\n{'실패 ' + str(len(fails)) if fails else '통과'} {n - len(fails)}/{n}")
 sys.exit(1 if fails else 0)

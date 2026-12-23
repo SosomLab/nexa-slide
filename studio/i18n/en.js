@@ -1106,6 +1106,7 @@
     "액자 굵기(pt)": "Frame width (pt)",
     "액자 색 고르기": "Choose frame color",
     "빛 색 고르기": "Choose glow color",
+    "원 모양": "Circle",  // 효과 단추 풍선말(사전의 '원' 은 도형 이름 Ellipse)
     "액자 두께(pt) - 비우면 수준(약 2.25 · 중 4.5 · 강 7.5)": "Frame width (pt) - empty = by level (low 2.25 · medium 4.5 · high 7.5)",
   });
 })();
