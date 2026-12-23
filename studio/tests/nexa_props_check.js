@@ -283,7 +283,7 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
     const s1 = ctx.slideFlip(JSON.parse(J(sl)), "H"), s2 = ctx.slideFlip(JSON.parse(J(sl)).slice(1), "V");
     eq("슬라이드 - 잠긴 것 + 선 + 표 + 도형을 함께 골라 ⇋ → 도형만 flipH · 선 · 잠긴 것 · 표 그대로 · 대상이 없으면(첫 요소가 잠김 · 선 · 표뿐) 아무것도 안 바뀜 · 기능 찾기 판정 같음",
       [s1.map((x) => !!x.flipH), s2.map((x) => !!x.flipV), ctx.slideRun(JSON.parse(J(sl)), "V").map((x) => !!x.flipV), sl.map(ctx.TURN)], [[true, false, false, false], [false, false, false], [true, false, false, false], [true, false, false, false]]);
-    eq("슬라이드 - 회전 칸(여럿)도 TURNABLE 로 거른다 · 서식 줄 ↻ ▾ 메뉴 · 오른쪽 메뉴(some(TURNABLE))", [/\.filter\(\(x\) => k !== "rot" \|\| TURNABLE\(x\)\)/.test(st), (st.match(/, TURNABLE\)/g) || []).length >= 5, /rotate: selEls\(\)\.some\(TURNABLE\)/.test(st)], [true, true, true]);
+    eq("슬라이드 - 회전 칸(여럿)도 TURNABLE 로 거른다 · 서식 줄 ↻ ▾ 메뉴 · 오른쪽 메뉴(some(TURNABLE))", [/\.filter\(\(x\) => \(k === "rot" \? TURNABLE\(x\) :/.test(st), (st.match(/, TURNABLE\)/g) || []).length >= 5, /rotate: selEls\(\)\.some\(TURNABLE\)/.test(st)], [true, true, true]);
     // 시트 - flipIds · drawFlip(기능 찾기) · 메뉴 / 패널(공용 apply - 잠긴 것은 drawEdit 이 빼고 선 · 차트는 canTurn)
     const dr = { a: { type: "shape", shape: "rect" }, b: { type: "shape", shape: "rect", locked: true }, c: { type: "shape", shape: "line", w: 10, h: 0 }, d: { type: "chart" }, e: { type: "image", src: "p.png" } };
     vm.runInContext(`const S = { drawSel: new Set(["a", "b", "c", "d", "e"]) }, D = ${J(dr)}, drawOf = (id) => D[id], toast = () => {}, LOCK_SAY = "", mutate = (fn) => fn();
@@ -333,12 +333,14 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
       seg: () => { const a = pick(), el = EL, sg = { dataset: { k: "align" } }, b = { dataset: { v: "center" } }; (() => { ${line(/if \(sg && el\) \{ const ts = [^\n]*?return; \}/)} })(); return a.map((x) => x.align || ""); },
       segNone: () => { const a = pick(); EL = a[1]; SEL = [a[1]]; const el = EL, sg = { dataset: { k: "align" } }, b = { dataset: { v: "center" } }; (() => { ${line(/if \(sg && el\) \{ const ts = [^\n]*?return; \}/)} })(); return [a[1].align || "", UNDO]; },
       lock: () => { const a = pick(); toggleLock(); return a.map((x) => !!x.locked); },
+      rot: () => { const a = [{ type: "rect" }, { type: "image", src: "a.png" }, { type: "rect", locked: true }, { type: "line" }, { type: "table" }]; SEL = a; EL = a[0]; const el = EL, k = "rot", all = false, geo = false; ${line(/const targets = \(k === "text"[^\n]*?;/)} targets.forEach((x) => setProp(x, k, 30)); return a.map((x) => x.rot); },
     };`, ctx);
   const R = ctx.R;
   eq("슬라이드 서식 줄 · 메뉴(mutate → editEls) - 잠긴 것 + 같은 종류 + 다른 종류를 함께 골라 채움 흰색 → 잠긴 것만 그대로", R.ftb(), ["#ffffff", "#000000", "#ffffff"]);
   eq("슬라이드 속성 칸(data-k) - 위치 x · 같은 종류 공통 칸(채움)이 잠긴 것을 건너뛴다 · 잠금 칸(locked)은 예외", [R.datak("x", 30), R.datak("fill", "#ff0000"), R.datak("locked", true)], [[30, undefined, 30], ["#ff0000", "#000000", "#000000"], [true, true, true]]);
   eq("슬라이드 묶음 단추(.seg) - 잠긴 것은 건너뛴다 · 대상이 없으면 실행 취소 단계도 없음", [R.seg(), R.segNone()], [["center", "", ""], ["", 0]]);
   eq("슬라이드 잠금 토글 - 잠긴 것도 대상(첫 요소가 안 잠겼으면 모두 잠금)", R.lock(), [true, true, true]);
+  eq("슬라이드 회전 칸(data-k=rot · 여럿) - 종류와 무관하게 TURNABLE 전부(도형 + 그림)에 같은 각도 · 잠긴 것 · 선 · 표는 그대로", R.rot(), [30, 30, undefined, undefined, undefined]);
 }
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
 if (bad) process.exit(1);
