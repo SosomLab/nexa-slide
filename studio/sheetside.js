@@ -16,8 +16,8 @@
   const showTab = (t) => { if (SIDE) SIDE.showTab(t); else P.tab = t; };  // 탭 전환 · 기록 · 변경의 기본 동작은 공용(nexa-side.js - 세 편집기가 같은 기준)
 
   // ---------------------------------------------------------------- 속성
-  // 그림 원본 크기 · 배율 - '비율 고정'(기본 켬)은 패널을 다시 그려도 남게 여기서 기억한다(문서에 저장하지 않는 옵션) · 원본을 모르는 옛 그림은 파일을 한 번 읽어 둔다(src → {nw, nh} | "load" | "fail")
-  let LOCK = true;
+  // 그림 원본 크기 · 배율 - '비율 고정'(🔗 · 그림 기본 켬 · 도형 · 차트 기본 끔)은 공용 기억(NexaShape.lockOn - 이 브라우저 · 편집기 · 종류별 · 문서에 저장하지 않는다) · 원본을 모르는 옛 그림은 파일을 한 번 읽어 둔다(src → {nw, nh} | "load" | "fail")
+  const lockKind = (d) => (d.type === "chart" ? "chart" : d.type === "shape" ? "shape" : "image"), LOCK = (d) => NexaShape.lockOn("sheet", lockKind(d));
   const NAT = new Map();
   /** 그림의 원래 px { nw, nh } | null - 모형의 nw · nh → 격자에 그린 img → 읽어 둔 것 순. 모르면 파일을 읽기 시작하고(다 읽으면 패널을 다시 그린다) null */
   function natOf(id, d) {
@@ -102,37 +102,34 @@
     return list.length > 1 && list.every(([, d]) => d.type === "shape" && lined(d) === lined(list[0][1]));
   }
   function drawPropsHtml() {
-    const x = X(), list = selDraws();
-    const ord = `<div class="pseg"><button data-z="back" title="맨 뒤로">⇊ 맨 뒤</button><button data-z="bwd" title="뒤로">↓ 뒤로</button><button data-z="fwd" title="앞으로">↑ 앞으로</button><button data-z="front" title="맨 앞으로">⇈ 맨 앞</button></div>`;
+    const x = X(), list = selDraws(), S = N().S;
+    // 순서 = 공용 그림 단추 4개(NexaShape.orderRow - 세 편집기 같은 그림 · 풍선말 · 단축키 · 이미 맨 앞 · 맨 뒤면 끔). 선택자는 그대로 data-z
+    const ord = NexaShape.orderRow({ bare: true, attr: (h) => `data-z="${h}"`, can: NexaShape.orderCan((x.sheet().drawings || []).map((d, i) => !!(S.drawSel && S.drawSel.has(x.drawId(d, i))))) });
     if (list.length > 1) {
       const same = (k) => (list.every(([, d]) => d[k] === list[0][1][k]) ? list[0][1][k] : "");
       const kw = (d) => ({ shape: "도형", chart: "차트" }[d.type] || "그림"), ws = new Set(list.map(([, d]) => kw(d))), word = ws.size > 1 ? "개체" : [...ws][0];
       return `<div class="sec"><h3>${word} ${list.length}개</h3><div class="hint" style="margin-bottom:8px">${list.map(([id]) => `<code>${esc(id)}</code>`).join(" · ")}</div><div class="pp">
-          <label>크기</label><div class="two"><input type="number" min="8" data-d="w" value="${esc(same("w"))}" placeholder="너비"><span>×</span><input type="number" min="8" data-d="h" value="${esc(same("h"))}" placeholder="높이"></div>
-          ${shapeGroup(list) ? NexaShape.rows(list[0][1], { unit: "px", no: ["rot", "radius", "falpha", "lalpha"], mixed: NexaShape.mixedOf(list.map(([, d]) => d)) }) : ""}
-          <label>순서</label>${ord}</div>
+          ${NexaShape.sizeRows({ w: same("w"), h: same("h") }, { unit: "px", ed: "sheet", lock: null, min: 8, attr: (k) => `data-d="${k}"`, mixed: ["w", "h"].filter((k) => same(k) === "") })}
+          <label>순서</label>${ord}
+          ${shapeGroup(list) ? NexaShape.rows(list[0][1], { unit: "px", no: ["rot", "radius", "falpha", "lalpha"], mixed: NexaShape.mixedOf(list.map(([, d]) => d)) }) : ""}</div>
         <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="req">고른 ${list.length}개에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
     }
     const [id, d] = list[0];
     if (d.type === "shape") return shapePropsHtml(id, d, ord);
     if (d.type === "chart" && window.NexaSheetChart) return NexaSheetChart.propsHtml(id, d, ord);  // 차트 - 슬라이드 차트 속성과 같은 항목(sheetchart.js)
-    // 원본 크기 · 크기 배율(%) - 기준 = 자른 뒤 원래 크기(NexaObjects.naturalSize - '원래 크기' 단추 = 배율 100%) · 원본을 아직 모르면 '읽는 중…'
-    const nat = natOf(id, d), base = nat && NexaObjects.naturalSize(nat.nw, nat.nh, d.crop), sc = base && NexaObjects.scaleOf(+d.w || 120, +d.h || 60, base);
-    const cut = base && (base.w !== nat.nw || base.h !== nat.nh), failed = !nat && NAT.get(d.src || "") === "fail";
-    const natTxt = nat ? (cut ? `${nat.nw} × ${nat.nh} px · 자른 뒤 ${base.w} × ${base.h} px` : `${nat.nw} × ${nat.nh} px`) : failed ? "그림 파일을 읽지 못했습니다" : "읽는 중…";
+    // 크기 묶음 = 공용(NexaShape.sizeRows - 세 편집기 같은 꼴): 크기 가로 🔗 세로 · 크기 배율(%) · 원본 크기 [원래 크기]. 기준 = 자른 뒤 원래 크기(NexaObjects.naturalSize - '원래 크기' = 배율 100%) · 원본을 아직 모르면 '원본 크기 확인 중'
+    const nat = natOf(id, d), failed = !nat && NAT.get(d.src || "") === "fail";
+    // 칸 차례(세 편집기 같은 기준 - 0.26.56): 머리 → 위치 → 크기 묶음 → 순서 → 모양(테두리) → 그림(효과 · 자르기 · 투명도) → 그림자 → 대체 텍스트
     return `<div class="sec"><h3>그림 <span class="hint">${esc(id)}</span></h3><img class="pthumb" src="${esc(x.assetUrl(d.src) || "")}" alt=""><div class="pp">
         <label>이름(id)</label><input type="text" data-d="id" value="${esc(id)}" spellcheck="false" title="요청 대상 id - 탭 안에서 겹치지 않게">
         <label>파일</label><code title="${esc(d.src || "")}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.src || "")}</code>
         <label>고정 칸</label><input type="text" data-d="at" value="${esc(d.at || "A1")}" spellcheck="false" title="그림 왼쪽 위가 붙는 칸">
         <label>칸 안 위치</label><div class="two"><input type="number" data-d="dx" value="${esc(+d.dx || 0)}" title="가로 px"><span>,</span><input type="number" data-d="dy" value="${esc(+d.dy || 0)}" title="세로 px"></div>
-        <label>크기</label><div class="two"><input type="number" min="8" data-d="w" value="${esc(+d.w || 120)}"><span>×</span><input type="number" min="8" data-d="h" value="${esc(+d.h || 60)}"></div>
-        <label>원본 크기</label><span class="hint" data-pic-nat="1" title="그림 파일의 픽셀 크기 - 자르기가 있으면 남은 부분이 배율 100%">${esc(natTxt)}</span>
-        <label title="그림 크기를 원본 대비 %로(화면 확대/축소와는 다르다 - 그것은 오른쪽 아래 배율)">크기 배율(%)</label>${NexaFormat.scaleHtml({ x: sc ? sc.x : "", y: sc ? sc.y : "", attrX: 'data-d="psx"', attrY: 'data-d="psy"', first: sc ? "" : "-" })}
-        <label></label><label style="color:inherit" title="켜면 가로 · 세로를 같은 비율로(배율은 두 칸이 같은 값) · 끄면 따로"><input type="checkbox" data-d="lock"${LOCK ? " checked" : ""}> 비율 고정</label>
-        <label>대체 텍스트</label><input type="text" data-d="alt" value="${esc(d.alt || "")}" placeholder="그림 설명(엑셀 대체 텍스트)">
-        ${NexaShape.rows(d, { kind: "image", opacity: true })}
-        <label>순서</label>${ord}</div>
-      <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="natural" title="그림 파일의 원래 픽셀 크기로">원래 크기</button><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 그림에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
+        ${NexaShape.sizeRows({ w: +d.w || 120, h: +d.h || 60, crop: d.crop }, { unit: "px", ed: "sheet", kind: "image", lock: LOCK(d), min: 8, attr: (k) => `data-d="${k}"`, picture: true, nat, natFail: failed, naturalAttr: 'data-da="natural"' })}
+        <label>순서</label>${ord}
+        ${NexaShape.rows(d, { kind: "image", only: ["border"] })}${NexaShape.rows(d, { kind: "image", only: ["effect", "crop", "opacity"] })}${NexaShape.rows(d, { kind: "image", only: ["shadow"] })}
+        <label>대체 텍스트</label><input type="text" data-d="alt" value="${esc(d.alt || "")}" placeholder="그림 설명(엑셀 대체 텍스트)"></div>
+      <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 그림에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
   }
   /** 도형 한 개의 속성 - 페이지 도형 속성과 같은 항목(채움 · 선 · 굵기 · 회전 · 모서리 · 그림자 · 투명도)에 글 */
   function shapePropsHtml(id, d, ord) {
@@ -143,11 +140,11 @@
         <label>모양</label>${sel("shape", NexaShape.kindList("sheet", lined ? "line" : "closed"), d.shape || "rect")}
         <label>고정 칸</label><input type="text" data-d="at" value="${esc(d.at || "A1")}" spellcheck="false" title="도형 왼쪽 위가 붙는 칸">
         <label>칸 안 위치</label><div class="two"><input type="number" data-d="dx" value="${esc(+d.dx || 0)}" title="가로 px"><span>,</span><input type="number" data-d="dy" value="${esc(+d.dy || 0)}" title="세로 px"></div>
-        <label>${lined ? "가로 × 세로" : "크기"}</label><div class="two"><input type="number" min="${lined ? 0 : 8}" data-d="w" value="${esc(lined ? +d.w || 0 : +d.w || 120)}"><span>×</span><input type="number" min="${lined ? 0 : 8}" data-d="h" value="${esc(lined ? +d.h || 0 : +d.h || 60)}"></div>
+        ${NexaShape.sizeRows({ w: lined ? +d.w || 0 : +d.w || 120, h: lined ? +d.h || 0 : +d.h || 60 }, { unit: "px", ed: "sheet", kind: "shape", lock: lined ? null : LOCK(d), min: lined ? 0 : 8, label: lined ? "가로 × 세로" : "크기", attr: (k) => `data-d="${k}"` })}
+        <label>순서</label>${ord}
         ${lined ? `<label>기울기</label><label style="color:inherit"><input type="checkbox" data-d="flip"${d.flip ? " checked" : ""}> 뒤집기(↗)</label>` : ""}
         ${NexaShape.rows(d, { unit: "px" })}
-        ${lined ? "" : `<label>글</label><textarea data-d="text" rows="2" placeholder="도형 안의 글(가운데)">${esc(d.text || "")}</textarea>`}
-        <label>순서</label>${ord}</div>
+        ${lined ? "" : `<label>글</label><textarea data-d="text" rows="2" placeholder="도형 안의 글(가운데)">${esc(d.text || "")}</textarea>`}</div>
       <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 도형에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
   }
   /** 도형 속성 칸 → 모형. 처리했으면 true(drawChange 가 여기서 끝낸다) */
@@ -230,12 +227,12 @@
   }
   function drawChange(k, t) {
     const x = X(), S = N().S;
-    if (k === "lock") { LOCK = !!t.checked; return; }  // 옵션 - 패널을 다시 그려도 남는다(문서에는 저장하지 않는다)
+    if (k === "lock") return;  // 옵션 - 공용 NexaShape.bindSize(lockOnly)가 이 브라우저에 기억한다(패널을 다시 그려도 남는다 · 문서에는 저장하지 않는다)
     if (k === "psx" || k === "psy") {  // 배율(원본 대비 % - 자른 뒤 기준) → 크기. 비율 고정이면 두 쪽 같은 % · 아니면 바꾼 쪽만. 원본을 처음 알았으면 nw · nh 도 남긴다
       const [id, d] = selDraws()[0] || []; if (!d || t.value === "") return renderProps(true);
       const nat = natOf(id, d), base = nat && NexaObjects.naturalSize(nat.nw, nat.nh, d.crop);
       if (!base) { x.toast("그림 파일을 아직 읽지 못했습니다 - 잠시 뒤 다시 해 주세요"); return renderProps(true); }
-      const lk = $("[data-d=lock]", $("#sp-props")), n = NexaObjects.sizeAtScale({ w: +d.w || 120, h: +d.h || 60 }, base, k === "psx" ? "x" : "y", +t.value, lk ? lk.checked : LOCK, { min: 8 });
+      const lk = $("[data-d=lock]", $("#sp-props")), n = NexaObjects.sizeAtScale({ w: +d.w || 120, h: +d.h || 60 }, base, k === "psx" ? "x" : "y", +t.value, lk ? lk.checked : LOCK(d), { min: 8 });
       if (!n || (n.w === +d.w && n.h === +d.h && +d.nw > 0 && +d.nh > 0)) return renderProps(true);  // 바뀌는 것이 없으면 실행 취소 단계를 만들지 않는다
       const typing = !!(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("nx-size-in") && $("#sp-props").contains(document.activeElement));
       drawEdit((o) => { o.w = n.w; o.h = n.h; if (!(+o.nw > 0 && +o.nh > 0)) { o.nw = nat.nw; o.nh = nat.nh; } });
@@ -431,6 +428,7 @@
     });
     P = Object.assign(SIDE.P, { pend: P.pend, marks: P.marks, markTab: P.markTab });
     const pp = $("#sp-props");
+    NexaShape.bindSize(pp, { lockOnly: true });  // 크기 묶음의 🔗 비율 고정 - 공용 기억(편집기 · 종류별) · 치는 동안 따라 보이기와 저장은 아래 처리기(onPropsInput · drawChange)
     pp.addEventListener("input", onPropsInput);
     pp.addEventListener("change", onPropsChange);
     // 도형의 모양 속성 칸(채움 · 선 · 회전 · 모서리 · 그림자)과 그림의 테두리 · 그림자 칸 - 칸과 규칙은 공용(nexa-shape.js - 페이지 도형 · 그림 개체와 같은 것). 여기는 저장만(고른 도형·그림 하나 · 실행 취소 한 단계)

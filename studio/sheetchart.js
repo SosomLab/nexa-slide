@@ -177,7 +177,7 @@
         ${n ? `<label>계열 색</label><div style="display:flex;flex-wrap:wrap;gap:4px">${colors}</div>` : ""}
         <label>고정 칸</label><input type="text" data-d="at" value="${esc(d.at || "A1")}" spellcheck="false" title="차트 왼쪽 위가 붙는 칸">
         <label>칸 안 위치</label><div class="two"><input type="number" data-d="dx" value="${esc(+d.dx || 0)}" title="가로 px"><span>,</span><input type="number" data-d="dy" value="${esc(+d.dy || 0)}" title="세로 px"></div>
-        <label>크기</label><div class="two"><input type="number" min="40" data-d="w" value="${esc(+d.w || 480)}"><span>×</span><input type="number" min="40" data-d="h" value="${esc(+d.h || 288)}"></div>
+        ${NexaShape.sizeRows({ w: +d.w || 480, h: +d.h || 288 }, { unit: "px", ed: "sheet", kind: "chart", min: 40, attr: (k) => `data-d="${k}"` })}
         <label>순서</label>${ord}</div>
       <div class="hint" style="margin-top:6px">${d.range ? `값은 ${esc(d.range)} 에서 읽습니다(계산 결과 · 숨긴 행 · 열은 뺌).` : "데이터 범위가 없는 차트(가져온 값 그대로) - 범위를 적으면 칸 값으로 그립니다."}</div>
       <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="c-swap" title="계열을 행 ↔ 열로">행/열 바꾸기</button><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 차트에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
