@@ -2,8 +2,8 @@
 """시트 문서의 형식 검사(지금은 탭의 도형 drawings[type shape] 만) - 서버 저장 · save_deck 이 같은 함수를 쓴다.
 
 도형 필드(docs/sheets.md): type "shape" · id(글 · 탭 안에서 겹치지 않게) · shape(rect | round | ellipse | line | arrow) · at(칸 주소) · dx·dy(px) · w·h(px)
- · fill("#RRGGBB" | "#RRGGBBAA") · line(null = 선 없음 | {c, w(pt 0~20), dash: solid | dash | dot}) · rot(도) · radius(px ≥ 0 · rect | round) · shadow(true | {blur, dx, dy, color, alpha} px - shape_style.check_shadow) · text(글)
- · flip(true · 선·화살표) · head(none | start | end | both - 화살표만 · 머리 방향 · 없으면 end · shape_style.check_head). 선·화살표는 채움·회전·모서리·그림자·글이 없고 w·h 는 한쪽이 0 이어도 된다(둘 다 0 은 안 됨).
+ · fill("#RRGGBB" | "#RRGGBBAA") · line(null = 선 없음 | {c, w(pt 0~20), dash: solid | dash | dot | sysDash | sysDot | dashDot | lgDash | lgDashDot | lgDashDotDot - 0.26.62}) · rot(도) · radius(px ≥ 0 · rect | round) · shadow(true | {blur, dx, dy, color, alpha} px - shape_style.check_shadow) · text(글)
+ · flip(true · 선·화살표) · head(none | start | end | both - 화살표만 · 머리 방향 · 없으면 end · shape_style.check_head) · arrowStart · arrowEnd({type, size} - 선 · 화살표 · 0.26.62 · shape_style.check_arrows). 선·화살표는 채움·회전·모서리·그림자·글이 없고 w·h 는 한쪽이 0 이어도 된다(둘 다 0 은 안 됨).
 그림(type image · 옛 문서의 type 없는 항목)은 테두리 border({c: #RRGGBB | #RRGGBBAA, w(pt 0 < w ≤ 20), dash} - 없으면 테두리 없음) · 그림자 shadow(도형과 같은 표기)
 · 효과 effect(round | circle | softEdge) · effectLevel(1 | 2 | 3 - shape_style.check_effect) · 자르기 crop([왼, 위, 오른, 아래] 비율 0~0.95 - shape_style.check_crop)
 · 투명도 opacity(0~1 - 1 미만 = 그 불투명도 · shape_style.check_opacity)만 검사하고,
@@ -15,7 +15,7 @@ import shape_style
 
 SHAPES = shape_style.shape_kinds("sheet")  # rect · round · ellipse · line · arrow(목록은 shape_style.SHAPE_KINDS 한 곳)
 LINES = shape_style.shape_kinds("sheet", "line")  # line · arrow
-DASH = ("solid", "dash", "dot")
+DASH = shape_style.DASHES  # 도형 선 모양 - 0.26.62 부터 슬라이드와 같은 9가지(shape_style.DASHES · 칸 테두리는 BD_DASH 따로)
 _CELL = re.compile(r"^[A-Za-z]{1,3}[1-9][0-9]{0,6}$")
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
 
@@ -97,6 +97,12 @@ def check_shape(d, where):
         if d["shape"] != "arrow":
             return f"{w}: head 는 화살표(shape arrow)만"
         e = shape_style.check_head(d, w)
+        if e:
+            return e
+    if "arrowStart" in d or "arrowEnd" in d:  # 화살촉 종류 · 크기(0.26.62 - 선 · 화살표만 · 페이지 · 슬라이드와 같은 표기 · shape_style.check_arrows)
+        if d["shape"] not in ("line", "arrow"):
+            return f"{w}: arrowStart · arrowEnd 는 선 · 화살표(shape line | arrow)만"
+        e = shape_style.check_arrows(d, w)
         if e:
             return e
     return None

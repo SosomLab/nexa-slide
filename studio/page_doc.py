@@ -51,7 +51,7 @@ PAT_RE = re.compile(r"^(?:[^%]|%[1-9]){1,20}$")
 #   화살표 도형(shape arrow)의 head?: "none" | "start" | "end" | "both" - 머리 방향(슬라이드 화살표와 같은 표기 · 없으면 end · shape_style.check_head · 선 · 다른 도형 · 그림에는 없다)
 OBJ_SHAPES = shape_style.shape_kinds("page")  # rect · round · ellipse · line · arrow · bracket-l · bracket-r · brace-l · brace-r(목록은 shape_style.SHAPE_KINDS 한 곳)
 OBJ_LINES = shape_style.shape_kinds("page", "line")  # line · arrow
-OBJ_DASH = ("solid", "dash", "dot")
+OBJ_DASH = shape_style.DASHES  # 선 모양 - 0.26.62 부터 슬라이드와 같은 9가지(shape_style.DASHES · common.LINE_DASHES)
 SIZES = {"A4": (210, 297), "A5": (148, 210), "B5": (182, 257), "Letter": (215.9, 279.4), "Legal": (215.9, 355.6)}  # mm(세로 방향 기준)
 ALIGN = ("left", "center", "right", "justify", "distribute")  # distribute = 배분 정렬(마지막 줄까지 양쪽 - Word jc distribute)
 # 문단이 직접 정한 서식(있을 때만 - 없으면 스타일 그대로). 검사 = (최소, 최대) · True = 켬만(끄려면 필드를 뺀다)
@@ -737,6 +737,12 @@ def _check_objects(objs, anchor_ids, styles):
             he = shape_style.check_head(o, w)
             if he:
                 return he
+        if "arrowStart" in o or "arrowEnd" in o:  # 화살촉 종류 · 크기(0.26.62 - 선 · 화살표만 · 슬라이드와 같은 표기 · shape_style.check_arrows)
+            if is_img or o.get("shape") not in OBJ_LINES:
+                return f"{w}: arrowStart · arrowEnd 는 선 · 화살표만"
+            ae = shape_style.check_arrows(o, w)
+            if ae:
+                return ae
         if o.get("z", "front") not in ("front", "behind"):
             return f"{w}: z = front | behind"
         if o.get("valign", "top") not in ("top", "middle", "bottom"):

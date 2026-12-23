@@ -1277,7 +1277,12 @@
    *  굵기: 저장은 px(strokeWidth · width) 그대로 · 공용 모형에는 pt 로(NexaShape.lwPt - 세 편집기 같은 '굵기(pt)' 칸 · 0.26.58). fromShape 가 바뀐 것만 px 로 되돌린다(lwPx - 같은 pt 면 옛 px 그대로) */
   function toShape(x) {
     const b = boxOf(x), o = { shape: isLine(x) ? x.type : x.type === "ellipse" ? "ellipse" : "rect", w: b.w, h: b.h };
-    if (isLine(x)) { o.line = {}; if (x.color) o.line.c = x.color; if (x.width !== undefined) o.line.w = NexaShape.lwPt(x.width); if (x.dash && x.dash !== "solid") o.line.dash = x.dash; return o; }
+    if (isLine(x)) {
+      o.line = {}; if (x.color) o.line.c = x.color; if (x.width !== undefined) o.line.w = NexaShape.lwPt(x.width); if (x.dash && x.dash !== "solid") o.line.dash = x.dash;
+      if (x.head) o.head = x.head;
+      for (const k of ["arrowStart", "arrowEnd"]) if (x[k] && typeof x[k] === "object") o[k] = { ...x[k] };  // 화살촉(0.26.62 - 공용 화살촉 칸 arrowRow · setArrow 가 고친다 · 필드 이름 · 값은 슬라이드 그대로)
+      return o;
+    }
     if (typeof x.fill === "string" && x.fill) o.fill = x.fill; else if (x.fill && NexaShape.gradOf(x.fill) && Object.keys(x.fill).length === 1) o.fill = x.fill;  // 그라데이션 - 공용 칸이 고친다(페이지 · 시트와 같은 표기)
     else if (x.fill) { o.fillOther = true; o.fill = "\u0001other"; }  // 자리 표시 값 - '없음'을 고르면 바뀐 것으로 잡혀 그라데이션이 지워진다(그대로면 손대지 않음)  // 그라데이션 등 - 메뉴가 '채움 없음'으로 보이지 않게
     if (x.stroke) { o.line = { c: x.stroke }; if (x.strokeWidth !== undefined) o.line.w = NexaShape.lwPt(x.strokeWidth); if (x.strokeDash && x.strokeDash !== "solid") o.line.dash = x.strokeDash; } else o.line = null;
@@ -1318,6 +1323,7 @@
     if (isLine(x)) {
       const l = y.line || {};
       if (!same(o.line, y.line)) { if (l.c) x.color = l.c; else delete x.color; if (l.w !== undefined) x.width = NexaShape.lwPx(l.w, x.width); else delete x.width; if (l.dash) x.dash = l.dash; else delete x.dash; }
+      for (const k of ["head", "arrowStart", "arrowEnd"]) if (!same(o[k], y[k])) { if (y[k] == null) delete x[k]; else x[k] = typeof y[k] === "object" ? { ...y[k] } : y[k]; }  // 화살촉 · 머리 - 바뀐 것만(head 가 지워지면 슬라이드 기본 = 화살표 end · 선 none 으로 같은 뜻)
       return x;
     }
     if (!same(o.fill, y.fill) && hasFill(x)) { if (y.fill) x.fill = y.fill; else delete x.fill; }
@@ -1619,8 +1625,8 @@
         ${seg("톤", "tone", el, [["", "원본"], ["gray", "흑백"], ["blur", "흐리게"], ["dim", "어둡게"], ["sepia", "세피아"]], "")}
         <div class="row"><button class="chip sm" data-imgpick="1" title="새 그림 파일을 올려 이 자리에 바꿔 넣습니다(폭 유지, 높이는 비율로)">그림 바꾸기</button>${el.mermaid != null ? `<button class="chip sm" data-mermaid="1" title="mermaid 코드를 고쳐 다시 그립니다(폭 유지)">다이어그램 코드 수정</button>` : ""}<span class="hint" style="margin:0">assetRoot 기준 경로 · 모서리 핸들은 비율 유지</span></div></div>`; }
     // 선·화살표 - 선 종류 · 선 색 · 굵기는 공용 칸(페이지·시트의 선과 같은 이름 · 순서 · 컨트롤). 머리는 슬라이드 고유 칸(선에도 있다)이라 뒤에 - 공용 머리 칸(head)은 no 로 뺀다
-    if (isLine(el)) h += `<div class="sec"><h3>선</h3><div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { unit: "px", lw0: 1.5, no: ["head", ...(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(el.color || "") ? [] : ["lalpha"])] })}</div>
-        ${seg("머리", "head", el, [["none", "없음"], ["end", "끝"], ["start", "시작"], ["both", "양쪽"]], el.type === "arrow" ? "end" : "none")}${el.type === "curve" ? "" : lineMoreRows(el)}</div>`;
+    if (isLine(el)) h += `<div class="sec"><h3>선</h3><div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { unit: "px", lw0: 1.5, no: ["head", "arrow", ...(/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(el.color || "") ? [] : ["lalpha"])] })}</div>
+        ${seg("머리", "head", el, [["none", "없음"], ["end", "끝"], ["start", "시작"], ["both", "양쪽"]], el.type === "arrow" ? "end" : "none")}<div class="pp" data-nsp="1">${NexaShape.rows(toShape(el), { only: ["arrow"] })}</div>${el.type === "curve" ? "" : lineMoreRows(el)}</div>`;  // 화살촉 = 공용 칸(arrowRow · 0.26.62 - 머리 칸 바로 아래)
     if (el.type === "code") { const lk = Render.langOf(el), ln = el.lineNo !== false; h += `<div class="sec"><h3>코드</h3>${fontInfoHtml(el)}<textarea data-k="text" style="min-height:160px">${esc(el.text || "")}</textarea>
         <div class="row"><label>언어</label><label class="switch" style="margin:0 8px 0 0" title="캔버스 코드 블록 오른쪽 위 언어 이름표 표시 여부(편집 화면에만, 모든 코드 블록 공통)"><input type="checkbox" data-langtag="1"${LS.get("langTag", "1") === "1" ? " checked" : ""}><span class="track"></span></label>
           <input type="search" list="langList" data-lang="1" value="${el.lang ? esc(langLabel(lk)) : ""}" placeholder="언어 찾기 - 예: bash, c#, json, rust" title="입력하면 목록이 좁혀집니다 - 이름·별칭(sh, cs, js, py …)으로 찾기" style="flex:1;min-width:0"></div>
@@ -1690,16 +1696,11 @@
     catch (e) { const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
     toast(`클립보드에 복사했습니다 (${t.split("\n").length}줄)`);
   }
-  /** 선 자세히(슬라이드 선 · 화살표) - 선 모양 9종 · 선 경로(직선 · 꺾인 · 굽은 연결선) · 양 끝 화살촉 종류 · 크기(render.js LINE_DASHES · ARROW_TYPES · ARROW_SIZES) */
-  const LINE_DASH_KO = [["solid", "실선"], ["dash", "파선"], ["dot", "점선"], ["sysDash", "짧은 파선"], ["dashDot", "파선-점선"], ["lgDash", "긴 파선"], ["lgDashDot", "긴 파선-점선"], ["lgDashDotDot", "긴 파선-점선-점선"]];
+  /** 선 자세히(슬라이드 선 · 화살표) - 선 경로(직선 · 꺾인 · 굽은 연결선)만. 선 모양 9종 · 양 끝 화살촉 종류 · 크기는 0.26.62 부터 공용 칸(NexaShape.dashRow · arrowRow - 세 편집기 같은 그림 단추 · 위 '선' 절의 data-nsp 안) */
   const LINE_ROUTE_KO = [["", "직선"], ["elbow", "꺾인 연결선"], ["elbowV", "꺾인 연결선(세로 먼저)"], ["curved", "굽은 연결선"], ["curvedV", "굽은 연결선(세로 먼저)"]];
-  const ARROW_KO = [["none", "없음"], ["triangle", "삼각형"], ["arrow", "열린 화살표"], ["stealth", "스텔스"], ["diamond", "마름모"], ["oval", "원"]], ARROW_SIZE_KO = [["sm", "작게"], ["med", "보통"], ["lg", "크게"]];
   function lineMoreRows(el) {
     const opt = (list, cur) => list.map(([k, l]) => `<option value="${k}"${cur === k ? " selected" : ""}>${esc(l)}</option>`).join("");
-    const end = (key, label) => { const a = Render.arrowOf(el, key === "arrowStart" ? "start" : "end") || { type: "none", size: "med" };
-      return `<div class="row"><label>${label}</label><select data-k="${key}.type">${opt(ARROW_KO, a.type)}</select><select data-k="${key}.size">${opt(ARROW_SIZE_KO, a.size)}</select></div>`; };
-    return `<div class="row"><label>선 모양</label><select data-k="dash">${opt(LINE_DASH_KO, el.dash || "solid")}</select></div>
-      <div class="row"><label>선 경로</label><select data-k="route">${opt(LINE_ROUTE_KO, el.route || "")}</select></div>${end("arrowStart", "시작 화살촉")}${end("arrowEnd", "끝 화살촉")}`;
+    return `<div class="row"><label>선 경로</label><select data-k="route">${opt(LINE_ROUTE_KO, el.route || "")}</select></div>`;
   }
   /** 화살 머리(head) 바꾸기 - 화살촉을 따로 고른 끝(arrowStart · arrowEnd)이 새 head 와 어긋나면 그 끝은 옛 꼴(head 따름)로 되돌린다 */
   function setHead(x, v) {
@@ -3103,7 +3104,7 @@
       if (x.type === "group") { const gm = NexaClip.grpXf(x, m); for (const c of x.children || []) walk(c, gm); return; }
       if (isLine(x)) {
         const p1 = NexaClip.xfPt(m, +x.x1 || 0, +x.y1 || 0), p2 = NexaClip.xfPt(m, +x.x2 || 0, +x.y2 || 0), r = NexaObjects.lineRect(p1[0], p1[1], p2[0], p2[1]); let head = x.head || (x.type === "arrow" ? "end" : "none"); if (r.swap) head = NexaObjects.headSwap(head);
-        out.push({ kind: "shape", x: r.x, y: r.y, w: r.w, h: r.h, shape: head === "none" ? "line" : "arrow", ...(r.flip ? { flip: true } : {}), ...(head !== "none" && head !== "end" ? { head } : {}),
+        out.push({ kind: "shape", x: r.x, y: r.y, w: r.w, h: r.h, shape: head === "none" ? "line" : "arrow", ...(r.flip ? { flip: true } : {}), ...(head !== "none" && head !== "end" ? { head } : {}), ...NexaShape.endsOf(x, r.swap),
           line: { c: hex(x.color) || "#333333", w: Math.min(20, Math.max(0.5, Math.round((+x.width || 2) * 0.75 * 2) / 2)), ...(x.dash && x.dash !== "solid" ? { dash: x.dash } : {}) } });
         return;
       }
@@ -3197,7 +3198,7 @@
         el = { type: "table", ...p, w: Math.max(p.w, 80 * cols), h: Math.max(p.h, 40 * rows.length), rows, colW: Array(cols).fill(1), size: 16, headFill: `${part}-container`, headColor: `on-${part}-container`, rule: "surface-container-high" };
       } else if (it.kind === "shape" && (it.shape === "line" || it.shape === "arrow")) {
         el = { type: it.shape, x1: x, y1: it.flip ? y + h : y, x2: x + w, y2: it.flip ? y : y + h, color: (it.line && it.line.c) || "on-surface", width: Math.max(1, Math.round(((it.line && it.line.w) || 1.5) / 0.75)),
-          ...(it.shape === "arrow" ? { head: it.head || "end" } : {}), ...(it.line && it.line.dash ? { dash: it.line.dash } : {}) };
+          ...(it.shape === "arrow" ? { head: it.head || "end" } : {}), ...(it.line && it.line.dash ? { dash: it.line.dash } : {}), ...NexaShape.endsOf(it) };
         Object.assign(el, Render.lineBox(el));
       } else if (it.kind === "shape") {
         const st = richOf(it);
@@ -3738,6 +3739,7 @@
       { id: "fwd", label: "앞으로", key: "Ctrl+]", kw: "z order forward 순서", disabled: !el, why: WHY_EL, run: () => zorder("fwd") },
       ...NexaShape.alignCommands(slideAlign()),
       NexaShape.lockCommand({ n: edit ? sel : 0, on: sel > 0 && selEls().every((x) => x.locked), run: () => toggleLock() }),
+      ...NexaShape.lineCommands({ nDash: edit ? selEls().filter((x) => !x.locked && (isLine(x) || hasStroke(x))).length : 0, nArrow: edit ? selEls().filter((x) => !x.locked && isLine(x)).length : 0, run: (w) => { switchTab("props"); renderProps(); NexaShape.lineFocus($("#tab-props"), w); } }),  // 선 모양… · 화살촉…(0.26.62 - 세 편집기 같은 id lineDash · arrowHeads · 속성 탭의 공용 칸으로)
       NexaShape.linkCommand({ n: edit && el && !el.locked && !isLine(el) && !(el.link && typeof el.link === "object") ? 1 : 0, run: () => { switchTab("props"); renderProps(); NexaShape.linkFocus($("#tab-props")); } }),  // 개체 링크…(0.26.61 - 세 편집기 같은 id objLink · 속성 탭의 링크 칸으로)
       ...NexaShape.flipCommands({ n: edit ? selEls().filter(TURNABLE).length : 0, run: (k) => mutate((x) => { if (x["flip" + k]) delete x["flip" + k]; else x["flip" + k] = true; }, TURNABLE) }),  // 뒤집기(0.26.59 - 세 편집기 같은 id flipH · flipV · 고른 것마다 제자리에서) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 고른 것이 조건에 안 맞으면 흐리게 + 까닭)
       { id: "bwd", label: "뒤로", key: "Ctrl+[", kw: "z order backward 순서", disabled: !el, why: WHY_EL, run: () => zorder("bwd") },

@@ -6,7 +6,7 @@
      ③ 화면 사이 공용 모형(portable) - 화면마다 개체 모형이 다르다(슬라이드 px · 요소 / 페이지 mm · 개체 · 블록 / 시트 셀 기준 px). 복사하는 화면이 공용 모형으로도 적어 두고
         받는 화면이 제 모형으로 바꾼다. 공용 모형의 길이 단위 = px(96dpi) · 색 = #RRGGBB(토큰은 복사하는 쪽이 푼다):
           { kind: "image", x, y, w, h, src, url, crop?, opacity?, alt?, rot? }
-          { kind: "shape", x, y, w, h, shape: rect|round|ellipse|line|arrow, fill?, line?: {c, w, dash}|null, flip?, head?, text?, size?(pt), bold?, color?, align?, rot?, rich? }
+          { kind: "shape", x, y, w, h, shape: rect|round|ellipse|line|arrow, fill?, line?: {c, w, dash}|null, flip?, head?, arrowStart?, arrowEnd?({type, size} - 0.26.62 화살촉), text?, size?(pt), bold?, color?, align?, rot?, rich? }
           { kind: "text",  x, y, w, h, text, size?(pt), bold?, color?, align?, rot?, rich? }
         rot = 회전(도 · 시계 방향 · 상자 가운데 기준 - x y w h 는 돌리기 전 상자) · 선 · 화살표 · 표에는 없다(F6). 모르는 쪽(옛 판)은 무시해 돌지 않은 채로 붙는다
         rich = 글의 서식(페이지 블록 - nexa-rich 꼴 [{ type: "p", align?, runs: [{ t, b?, i?, u?, s?, c?, … }] }]) - 받는 슬라이드가 slideText 로 슬라이드 글 표기로 옮긴다. 모르면 text 그대로(F6)

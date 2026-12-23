@@ -29,6 +29,8 @@
 //   NexaShape.lockBtn(on, opt) · lockPanel(host, on) · lockItem · lockExtra · lockCommand → 개체 잠금(locked: true - 패널 머리 자물쇠 · 칸 끄기 · 메뉴 '잠금 / 잠금 풀기' · 기능 찾기 - 0.26.58)
 //   NexaShape.rotRow(o, opt) · flipIcon(k) · flipItems(f) · flipCommands(opt) · rotItems(now, abs, rel, flip) → 회전 · 뒤집기 한 줄(회전(°) + 좌우 ⇋ · 상하 ⇅ 단추 · 메뉴 회전 묶음 · 기능 찾기 - 0.26.59 · 필드 flipH · flipV = 슬라이드와 같다)
 //   NexaShape.linkRow(o, opt) · bindLink(host, a) · linkSafe(v) · setLink(o, v) · linkOpen(v, go) · linkClick(layer, a) · linkCommand(opt) → 개체 링크(필드 link - 주소 · #문서 안 · 거르기 · Ctrl+클릭 · 기능 찾기 objLink - 0.26.61)
+//   NexaShape.dashRow(o, opt) · arrowRow(o, opt) · arrowOf(o, end) · swapEnds(o) · lineFocus(host, which) · lineCommands(opt) → 선 모양 9가지 · 화살촉(시작 · 끝 종류 6 · 크기 3) 그림 단추(0.26.62 -
+//       apply key dash = DASH_PAT 이름 · key "arrowStart.type" | "arrowStart.size" | "arrowEnd.type" | "arrowEnd.size" = setArrow · 필드 arrowStart · arrowEnd {type, size} = 슬라이드와 같다 · 기능 찾기 lineDash · arrowHeads)
 //   NexaShape.lwPt(px) · lwPx(pt, old) → 선 굵기 px ↔ pt(슬라이드 저장 px · 패널 pt - 같은 pt 를 다시 고르면 old 그대로) · seriesRow · seriesColors → 차트 '계열 색' 칸 · colors 배열(0.26.58)
 //   NexaShape.menu(o, a)              → 개체 오른쪽 메뉴의 항목(두 화면 같은 순서 - 아래 menu 주석 · a.lock() = 잠금 토글 항목 · a.locked = 잠김)
 //   NexaShape.bind(host, a)           → host 안의 칸을 연결. a = { target(el) → 도형 id | null · get(id) → 도형 · set(id, fn) 저장(fn(도형) → 새 도형) · color(c) → CSS 색 · groups(key) → 색 창의 테마 색 묶음
@@ -94,6 +96,13 @@
   const SWAP_GROUPS = [LINES, CLOSED];
   /** 화살 머리 방향(키 없음 = end) - 슬라이드 화살표 head · page-render.js objectSvg · shape_style.ARROW_HEADS 와 같은 값 */
   const HEADS = ["none", "start", "end", "both"];
+  /** 선 모양(dash · 0.26.62) - 슬라이드 render.js LINE_DASHES · common.LINE_DASHES 와 같은 이름 · 같은 무늬(굵기 배수). dash · dot 은 옛 값 그대로(PPTX/DOCX/XLSX dash · sysDot) */
+  const DASH_PAT = { solid: [], dash: [4, 3], dot: [1, 1], sysDash: [3, 1], sysDot: [1, 1], dashDot: [4, 3, 1, 3], lgDash: [8, 3], lgDashDot: [8, 3, 1, 3], lgDashDotDot: [8, 3, 1, 3, 1, 3] };
+  /** 선 모양 고르기 [값, 이름](세 편집기 같은 차례 · 이름 - 슬라이드 LINE_DASH_KO 와 같다 · sysDot 은 dot 과 같은 무늬라 목록에 없다) */
+  const DASH_LIST = [["solid", "실선"], ["dash", "파선"], ["dot", "점선"], ["sysDash", "짧은 파선"], ["dashDot", "파선-점선"], ["lgDash", "긴 파선"], ["lgDashDot", "긴 파선-점선"], ["lgDashDotDot", "긴 파선-점선-점선"]];
+  /** 화살촉 종류 · 크기(0.26.62 - 슬라이드 arrowStart · arrowEnd {type, size} 와 같은 이름 · 값 · render.js ARROW_TYPES · ARROW_SIZES · common 과 같다) */
+  const ARROW_TYPES = ["none", "triangle", "arrow", "stealth", "diamond", "oval"], ARROW_SIZES = { sm: 2, med: 3, lg: 5 };
+  const ARROW_LIST = [["none", "없음"], ["triangle", "삼각형"], ["arrow", "열린 화살표"], ["stealth", "스텔스"], ["diamond", "마름모"], ["oval", "원"]], ARROW_SIZE_LIST = [["sm", "작게"], ["med", "보통"], ["lg", "크게"]];
   const HEX = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const isLine = (o) => LINES.includes(o && o.shape);
@@ -134,6 +143,25 @@
     const a = +f.gradient.angle;
     return { angle: isFinite(a) ? ((a % 360) + 360) % 360 : 0, colors, raw };
   }
+  /** 한 끝의 화살촉 {type, size} | null(없음) - arrowStart · arrowEnd 가 있으면 그것, 없으면 옛 head(삼각 · 크게 - 화살표는 head 없음 = end · 그 밖은 없음 = none).
+   *  render.js arrowOf · common.arrow_of 와 같은 규칙(그쪽은 요소 type · 여기는 공용 모형 shape) */
+  function arrowOf(o, end) {
+    if (!o) return null;
+    const a = o[end === "start" ? "arrowStart" : "arrowEnd"];
+    if (a && typeof a === "object") return ARROW_TYPES.includes(a.type) && a.type !== "none" ? { type: a.type, size: Object.prototype.hasOwnProperty.call(ARROW_SIZES, a.size) ? a.size : "med" } : null;
+    const head = o.head || (o.shape === "arrow" ? "end" : "none");
+    return head === "both" || head === end ? { type: "triangle", size: "lg" } : null;
+  }
+  /** 화살촉 필드만 뽑은 새 객체 { arrowStart?, arrowEnd? }(복사 · 붙여넣기의 공용 꼴에 싣기 - swap = 두 끝을 바꿔 담는다) */
+  const endsOf = (o, swap) => { const r = {}; for (const [k, j] of [["arrowStart", "arrowEnd"], ["arrowEnd", "arrowStart"]]) if (o && o[k] && typeof o[k] === "object") r[swap ? j : k] = { ...o[k] }; return r; };
+  /** 두 끝이 바뀐 선(끝점을 끌어 시작 · 끝이 뒤집힘)의 화살촉을 따라 옮긴 새 개체(순수) - arrowStart ↔ arrowEnd(head 는 부르는 쪽이 headSwap) */
+  function swapEnds(o) {
+    if (!o || (!o.arrowStart && !o.arrowEnd)) return o;
+    const y = { ...o }; delete y.arrowStart; delete y.arrowEnd;
+    if (o.arrowEnd) y.arrowStart = o.arrowEnd;
+    if (o.arrowStart) y.arrowEnd = o.arrowStart;
+    return y;
+  }
 
   /** 도형 종류를 바꾼 새 도형 - 같은 무리 안에서만(못 바꾸면 o 그대로) · 새 종류가 못 갖는 키(radius · head)를 지운다 */
   function swapShape(o, to, groups) {
@@ -146,6 +174,26 @@
     return y;
   }
 
+  /** 화살촉 한 끝을 고친 새 선(순수 · 0.26.62) - 선 · 화살표만 · part = type(ARROW_TYPES) | size(sm · med · lg) · 모르는 값 · 같은 값이면 o 그대로.
+   *  한 끝을 고치면 그 끝을 {type, size} 로 적고(지금 값 = arrowOf - 옛 head 끝은 삼각 · 크게에서 시작) head 도 맞춘다: 화살표는 늘(end = 키 삭제 · 페이지 · 시트 규칙) · 선은 head 가 이미 있을 때만(슬라이드 선 - 페이지 · 시트 선에는 head 가 없다).
+   *  끝 값이 옛 꼴(head 로 그리는 것 - 삼각 · 크게 또는 없음)과 같아지면 그 키를 지운다(기본으로 돌아가면 저장 꼴 · 내보낸 XML 이 전과 같다) */
+  function setArrow(o, end, part, value) {
+    if (!o || !isLine(o)) return o;
+    if (part === "type" ? !ARROW_TYPES.includes(value) : !Object.prototype.hasOwnProperty.call(ARROW_SIZES, value)) return o;
+    const key = end === "start" ? "arrowStart" : "arrowEnd", cur = arrowOf(o, end) || { type: "none", size: "med" };
+    if (cur[part] === value) return o;
+    const y = { ...o, [key]: { ...cur, [part]: value } };
+    if (o.shape === "arrow" || "head" in o) {
+      const hs = !!arrowOf(y, "start"), he = !!arrowOf(y, "end"), h = hs && he ? "both" : hs ? "start" : he ? "end" : "none";
+      if (o.shape === "arrow" && h === "end") delete y.head; else y.head = h;
+    }
+    for (const [k, e] of [["arrowStart", "start"], ["arrowEnd", "end"]]) {  // 옛 꼴과 같으면 키 삭제
+      if (!y[k]) continue;
+      const z = { ...y }; delete z[k];
+      if (JSON.stringify(arrowOf(z, e)) === JSON.stringify(arrowOf(y, e))) delete y[k];
+    }
+    return JSON.stringify(y) === JSON.stringify(o) ? o : y;
+  }
   /** 고친 새 도형 - 못 고치는 값이면 그대로 돌려준다 */
   function apply(o, key, value) {
     if (key === "shape") return swapShape(o, value);  // 도형 바꾸기 - 기본 무리(무리를 넘기려면 swapShape)
@@ -184,7 +232,7 @@
     });
     if (key === "dash") {
       if (value === "none") { if (lined) return o; y.line = null; return y; }
-      const l = { ...(ln || {}) }; if (value === "solid") delete l.dash; else if (value === "dash" || value === "dot") l.dash = value; else return o;
+      const l = { ...(ln || {}) }; if (value === "solid") delete l.dash; else if (typeof value === "string" && Object.prototype.hasOwnProperty.call(DASH_PAT, value)) l.dash = value; else return o;  // 선 모양 9종(DASH_PAT - 슬라이드와 같은 이름)
       if (Object.keys(l).length) y.line = l; else delete y.line;
       return y;
     }
@@ -201,9 +249,13 @@
     }
     if (key === "head") {  // 화살 머리 방향 - 화살표만 · none | start | end | both(슬라이드 화살표와 같은 표기) · end(기본)를 고르면 키 삭제 · 모르는 값은 그대로
       if (o.shape !== "arrow" || !HEADS.includes(value)) return o;
-      if (value !== "end") { y.head = value; return y; }
-      if (!("head" in o)) return o; delete y.head; return y;
+      const dropEnds = (z) => { for (const [k, e] of [["arrowStart", "start"], ["arrowEnd", "end"]]) if (z[k] && (z[k].type !== "none") !== (value === "both" || value === e)) delete z[k]; return z; };  // 따로 고른 화살촉이 새 방향과 어긋나면 그 끝은 옛 꼴로(슬라이드 setHead 와 같다)
+      if (value !== "end") { y.head = value; return dropEnds(y); }
+      delete y.head; dropEnds(y);
+      return JSON.stringify(y) === JSON.stringify(o) ? o : y;
     }
+    const am = /^arrow(Start|End)\.(type|size)$/.exec(key);
+    if (am) return setArrow(o, am[1] === "Start" ? "start" : "end", am[2], value);
     if (key === "shadow") { if (lined) return o; if (value && value !== "0") { if (!o.shadow) y.shadow = true; } else delete y.shadow; return y; }  // 이미 켜져 있으면(값 객체 포함) 그대로
     if (SH_KEYS[key]) {  // 그림자 값 - 켜져 있을 때만 · 바꾼 키만 적고 기본값과 같아지면 지운다(다 지워지면 true)
       if (lined || !o.shadow) return o;
@@ -289,7 +341,7 @@
 
   /** 속성 칸(순서 = 채움 → (그라데이션 색 → 방향) → 채움 투명도 → 선 → 선 색 → 선 굵기 → 굵기(pt) → 선 투명도 → (머리 - 화살표만) → 회전 → 모서리 → 그림자)
    *  opt: unit "mm" | "px"(모서리) · tokens [[값, 이름]…](선 색 단추에 더함) · lwUnit 굵기 단위 이름(기본 pt - 슬라이드는 px) · lw0 굵기 기본값(기본 1) ·
-   *       no [칸…] 숨길 칸 · only [칸…] 이 칸만(칸 이름 = fill · falpha · line(선 · 선 색 · 굵기 묶음) · lalpha · head(화살 머리) · rot · radius · shadow · border(그림 테두리 묶음)) - 화면 고유 칸을 사이에 끼울 때 나눠 부른다
+   *       no [칸…] 숨길 칸 · only [칸…] 이 칸만(칸 이름 = fill · falpha · line(선 · 선 색 · 굵기 묶음) · lalpha · head(화살 머리) · arrow(화살촉 종류 · 크기 - 선 · 화살표 · 0.26.62) · rot · radius · shadow · border(그림 테두리 묶음)) - 화면 고유 칸을 사이에 끼울 때 나눠 부른다
    *       kind "image" = 그림 칸(테두리 → 테두리 색 → 테두리 굵기 → 굵기(pt) → 테두리 투명도 → 그림자 → 효과 → 효과 세기 → 자르기)만 - 도형 칸(채움 · 선 · 모서리)은 내지 않는다(no · only 의 칸 이름 border · shadow · effect · crop)
    *         · 켤 때만 나오는 그림 칸 - opacity(투명도 % · 자르기 뒤 - opt.opacity true) · alt(대체 텍스트 · 맨 끝 - opt.alt true) · only 에 적어도 나온다(no 가 이긴다)
    *  o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '없음' 대신 꺼진 '그라데이션' 단추가 켜진 것으로 보인다
@@ -327,7 +379,7 @@
       h += `<label>방향</label>${seg("gangle", [["0", "→"], ["45", "↘"], ["90", "↓"], ["135", "↙"]], String(grad.angle))}`;
     }
     if (closed && show("falpha") && HEX.test(o.fill || "")) h += `<label>채움 투명도(%)</label>${num("falpha", alphaPct(o.fill), 5, 0, 100)}`;
-    if (show("line")) h += `<label>선${mt("dash")}</label>${seg("dash", [...(lined ? [] : [["none", "없음"]]), ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], mx("dash") ? NONE : ln === null ? "none" : ln.dash || "solid")}`;
+    if (show("line")) h += `<label>선${mt("dash")}</label>${dashRow(o, { bare: true, mixed: mx("dash") })}`;  // 선 모양 - 공용 그림 단추(dashRow · 0.26.62 - 세 편집기 같은 9가지 · data-ns="dash" 그대로)
     if (ln !== null && show("line")) {
       h += `<label>선 색${mt("lc")}</label>${more(seg("lc", withNow(lcs, mx("lc") ? "" : lcNow), mx("lc") ? NONE : lcNow), "lc", mx("lc") ? "" : ln.c)}`;
       h += `<label>선 굵기${mt("lw")}</label>${lineMore(seg("lw", [["0.5", "가늘게"], ["1", "보통"], ["2", "굵게"]], mx("lw") ? NONE : String(ln.w === undefined ? lw0 : ln.w)), lwUnit, ln.w === undefined ? lw0 : ln.w, ln.dash)}`;
@@ -335,6 +387,7 @@
       if (show("lalpha") && (!ln.c || HEX.test(ln.c))) h += `<label>선 투명도(%)</label>${num("lalpha", alphaPct(ln.c), 5, 0, 100)}`;
     }
     if (o.shape === "arrow" && show("head")) h += `<label>머리</label>${seg("head", [["none", "없음"], ["end", "끝"], ["start", "시작"], ["both", "양쪽"]], HEADS.includes(o.head) ? o.head : "end")}`;  // 화살 머리 - 슬라이드 머리 칸과 같은 라벨 · 문구 · 순서(슬라이드는 자체 칸이라 no 로 뺀다)
+    if (lined && show("arrow")) h += arrowRow(o);  // 화살촉 종류 · 크기(0.26.62 - 선 · 화살표 · 세 편집기 같은 칸)
     if (!lined && show("rot")) h += `<label>회전(°)</label>${num("rot", o.rot || 0, 1)}`;
     if ((o.shape === "rect" || o.shape === "round") && show("radius")) h += `<label>모서리(${unit})</label>${num("radius", typeof o.radius === "number" ? o.radius : defRadius, unit === "px" ? 1 : 0.5, 0)}`;
     if (!lined && show("shadow")) h += mx("shadow") ? `<label>그림자${mt("shadow")}</label>${seg("shadow", [["", "없음"], ["1", "있음"]], NONE)}` : shadowRows(o);
@@ -441,6 +494,61 @@
     const bs = ORDERS.map(([how, label, key]) => `<button type="button" class="nx-ord-b" ${attr(how)} title="${esc(label)} (${esc(key)})" aria-label="${esc(label)}"${can[how] === false ? " disabled" : ""}>${orderIcon(how)}</button>`).join("");
     const box = `<div class="nx-ord" role="group" aria-label="배치 순서">${bs}</div>`;
     return opt.bare ? box : `<label>${esc(opt.label || "순서")}</label>${box}`;
+  }
+  // ---------------------------------------------------------------- 선 모양 · 화살촉(0.26.62 - 세 편집기 같은 그림 단추 · 풍선말 · 값 · 기능 찾기 lineDash · arrowHeads)
+  //   선 모양 = 선 · 닫힌 도형 테두리(공용 모형 line.dash - 슬라이드 선 dash · 도형 strokeDash) · 화살촉 = 선 · 화살표(arrowStart · arrowEnd {type, size})
+  /** 선 모양 그림(28×10 · 인라인 SVG · currentColor) - 굵기 2 의 가로선에 그 무늬 · none = 흐린 선 위 빗금 */
+  function dashIcon(v) {
+    const body = v === "none" ? '<path d="M2 5h24" style="stroke:currentColor" stroke-opacity=".25" stroke-width="2"/><path d="M10 9.2L18 .8" style="stroke:currentColor" stroke-width="1.3"/>'
+      : `<path d="M2 5h24" style="stroke:currentColor" stroke-width="2"${(DASH_PAT[v] || []).length ? ` stroke-dasharray="${DASH_PAT[v].map((k) => k * 2).join(" ")}"` : ""}/>`;
+    return `<svg class="nx-dash-i" viewBox="0 0 28 10" width="28" height="10" aria-hidden="true" focusable="false">${body}</svg>`;
+  }
+  /** 화살촉 그림(28×12) - 오른쪽 끝(end)에 그 종류 · start 는 좌우를 뒤집어 왼쪽 끝 · size 를 주면 그 크기(없으면 보통) */
+  function arrowIcon(type, end, size) {
+    const L = { sm: 4.5, med: 6.5, lg: 9 }[size] || 6.5, t = 25, b = t - L, hw = L / 2, F = 'style="fill:currentColor;stroke:none"';
+    const mk = { triangle: `<path d="M${t} 6L${b} ${6 - hw}V${6 + hw}z" ${F}/>`, stealth: `<path d="M${t} 6L${b} ${6 - hw}L${b + L * 0.4} 6L${b} ${6 + hw}z" ${F}/>`,
+      arrow: `<path d="M${b} ${6 - hw}L${t} 6L${b} ${6 + hw}" fill="none" style="stroke:currentColor" stroke-width="1.4" stroke-linejoin="miter"/>`,
+      diamond: `<path d="M${t} 6L${t - L / 2} ${6 - hw}L${b} 6L${t - L / 2} ${6 + hw}z" ${F}/>`, oval: `<ellipse cx="${t - L / 2}" cy="6" rx="${L / 2}" ry="${hw}" ${F}/>` }[type] || "";
+    const cut = type === "triangle" || type === "stealth" ? b + 1 : type === "diamond" || type === "oval" ? b + 0.5 : t;
+    const body = `<path d="M3 6H${cut}" style="stroke:currentColor" stroke-width="1.4"/>${mk}`;
+    return `<svg class="nx-arw-i" viewBox="0 0 28 12" width="28" height="12" aria-hidden="true" focusable="false">${end === "start" ? `<g transform="matrix(-1 0 0 1 28 0)">${body}</g>` : body}</svg>`;
+  }
+  /** 선 모양 한 줄(그림 단추 - data-ns="dash" data-v=값 · 켜짐 class "on" · 풍선말 = 이름) - 닫힌 도형은 맨 앞에 '없음'(선 없음).
+   *  opt: mixed(여러 개 값이 다름 - 켜진 단추 없음) · label(이름표 - 기본 "선") · bare(이름표 없이 단추 묶음만) · disabled */
+  function dashRow(o, opt = {}) {
+    const x = o || {}, ln = lineOf(x), now = opt.mixed ? "\u0000" : ln === null ? "none" : ln.dash === "sysDot" ? "dot" : ln.dash || "solid", off = opt.disabled ? " disabled" : "";
+    const list = [...(isLine(x) ? [] : [["none", "없음"]]), ...DASH_LIST];
+    const bs = list.map(([v, l]) => `<button type="button" data-ns="dash" data-v="${v}" class="${now === v ? "on" : ""}" title="${esc(l)}" aria-label="${esc(l)}" aria-pressed="${now === v ? "true" : "false"}"${off}>${dashIcon(v)}</button>`).join("");
+    const box = `<div class="nx-dash" role="group" aria-label="선 모양">${bs}</div>`;
+    return opt.bare ? box : `<label>${esc(opt.label || "선")}</label>${box}`;
+  }
+  /** 화살촉 칸(선 · 화살표만 - 그 밖은 "") - 끝마다 한 줄: 이름(시작 · 끝) + 종류 단추 6(data-ns="arrowStart.type" | "arrowEnd.type") + 크기 단추 3(…size · 없음이면 끔).
+   *  값 = arrowOf(지금 그려지는 것 - 옛 head 끝은 삼각 · 크게) · opt: label(기본 "화살촉") · disabled */
+  function arrowRow(o, opt = {}) {
+    if (!o || !isLine(o)) return "";
+    const off = opt.disabled ? " disabled" : "";
+    const end = (e, name) => {
+      const a = arrowOf(o, e) || { type: "none", size: "med" }, key = e === "start" ? "arrowStart" : "arrowEnd", none = a.type === "none";
+      const b = (part, v, l, svg, dis) => { const on = a[part] === v && !(part === "size" && none), tip = esc(name + " 화살촉 · " + l);
+        return `<button type="button" class="nx-ord-b nx-arw-b${on ? " on" : ""}" data-ns="${key}.${part}" data-v="${v}" title="${tip}" aria-label="${tip}" aria-pressed="${on ? "true" : "false"}"${dis || off}>${svg}</button>`; };
+      return `<div class="nx-arw-end" data-end="${e}"><span class="nx-arw-l">${esc(name)}</span><span class="nx-ord">${ARROW_LIST.map(([v, l]) => b("type", v, l, arrowIcon(v, e))).join("")}</span>`
+        + `<span class="nx-ord">${ARROW_SIZE_LIST.map(([v, l]) => b("size", v, "크기 · " + l, arrowIcon(none ? "triangle" : a.type, e, v), none ? " disabled" : "")).join("")}</span></div>`;
+    };
+    return `<label>${esc(opt.label || "화살촉")}</label><div class="nx-arrow" role="group" aria-label="화살촉">${end("start", "시작")}${end("end", "끝")}</div>`;
+  }
+  /** 선 모양 · 화살촉 칸에 초점(기능 찾기 '선 모양…' · '화살촉…') - which = "dash" | "arrow" · 칸이 있으면 true */
+  function lineFocus(host, which) {
+    const b = host && host.querySelector && host.querySelector(which === "arrow" ? ".nx-arrow button:not([disabled])" : ".nx-dash button:not([disabled])"); if (!b) return false;
+    if (b.scrollIntoView) b.scrollIntoView({ block: "nearest" });
+    b.focus();
+    return true;
+  }
+  /** 기능 찾기 등록 2개(id lineDash '선 모양…' · arrowHeads '화살촉…' - 세 편집기 같은 id · 이름) - opt: nDash(선 모양을 바꿀 수 있는 고른 개체 수 - 잠긴 것 · 그림 · 표 뺌) ·
+   *  nArrow(고른 선 · 화살표 수 - 잠긴 것 뺌) · run(which: "dash" | "arrow") = 속성 탭을 열고 lineFocus · group */
+  function lineCommands(opt = {}) {
+    const nd = opt.nDash || 0, na = opt.nArrow || 0;
+    return [{ id: "lineDash", label: "선 모양…", group: opt.group || "개체", kw: "dash line style 선 모양 실선 파선 점선 테두리", disabled: !nd, why: nd ? "" : "선이나 도형(잠기지 않은 것)을 고른 뒤 쓸 수 있습니다", run: () => opt.run && opt.run("dash") },
+      { id: "arrowHeads", label: "화살촉…", group: opt.group || "개체", kw: "arrowhead arrow head 화살촉 화살표 머리 끝 시작", disabled: !na, why: na ? "" : "선이나 화살표(잠기지 않은 것)를 고른 뒤 쓸 수 있습니다", run: () => opt.run && opt.run("arrow") }];
   }
   /** 순서 단추를 쓸 수 있나 - on[i] = i 번째(뒤쪽이 위)가 옮길 것인가 → { front, fwd, bwd, back }(NexaObjects.reorder 가 바꾸는 것이 있으면 true) */
   function orderCan(on) {
@@ -821,7 +929,7 @@
       const b = e.target.closest && e.target.closest("button[data-ns]"); if (!b || !host.contains(b) || b.disabled) return;
       e.stopPropagation(); run(b, b.dataset.ns, b.dataset.v);
       if (root.NexaColor && root.NexaColor.lineMerge) {  // 선 모양 · 굵기를 고르면 '마지막 선 모양'(lstyle)에 합친다 - 다른 도형 · 화면에서 분리형 단추 왼쪽 한 번으로
-        if (b.dataset.ns === "dash" && b.dataset.v !== "none") root.NexaColor.lineMerge({ dash: b.dataset.v });
+        if (b.dataset.ns === "dash" && ["solid", "dash", "dot"].includes(b.dataset.v)) root.NexaColor.lineMerge({ dash: b.dataset.v });  // 마지막 선 모양 목록(NexaColor LINE_DASH)은 세 가지만 - 나머지 무늬는 기억하지 않는다
         if (b.dataset.ns === "lw" && +b.dataset.v > 0) root.NexaColor.lineMerge({ w: toPt(b, b.dataset.v) });
       }
     }, true);  // 먼저 받는다 - 화면의 옆 패널 처리기가 패널을 다시 그리기 전에
@@ -838,5 +946,6 @@
 
   root.NexaShape = { KINDS, PRESET_CATS, presetCats, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, EFFECT_LIST, orderItems, rotItems, FLIPS, flipIcon, flipItems, flipCommands, rotRow, canTurn, swapShape,
     ORDERS, orderIcon, orderRow, orderCan, ALIGNS, alignIcon, alignRow, alignItems, alignMenu, alignCommands, alignTo, setAlignTo, ALIGN_TO_LS, LOCK_TIP, lockIcon, lockBtn, lockItem, lockPanel, lockExtra, lockCommand,
+    DASH_PAT, DASH_LIST, ARROW_TYPES, ARROW_SIZES, ARROW_LIST, ARROW_SIZE_LIST, arrowOf, endsOf, swapEnds, setArrow, dashIcon, arrowIcon, dashRow, arrowRow, lineFocus, lineCommands,
     LINK_TIP, LINK_BAD, linkSafe, linkWhy, linkKind, canLink, setLink, linkTip, linkRow, linkOpen, bindLink, linkFocus, linkClick, linkCommand, lwPt, lwPx, seriesRow, seriesColors, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);

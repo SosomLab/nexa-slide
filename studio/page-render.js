@@ -576,12 +576,41 @@
     const r4 = (v) => Math.round(v * 10000) / 10000, W = 100 / Math.max(0.05, 1 - c.l - c.r), H = 100 / Math.max(0.05, 1 - c.t - c.b);
     return `position:absolute;left:${r4(-c.l * W)}%;top:${r4(-c.t * H)}%;width:${r4(W)}%;height:${r4(H)}%;max-width:none;max-height:none;object-fit:fill`;
   }
+  /** 개체 선 모양 → 굵기 배수 무늬(dash · dot 은 전부터의 무늬 그대로 · 그 밖은 슬라이드 render.js LINE_DASHES 와 같은 이름 · 무늬 - nexa-shape.js DASH_PAT) */
+  const OBJ_DASH = { dash: [4, 3], dot: [1, 2], sysDot: [1, 2], sysDash: [3, 1], dashDot: [4, 3, 1, 3], lgDash: [8, 3], lgDashDot: [8, 3, 1, 3], lgDashDotDot: [8, 3, 1, 3, 1, 3] };
+  /** 화살촉 종류 · 크기(nexa-shape.js ARROW_TYPES · ARROW_SIZES · render.js 와 같다) */
+  const OBJ_ARROWS = ["triangle", "arrow", "stealth", "diamond", "oval"], OBJ_ARROW_K = { sm: 2, med: 3, lg: 5 };
+  /** 한 끝의 화살촉 {type, size} | null - arrowStart · arrowEnd 가 있으면 그것 · 없으면 옛 head(화살표만 · 삼각 · 크게) - nexa-shape.js arrowOf · shape_style.arrow_of 와 같은 규칙 */
+  function objArrowOf(o, end) {
+    const a = o[end === "start" ? "arrowStart" : "arrowEnd"];
+    if (a && typeof a === "object") return OBJ_ARROWS.includes(a.type) ? { type: a.type, size: OBJ_ARROW_K[a.size] ? a.size : "med" } : null;
+    const head = o.head || (o.shape === "arrow" ? "end" : "none");
+    return head === "both" || head === end ? { type: "triangle", size: "lg" } : null;
+  }
+  /** 화살촉을 고른 선의 SVG 몸(0.26.62) - 선(0,y1)→(W,y2) · 끝마다 종류 · 크기(굵기 × 2 · 3 · 5) · 선은 촉 안쪽까지만(촉 끝이 선 굵기로 뭉개지지 않게 - render.js lineSvg2 와 같은 꼴) */
+  function objArrows(o, W, y1, y2, sw, stroke, at) {
+    const len = Math.hypot(W, y2 - y1) || 1, dx = W / len, dy = (y2 - y1) / len, P = [[0, y1], [W, y2]];
+    let marks = "";
+    for (const end of ["start", "end"]) {
+      const a = objArrowOf(o, end); if (!a) continue;
+      const k = OBJ_ARROW_K[a.size], hl = sw * k, hw = sw * k, ux = end === "end" ? dx : -dx, uy = end === "end" ? dy : -dy, i = end === "end" ? 1 : 0, [tx, ty] = P[i], nx = -uy * hw / 2, ny = ux * hw / 2;
+      const pt = (d, n) => `${f2(tx - ux * d + nx * n)},${f2(ty - uy * d + ny * n)}`;
+      let cut = 0;
+      if (a.type === "triangle") { marks += `<polygon points="${pt(0, 0)} ${pt(hl, 1)} ${pt(hl, -1)}" fill="${stroke}" stroke="none"/>`; cut = hl * 0.9; }
+      else if (a.type === "stealth") { marks += `<polygon points="${pt(0, 0)} ${pt(hl, 1)} ${pt(hl * 0.6, 0)} ${pt(hl, -1)}" fill="${stroke}" stroke="none"/>`; cut = hl * 0.55; }
+      else if (a.type === "arrow") { marks += `<polyline points="${pt(hl, 1)} ${pt(0, 0)} ${pt(hl, -1)}" fill="none" stroke="${stroke}" stroke-width="${f2(sw)}" stroke-linejoin="miter"/>`; cut = sw / 2; }
+      else if (a.type === "diamond") marks += `<polygon points="${pt(-hl / 2, 0)} ${pt(0, 1)} ${pt(hl / 2, 0)} ${pt(0, -1)}" fill="${stroke}" stroke="none"/>`;
+      else if (a.type === "oval") marks += `<ellipse cx="${f2(tx)}" cy="${f2(ty)}" rx="${f2(hl / 2)}" ry="${f2(hw / 2)}" transform="rotate(${f2(Math.atan2(uy, ux) * 180 / Math.PI)} ${f2(tx)} ${f2(ty)})" fill="${stroke}" stroke="none"/>`;
+      P[i] = [tx - ux * cut, ty - uy * cut];
+    }
+    return `<line x1="${f2(P[0][0])}" y1="${f2(P[0][1])}" x2="${f2(P[1][0])}" y2="${f2(P[1][1])}" ${at.replace(' stroke-linecap="round"', ' stroke-linecap="butt"')}/>${marks}`;
+  }
   let GRAD_SEQ = 0;  // 그라데이션 정의의 id(문서 안에서 겹치지 않게)
   /** 개체의 모양 → SVG 글(단위 mm). 선 = 기본 1pt #333(line: null 이면 없음) · 채움은 닫힌 도형만 */
   function objectSvg(o, ctx = {}) {
     const w = Math.max(o.w || 0, 0.01), h = Math.max(o.h || 0, 0.01), ln = o.line === null ? null : o.line || {};
     const sw = ln ? (ln.w === undefined ? 1 : ln.w) * PT : 0, stroke = ln && sw > 0 ? safeColor(ln.c, ctx, "#333333") : "none";
-    const dash = !ln || !sw ? "" : ln.dash === "dash" ? ` stroke-dasharray="${f2(sw * 4)} ${f2(sw * 3)}"` : ln.dash === "dot" ? ` stroke-dasharray="${f2(sw)} ${f2(sw * 2)}"` : "";
+    const dp = ln && sw ? OBJ_DASH[ln.dash] : null, dash = dp ? ` stroke-dasharray="${dp.map((k) => f2(sw * k)).join(" ")}"` : "";  // 선 모양(dash · dot 은 전과 같은 무늬 · 그 밖은 슬라이드 LINE_DASHES 와 같은 이름 · 0.26.62)
     let fill = "none", defs = "";
     if (OBJ_CLOSED.includes(o.shape) && o.fill) {
       const g = gradOf(o.fill);
@@ -598,7 +627,8 @@
     else if (OBJ_LINES.includes(o.shape)) {
       const W = o.w || 0, Hh = o.h || 0, y1 = o.flip ? Hh : 0, y2 = o.flip ? 0 : Hh;
       body = `<line x1="0" y1="${f2(y1)}" x2="${f2(W)}" y2="${f2(y2)}" ${at}/>`;
-      if (o.shape === "arrow") {  // 화살 머리 - head(none | start | end | both · 없으면 end - 슬라이드 화살표 · shape_style.ARROW_HEADS 와 같은 표기). 시작 머리는 끝 머리를 뒤집어(s = -1) 같은 수식으로
+      if (o.arrowStart || o.arrowEnd) body = objArrows(o, W, y1, y2, sw, stroke, at);  // 화살촉 종류 · 크기를 고른 선(0.26.62 - 슬라이드 lineSvg2 와 같은 꼴) · 없으면 아래 전과 같은 글
+      else if (o.shape === "arrow") {  // 화살 머리 - head(none | start | end | both · 없으면 end - 슬라이드 화살표 · shape_style.ARROW_HEADS 와 같은 표기). 시작 머리는 끝 머리를 뒤집어(s = -1) 같은 수식으로
         const a = Math.atan2(y2 - y1, W), len = Math.max(2, sw * 5), wd = len * 0.4, hd = ["none", "start", "both"].includes(o.head) ? o.head : "end";
         const tip = (tx, ty, s) => { const bx = tx - s * len * Math.cos(a), by = ty - s * len * Math.sin(a);
           return `<polygon points="${f2(tx)},${f2(ty)} ${f2(bx - wd * Math.sin(a))},${f2(by + wd * Math.cos(a))} ${f2(bx + wd * Math.sin(a))},${f2(by - wd * Math.cos(a))}" fill="${stroke}" stroke="none"/>`; };
