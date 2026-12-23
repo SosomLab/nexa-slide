@@ -2025,11 +2025,11 @@
     focusGrid(); const n = e.value.length; e.setSelectionRange(n, n);
     placeEditor(); $("#fxIn").value = e.value;
   }
-  function endEdit(commit) {
+  function endEdit(commit, sure) {  // sure = Enter · Tab 으로 확정 - 글이 같아도 한도 밖 참조 표지(PG-232) 칸이면 넣어 표지를 푼다(다른 칸 누르기 · 초점 잃음 · 화살표 · 탭 전환 · 저장은 표지 유지)
     if (!S.edit) return;
     const e = ED(), { r, c, orig } = S.edit, text = commit && e.value !== orig ? typedText(e.value) : e.value;  // 고친 글만(그대로 Enter 한 옛 글 칸은 건드리지 않는다)
     S.edit = null; e.classList.remove("on"); e.value = ""; fmlHl();
-    if (commit && (text !== orig || farAt(sheet(), key(r, c)))) { mutate(() => { const sh = sheet(); setInput(sh, key(r, c), text); growSize(sh, r, c); if (window.NexaSheetX && NexaSheetX.tableGrow) NexaSheetX.tableGrow(sh, r, c, text); }); dvAfter(r, c, text); }
+    if (commit && (text !== orig || (sure && farAt(sheet(), key(r, c))))) { mutate(() => { const sh = sheet(); setInput(sh, key(r, c), text); growSize(sh, r, c); if (window.NexaSheetX && NexaSheetX.tableGrow) NexaSheetX.tableGrow(sh, r, c, text); }); dvAfter(r, c, text); }
     else renderSel();
   }
   /** 넣은 값이 데이터 유효성에 맞지 않으면(sheetx.js dvVerdict) - 중지 = 되돌리고 그 칸을 다시 고치게 · 경고 = 계속할지 묻고 아니면 되돌림 · 정보 = 알리기만 */
@@ -2271,8 +2271,8 @@
     if (S.edit) {
       if (e.key === "Escape") { e.preventDefault(); endEdit(false); return; }
       if (e.key === "Enter" && e.altKey) { e.preventDefault(); insertRef("\n"); return; }
-      if (e.key === "Enter") { e.preventDefault(); endEdit(true); advance(e.shiftKey ? -1 : 1, 0); return; }
-      if (e.key === "Tab") { e.preventDefault(); endEdit(true); advance(0, e.shiftKey ? -1 : 1); return; }
+      if (e.key === "Enter") { e.preventDefault(); endEdit(true, true); advance(e.shiftKey ? -1 : 1, 0); return; }
+      if (e.key === "Tab") { e.preventDefault(); endEdit(true, true); advance(0, e.shiftKey ? -1 : 1); return; }
       if (e.key.startsWith("Arrow") && !ctrl && pointKey(e)) return;  // 수식의 참조 자리 - 화살표로 칸을 골라 참조(Excel point)
       if (e.key === "F4" && !ctrl && !e.altKey) { e.preventDefault(); pointF4(ED()); return; }  // 참조 절대/상대 순환
       if (S.edit.mode === "enter" && e.key.startsWith("Arrow")) {

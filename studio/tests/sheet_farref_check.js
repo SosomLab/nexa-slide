@@ -61,7 +61,9 @@ const V = (d, k, t = 0) => { const x = d.sheets[t].cells[k]; return x && typeof 
   eq("④ en.js 사전에 있음", !!tip && en.includes(`"${tip}":`), true);
   eq("④ setInput 이 표지를 지움", /function setInput\(sh, k, text\) \{\s*const o = \{ \.\.\.cellObj\(sh, k\) \}; delete o\.f; delete o\.v; delete o\.sp; delete o\.farRef;/.test(sj), true);
   eq("④ farAt = NexaCalc.farKept", /const farAt = \(sh, k\) => !!\(window\.NexaCalc && NexaCalc\.farKept && NexaCalc\.farKept\(sh\.cells\[k\]\)\);/.test(sj), true);
-  eq("④ endEdit - 같은 글이어도 표지 칸이면 넣기(commit 일 때만 · Esc 는 commit 거짓)", /if \(commit && \(text !== orig \|\| farAt\(sheet\(\), key\(r, c\)\)\)\) \{ mutate\(\(\) => \{ const sh = sheet\(\); setInput\(sh, key\(r, c\)/.test(sj), true);
+  eq("④ endEdit(commit, sure) - 같은 글은 sure(Enter · Tab)일 때만 표지 칸 넣기", /function endEdit\(commit, sure\) \{/.test(sj) && /if \(commit && \(text !== orig \|\| \(sure && farAt\(sheet\(\), key\(r, c\)\)\)\)\) \{ mutate\(\(\) => \{ const sh = sheet\(\); setInput\(sh, key\(r, c\)/.test(sj), true);
+  eq("④ sure 를 주는 곳은 칸 안 편집기의 Enter · Tab 두 곳뿐", [(sj.match(/endEdit\(true, true\)/g) || []).length, /if \(e\.key === "Enter"\) \{ e\.preventDefault\(\); endEdit\(true, true\); advance/.test(sj), /if \(e\.key === "Tab"\) \{ e\.preventDefault\(\); endEdit\(true, true\); advance/.test(sj)], [2, true, true]);
+  eq("④ 그 밖의 endEdit 는 sure 없음(blur · 화살표 · 탭 전환 · 저장)", [/ed\.addEventListener\("blur", \(e\) => \{ if \(S\.edit && e\.relatedTarget !== \$\("#fxIn"\)\) endEdit\(true\); \}\);/.test(sj), /function switchTab\(i\) \{ if \(S\.edit\) endEdit\(true\);/.test(sj), /e\.preventDefault\(\); endEdit\(true\);\s*move\(/.test(sj)], [true, true, true]);
   eq("④ Esc = endEdit(false) 그대로", /if \(e\.key === "Escape"\) \{ e\.preventDefault\(\); endEdit\(false\); return; \}/.test(sj), true);
   eq("④ 입력줄 Enter/Tab - 같은 글이어도 표지 칸이면 setInput", /if \(tv !== rawText\(sheet\(\), k\) \|\| farAt\(sheet\(\), k\)\) \{ const r0 = S\.cur\.r, c0 = S\.cur\.c; mutate\(\(\) => setInput\(sheet\(\), k, tv\)\);/.test(sj), true);
   {  // 넣기 결정 + setInput 원문을 떼어 실행 - 표지 칸에 같은 글 → 표지 풀림 · 다시 계산 / 표지 없는 칸 같은 글 → 넣지 않음
@@ -71,9 +73,11 @@ const V = (d, k, t = 0) => { const x = d.sheets[t].cells[k]; return x && typeof 
     const setInput = new Function("cellObj", "putCell", "parseNumberText", "sh", "k", "text", body).bind(null, cellObj, putCell, () => null);
     const farAt = (sh, k) => C.farKept(sh.cells[k]);
     const d = mk(), sh = d.sheets[0]; C.recalc(d);
-    const commit = (k, text) => { const orig = cellObj(sh, k).f || ""; if (text !== orig || farAt(sh, k)) { setInput(sh, k, text); C.recalc(d); return true; } return false; };
-    eq("④ 표지 칸 B1 에 같은 글(F2+Enter) → 넣음 · 표지 풀림 · 0 · 의존 C1 = 1", [commit("B1", "=A20"), "farRef" in sh.cells.B1, V(d, "B1"), V(d, "C1")], [true, false, 0, 1]);
-    eq("④ 표지 없는 칸 C1 에 같은 글 → 넣지 않음(변화 없음)", commit("C1", "=B1+1"), false);
+    const commit = (k, text, sure) => { const orig = cellObj(sh, k).f || ""; if (text !== orig || (sure && farAt(sh, k))) { setInput(sh, k, text); C.recalc(d); return true; } return false; };
+    eq("④ 표지 칸 B1 에 같은 글 + 다른 칸 누르기 · 화살표(sure 없음) → 넣지 않음 · 표지 · 7 유지", [commit("B1", "=A20", false), "farRef" in sh.cells.B1, V(d, "B1")], [false, true, 7]);
+    eq("④ 표지 칸 B3 에 바뀐 글 + 다른 칸 누르기 → 넣음(전과 같다) · 표지 풀림", [commit("B3", "=SUM(A1:A19)", false), "farRef" in sh.cells.B3, V(d, "B3")], [true, false, 1]);
+    eq("④ 표지 칸 B1 에 같은 글 + Enter/Tab(sure) → 넣음 · 표지 풀림 · 0 · 의존 C1 = 1", [commit("B1", "=A20", true), "farRef" in sh.cells.B1, V(d, "B1"), V(d, "C1")], [true, false, 0, 1]);
+    eq("④ 표지 없는 칸 C1 에 같은 글 + Enter → 넣지 않음(변화 없음)", commit("C1", "=B1+1", true), false);
   }
   eq("④ putCell 이 낡은 표지를 지움", /if \(x\.farRef !== undefined && x\.farRef !== x\.f\) delete x\.farRef;/.test(sj), true);
   eq("④ 칸 class far", /if \(far\) cls\.push\("far"\);/.test(sj), true);
