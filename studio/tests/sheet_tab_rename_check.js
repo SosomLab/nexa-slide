@@ -74,7 +74,7 @@ eq("읽지 못하는 수식 - 그대로", run({ sheets: [{ id: "t1", name: "A", 
     eq(`왕복 ${nw} - 차트 범위(splitRef)`, SR(s.drawings[0].range), { sheet: nw, r1: 0, c1: 0, r2: 5, c2: 3 });
   }
   const xs = fs.readFileSync(path.join(dir, "sheetx.js"), "utf8");
-  eq("배선 - dvItems · 이름 상자 · 링크 이동이 splitTab 으로 탭 접두를 읽는다", [/const m = x\.splitTab\(src\);/.test(xs), /const p = splitTab\(v\);/.test(src), /const m = splitTab\(u\.slice\(1\)\);/.test(fnOf("followHref")), /parseRange, splitTab, rangeName/.test(src)], [true, true, true, true]);
+  eq("배선 - dvItems · 이름 상자 · 링크 이동이 splitTab 으로 탭 접두를 읽는다", [/const m = x\.splitTab\(src\);/.test(xs), /const p = splitTab\(v\);/.test(src), /const m = splitTab\(String\(ref\)\);/.test(fnOf("hrefCell")) && /const at = hrefCell\(u\.slice\(1\)\);/.test(fnOf("followHref")), /parseRange, splitTab, rangeName/.test(src)], [true, true, true, true]);
 }
 // 배선 - 이름 바꾸기가 renameRefs 를 mutate 안에서 부른다(스냅숏 = 되돌리기 한 번에)
 eq("배선 - renameTab → mutate(() => { sh.name = v; renameRefs(S.deck, old, v); })", /mutate\(\(\) => \{ sh\.name = v; renameRefs\(S\.deck, old, v\); \}\)/.test(fnOf("renameTab")), true);

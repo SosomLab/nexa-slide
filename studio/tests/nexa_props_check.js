@@ -371,5 +371,102 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
   const all = [{ type: "shape", shape: "rect" }, { type: "image" }, { type: "shape", shape: "line" }, { type: "chart" }, { type: "shape", shape: "rect", locked: true }];
   eq("시트 여럿 고름 뒤집기 · 회전 적용 - 도형 · 그림만 flipH · rot 30", [all.map((d) => (d.locked ? d : S.apply(d, "flipH", "toggle")).flipH || false), all.map((d) => (d.locked ? d : S.apply(d, "rot", 30)).rot || 0)], [[true, true, false, false, false], [30, 30, 0, 0, 0]]);
 }
+// ---- 14. 0.26.61 개체 링크 - 공용 linkSafe · setLink · linkRow · bindLink · linkOpen · linkClick · linkCommand(id objLink) · 세 편집기 배선
+{
+  const cases = [["https://a.example/x?y=1", "https://a.example/x?y=1"], [" http://a.b ", "http://a.b"], ["mailto:a@b.c", "mailto:a@b.c"], ["#intro", "#intro"], ["#'My Tab'!A1", "#'My Tab'!A1"],
+    ["www.a.com", "https://www.a.com"], ["javascript:alert(1)", ""], ["JaVaScRiPt:x", ""], [" javascript:x", ""], ["data:text/html,x", ""], ["vbscript:x", ""], ["file:///c:/x", ""], ["C:\\x.txt", ""],
+    ["#", ""], ["", ""], ["https:", ""], ["http://a\nb", ""], ["x".repeat(2001), ""], [5, ""], [null, ""], [{ deck: "d" }, ""]];
+  eq("linkSafe - 주소(http(s) · mailto) · #대상만 · www. 에 https:// · javascript: · data: · vbscript: · file: · 경로 · 제어 문자 · 2000자 넘음 · 글 아님 = ''",
+    cases.map(([v]) => S.linkSafe(v)), cases.map(([, w]) => w));
+  eq("linkKind · canLink - 선 · 화살표(shape · 슬라이드 type) · 차트 · 없음은 못 건다",
+    [S.linkKind("#a"), S.linkKind("https://a.b"), S.linkKind("javascript:x"), S.canLink({ type: "image" }), S.canLink({ shape: "rect" }), S.canLink({ shape: "line" }), S.canLink({ type: "shape", shape: "arrow" }), S.canLink({ type: "arrow" }), S.canLink({ type: "chart" }), S.canLink(null)],
+    ["inner", "url", "", true, true, false, false, false, false, false]);
+  const o = { id: "a", w: 1 }, o2 = S.setLink(o, " https://a.b ");
+  eq("setLink - 거른 값 저장 · 빈 값 = 키 삭제 · 못 쓰는 값 = null · 같은 값 = 그대로 · 시트 연결(객체)은 그대로 · 원본 불변",
+    [o2, S.setLink(o2, ""), S.setLink(o, "javascript:x"), S.setLink(o2, "https://a.b") === o2, S.setLink({ link: { deck: "d" } }, "https://x.y").link.deck, o],
+    [{ id: "a", w: 1, link: "https://a.b" }, { id: "a", w: 1 }, null, true, "d", { id: "a", w: 1 }]);
+  const r1 = S.linkRow({ link: "https://a.b/?q=1&r=\"2\"" }), r0 = S.linkRow({}), rs = S.linkRow({ link: "#3" }, { attr: 'data-k="link"', placeholder: "P", bare: true });
+  eq("linkRow - 이름표 · 글 칸 input[data-nx-link](값 이스케이프) · [열기] data-nx-linkopen + data-nx-keep(잠겨도 켬) · 링크 없으면 [열기] 끔 · 화면 속성(slide data-k) · bare · 시트 연결은 알림 글",
+    [r1.startsWith("<label>링크</label>"), /<input type="text" data-nx-link="1" value="https:\/\/a\.b\/\?q=1&amp;r=&quot;2&quot;"/.test(r1), /data-nx-linkopen="1" data-nx-keep="1" title=/.test(r1),
+      /data-nx-linkopen="1" data-nx-keep="1" disabled/.test(r0), /data-nx-link="1" data-k="link" value="#3" placeholder="P"/.test(rs), rs.startsWith("<div"), /시트 연결/.test(S.linkRow({ link: { deck: "d" } })), /data-nx-link=/.test(S.linkRow({ link: { deck: "d" } }))],
+    [true, true, true, true, true, true, true, false]);
+  eq("linkTip - 문서 안은 '로 이동' · 주소는 '열기'(슬라이드 편집 화면과 같은 글)", [S.linkTip("#3"), S.linkTip("https://a.b")], ["Ctrl+클릭 = #3 로 이동", "Ctrl+클릭 = https://a.b 열기"]);
+  const opened = [], went = []; globalThis.open = (u, t, f) => { opened.push([u, t, f]); return null; };
+  const lo = [S.linkOpen("https://a.b", null), S.linkOpen("#Sheet2!A1", (to, v) => went.push([to, v])), S.linkOpen("#x", null), S.linkOpen("javascript:alert(1)", () => went.push("bad"))];
+  delete globalThis.open;
+  eq("linkOpen - 주소는 새 창 noopener · #… 는 go(# 뺀 대상, 원래 값) · go 없는 #… · javascript: 는 false(열지 않음)", [lo, opened, went], [[true, true, false, false], [["https://a.b", "_blank", "noopener"]], [["Sheet2!A1", "#Sheet2!A1"]]]);
+  const lc = S.linkCommand({ n: 1, run: () => went.push("run") }), lc0 = S.linkCommand({});
+  lc.run();
+  eq("linkCommand - id objLink · 이름 · 무리 개체 · 고른 것 없으면 끔 + 까닭", [lc.id, lc.label, lc.group, lc.disabled, lc0.disabled, !!lc0.why, went[went.length - 1]], ["objLink", "개체 링크…", "개체", false, true, true, "run"]);
+  // bindLink - 가짜 host(capture 처리기 둘) · 거르기 · 되돌리기 · 잠금 · check · [열기]
+  const mkHost = () => { const L = {}; return { L, contains: () => true, addEventListener: (t, f, cap) => { L[t] = f; } }; };
+  const h = mkHost(), saved = [], toasts = [], opens = [], db = { a: { id: "a", link: "https://old.x" }, k: { id: "k", locked: true } };
+  S.bindLink(h, { target: (el) => el.id, get: (id) => db[id], set: (id, v) => saved.push([id, v]), locked: (id) => !!db[id].locked, check: (v) => (v === "#none" ? "없음" : ""), toast: (m) => toasts.push(m), open: (v) => opens.push(v) });
+  const ch = (id, value) => { const i = { id, value, dataset: { nxLink: "1" } }; let st = 0; h.L.change({ target: i, stopPropagation: () => { st++; } }); return [i.value, st]; };
+  const c1 = ch("a", " https://new.x "), c2 = ch("a", "javascript:alert(1)"), c3 = ch("a", ""), c4 = ch("k", "https://x.y"), c5 = ch("a", "#none");
+  const inp = { value: " mailto:a@b.c " }, row = { querySelector: () => inp }, btn = { disabled: false, closest: (s) => (s === ".nx-linkrow" ? row : null) };
+  let pv = 0; h.L.click({ target: { closest: (s) => (s === "button[data-nx-linkopen]" ? btn : null) }, stopPropagation: () => {}, preventDefault: () => { pv++; } });
+  eq("bindLink - 거른 값 저장(공백 제거) · javascript: = 알림 + 칸 되돌림(저장 없음) · 빈 값 = '' 저장(지움) · 잠긴 개체 = 저장 없음 · check 까닭 = 알림 + 되돌림 · 먼저 받는다(stopPropagation) · [열기] = 칸의 거른 값으로",
+    [saved, toasts.length, c2[0], c4[0], c5[0], [c1[1], c2[1]], opens, pv], [[["a", "https://new.x"], ["a", ""]], 2, "https://old.x", "", "https://old.x", [1, 1], ["mailto:a@b.c"], 1]);
+  // linkClick - Ctrl+누르기만 · Shift/Alt 와 같이면 전과 같다 · pointerdown 과 mousedown 한 번만 열기 · 링크 없는 개체는 그대로
+  const lay = mkHost(), op2 = []; S.linkClick(lay, { find: (e) => e.lk, open: (v) => op2.push(v) });
+  const ev = (k, x) => { const e = { button: 0, ctrlKey: true, shiftKey: false, altKey: false, metaKey: false, lk: "https://a.b", ...x, st: 0, preventDefault() {}, stopPropagation() { this.st++; }, stopImmediatePropagation() {} }; lay.L[k](e); return e.st; };
+  const s1 = [ev("pointerdown", {}), ev("mousedown", {}), ev("click", {})], s2 = ev("pointerdown", { shiftKey: true }), s3 = ev("pointerdown", { ctrlKey: false }), s4 = ev("pointerdown", { lk: "javascript:x" }), s5 = ev("mousedown", { lk: "#t" });
+  eq("linkClick - Ctrl+누르기 = 열기 한 번(pointerdown · 뒤따른 mousedown · click 은 막기만) · Shift · Ctrl 없음 · 못 쓰는 링크는 그냥 두고 · mousedown 만 온 누르기도 연다", [s1, s2, s3, s4, s5, op2], [[1, 1, 1], 0, 0, 0, 1, ["https://a.b", "#t"]]);
+  // 세 편집기 배선(원문 검사) - 공용 칸 · 같은 id · Ctrl+누르기 · 내보내기 · 거르기
+  const st = read("studio.js"), pg = read("page.js"), sj = read("sheet.js"), sd = read("sheetside.js"), pr = read("page-render.js");
+  eq("슬라이드 - 속성 칸을 공용 linkRow 로(data-k=\"link\" 그대로 - 저장 · PPTX 불변) · [열기] = followEdit · 저장 · 메뉴 · 발표 화면 열기 모두 linkSafe · 기능 찾기 objLink",
+    [/NexaShape\.linkRow\(el, \{ attr: 'data-k="link"'/.test(st), /NexaShape\.bindLink\(P, \{ open: \(v\) => followEdit\(v\), toast, check: slideLinkWhy \}\)/.test(st), /else if \(k === "link"\) \{ const t = NexaShape\.linkSafe\(/.test(st),
+      /if \(t\.dataset\.k === "link" && t\.value\.trim\(\) && !NexaShape\.linkSafe\(t\.value\)\)/.test(st), /const u = NexaShape\.linkSafe\(v\); if \(u\) window\.open\(u, "_blank", "noopener"\)/.test(st), (st.match(/NexaShape\.linkSafe\(v\)/g) || []).length >= 2 && /NexaShape\.linkWhy\(v, slideLinkWhy\)/.test(st), /NexaShape\.linkCommand\(\{ n: edit && el && !el\.locked/.test(st)],
+    [true, true, true, true, true, true, true]);
+  eq("페이지 - 그림 · 도형(선 뺌) 칸 · bindLink(set changeObj · 책갈피 · 제목 check · 잠금) · 두 개체 층 linkClick · 열기 goRef · 풍선말 · page-render data-link · 기능 찾기 objLink",
+    [(pg.match(/NexaShape\.linkRow\(o, \{ placeholder: "https:\/\/… · #책갈피 · #제목 문단 id"/g) || []).length, /NexaShape\.canLink\(o\) \? NexaShape\.linkRow\(o/.test(pg), /NexaShape\.bindLink\(pp, \{/.test(pg) && /set: \(id, v\) => changeObj\(id, \(x\) => NexaShape\.setLink\(x, v\) \|\| x\)/.test(pg),
+      /check: \(v\) => \(v\[0\] === "#" && !P\.refTarget\(S\.deck, v\.slice\(1\)\)/.test(pg), /NexaShape\.linkClick\(layer, \{/.test(pg), /function openObjLink\(v\) \{ if \(!NexaShape\.linkOpen\(v, \(to\) => goRef\(to\)\)\)/.test(pg),
+      /if \(el\.dataset\.link\) el\.title = NexaShape\.linkTip\(el\.dataset\.link\)/.test(pg), /if \(typeof o\.link === "string" && o\.link && !OBJ_LINES\.includes\(o\.shape\)\) el\.dataset\.link = o\.link;/.test(pr), /NexaShape\.linkCommand\(\{ n: S\.obj && NexaShape\.canLink\(objAt\(S\.obj\)\) && !objLocked\(S\.obj\)/.test(pg)],
+    [2, true, true, true, true, true, true, true, true]);
+  eq("시트 - 그림 · 닫힌 도형 칸(선 뺌) · bindLink(drawEdit · 하나 고름 · 잠금) · #gridIn linkClick · 열기 = 칸 링크 followHref · data-link · 풍선말 · 기능 찾기 objLink",
+    [(sd.match(/NexaShape\.linkRow\(d, \{ placeholder: "https:\/\/… · #탭!A1 · #A1"/g) || []).length, /\$\{lined \? "" : NexaShape\.linkRow\(d/.test(sd), /NexaShape\.bindLink\(pp, \{/.test(sd) && /set: \(id, v\) => drawEdit\(\(d\) => \{ const n = NexaShape\.setLink\(d, v\)/.test(sd),
+      /NexaShape\.linkClick\(\$\("#gridIn"\), \{/.test(sj), /function openDrawLink\(v\) \{ const t = NexaShape\.linkSafe\(v\); if \(t\) followHref\(t\)/.test(sj), (sj.match(/data-link="\$\{esc\((lk|ilk)\)\}"/g) || []).length,
+      /NexaShape\.linkCommand\(\{ n: lkIds\.length === 1 && NexaShape\.canLink\(drawOf\(lkIds\[0\]\)\) && !drawLocked\(lkIds\[0\]\)/.test(sj), /openDrawLink, drawLinkWhy, assetUrl/.test(sj)],
+    [2, true, true, true, true, 2, true, true]);
+  const en = read("i18n/en.js");
+  eq("i18n - 0.26.61 새 글이 영어 사전에", [S.LINK_TIP, S.LINK_BAD, "시트 연결(표 · 차트 값) - 링크가 아닙니다", "https://… · mailto:… · #대상", "링크 열기 - Ctrl+클릭과 같다", "링크가 없습니다", "개체 링크…", lc0.why,
+    "https://… · #책갈피 · #제목 문단 id", "https://… · #탭!A1 · #A1"].filter((k) => !en.includes(JSON.stringify(k))), []);
+}
+// ---- 15. 0.26.61 보완 - 없는 #대상 거절을 세 편집기 같은 길로(공용 linkWhy · bindLink 의 check · 슬라이드 slideLinkWhy · 페이지 refTarget · 시트 drawLinkWhy)
+{
+  const ck = (v) => (v === "#none" ? "그런 것이 없습니다: " + v : "");
+  eq("linkWhy - 빈 값 '' · 못 쓰는 꼴 LINK_BAD · check 는 거른 값으로(앞뒤 공백 뗀 뒤) · check 없으면 ''",
+    [S.linkWhy("", ck), S.linkWhy("javascript:x", ck), S.linkWhy(" #none ", ck), S.linkWhy("#ok", ck), S.linkWhy("#none"), S.linkWhy(null, ck)], ["", S.LINK_BAD, "그런 것이 없습니다: #none", "", "", ""]);
+  // 저장을 화면이 하는 길(set 없음 - 슬라이드 data-k): 막을 때만 먼저 받고 칸을 처음 값으로 · 받을 값은 화면 처리기로 그대로
+  const L = {}, host = { contains: () => true, addEventListener: (t, f) => { L[t] = f; } }, says = [];
+  S.bindLink(host, { check: ck, toast: (m) => says.push(m) });
+  const go = (value) => { const i = { value, defaultValue: "#3", dataset: { nxLink: "1" } }; let st = 0; L.change({ target: i, stopPropagation: () => { st++; } }); return [i.value, st]; };
+  eq("bindLink(set 없음) - 없는 대상 · 못 쓰는 꼴은 막고(stopPropagation) 알림 + 칸 되돌림 · 맞는 값 · 빈 값은 화면 처리기로(막지 않음)",
+    [go("#none"), go("javascript:x"), go("#ok"), go(""), says], [["#3", 1], ["#3", 1], ["#ok", 0], ["", 0], ["그런 것이 없습니다: #none", S.LINK_BAD]]);
+  // 슬라이드 - followLink 가 이해하는 표기(#번호 · #슬라이드 id) 그대로 해석
+  const st = read("studio.js"), line = (re) => { const m = st.match(re); return m ? m[0] : ""; };
+  const fn = new Function("S", `${line(/const slideLinkN = [^\n]*/)}\n${line(/const slideLinkWhy = [^\n]*/)}\nreturn slideLinkWhy;`)({ deck: { slides: [{ id: "s01" }, { id: "s07" }, { id: "s09" }] } });
+  eq("슬라이드 slideLinkWhy - #1~#3 · #s07 받음 · #0 · #4 · #99 · #없는id 거절(같은 문구 꼴) · 주소는 검사하지 않음",
+    ["#1", "#3", "#s07", "#0", "#4", "#99", "#zz", "https://a.b"].map((v) => fn(v)), ["", "", "", "그런 슬라이드가 없습니다: #0", "그런 슬라이드가 없습니다: #4", "그런 슬라이드가 없습니다: #99", "그런 슬라이드가 없습니다: #zz", ""]);
+  const sj = read("sheet.js"), sd = read("sheetside.js"), pg = read("page.js"), en = read("i18n/en.js");
+  eq("세 편집기 배선 - 슬라이드 bindLink check: slideLinkWhy · 서식 줄 메뉴 linkWhy(v, slideLinkWhy) · 시트 drawLinkWhy(hrefCell - 따라가기와 같은 해석) · 페이지 refTarget check · i18n 문구",
+    [/NexaShape\.bindLink\(P, \{ open: \(v\) => followEdit\(v\), toast, check: slideLinkWhy \}\)/.test(st), /const why = NexaShape\.linkWhy\(v, slideLinkWhy\); if \(why\) \{ toast\(why, 4000\); return; \}/.test(st),
+      /const drawLinkWhy = \(v\) => \(v\[0\] === "#" && !hrefCell\(v\.slice\(1\)\) \? `그런 탭 · 칸이 없습니다: \$\{v\}` : ""\)/.test(sj), /const at = hrefCell\(u\.slice\(1\)\);/.test(sj), /check: \(v\) => X\(\)\.drawLinkWhy\(v\)/.test(sd),
+      /check: \(v\) => \(v\[0\] === "#" && !P\.refTarget\(S\.deck, v\.slice\(1\)\) \? "그런 책갈피 · 제목이 없습니다: " \+ v : ""\)/.test(pg), en.includes("^그런 슬라이드가 없습니다: (.+)$") && en.includes("^그런 탭 · 칸이 없습니다: (.+)$")],
+    [true, true, true, true, true, true, true]);
+}
+// ---- 16. 0.26.61 보완 - 링크 풍선말 영어(공용 linkTip → i18n.js 패턴 차례: whole 먼저 · 그다음 파일 차례) - 슬라이드 전용이 일반 패턴에 가리지 않는다
+{
+  const vm = require("vm"), w = { addEventListener() {}, location: { search: "?lang=en" }, navigator: { language: "ko" }, localStorage: { getItem: () => null, setItem() {} },
+    document: { body: null, addEventListener() {}, documentElement: {} }, confirm() {}, prompt() {}, alert() {}, MutationObserver: class { observe() {} }, CustomEvent: class {}, WeakMap, URLSearchParams };  // i18n_check 와 같은 가짜 창(?lang=en)
+  w.window = w; vm.createContext(w);
+  for (const f of fs.readdirSync(path.join(dir, "i18n")).filter((x) => x.endsWith(".js")).sort()) vm.runInContext(read("i18n/" + f), w);
+  vm.runInContext(read("i18n.js"), w);
+  const T = (x) => (w.I18N ? w.I18N.t(x) : x);
+  eq("linkTip 영어 - 슬라이드 #3 · 페이지 #책갈피 · 시트 #탭!A1 · 주소 열기",
+    [T("Ctrl+클릭 = 슬라이드 #3 로 이동"), T(S.linkTip("#intro")), T(S.linkTip("#Sheet2!A1")), T(S.linkTip("https://a.b"))],
+    ["Ctrl+click = go to slide #3", "Ctrl+click = go to #intro", "Ctrl+click = go to #Sheet2!A1", "Ctrl+click = open https://a.b"]);
+}
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
 if (bad) process.exit(1);

@@ -133,7 +133,8 @@
         <label>순서</label>${ord}
         ${NexaShape.rotRow(d, { disabled: !NexaShape.canTurn(d) })}
         ${NexaShape.rows(d, { kind: "image", only: ["border"] })}${NexaShape.rows(d, { kind: "image", only: ["effect", "crop", "opacity"] })}${NexaShape.rows(d, { kind: "image", only: ["shadow"] })}
-        <label>대체 텍스트</label><input type="text" data-d="alt" value="${esc(d.alt || "")}" placeholder="그림 설명(엑셀 대체 텍스트)"></div>
+        <label>대체 텍스트</label><input type="text" data-d="alt" value="${esc(d.alt || "")}" placeholder="그림 설명(엑셀 대체 텍스트)">
+        ${NexaShape.linkRow(d, { placeholder: "https://… · #탭!A1 · #A1", title: "누르면 이동하는 주소 또는 문서 안 칸(#탭!A1 · #A1 · #이름 - 칸 링크와 같은 표기) - 편집 중에는 Ctrl+클릭 또는 [열기] · XLSX 도 같은 링크" })}</div>
       <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 그림에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
   }
   /** 도형 한 개의 속성 - 페이지 도형 속성과 같은 항목(채움 · 선 · 굵기 · 회전 · 모서리 · 그림자 · 투명도)에 글 */
@@ -149,7 +150,8 @@
         <label>순서</label>${ord}
         ${lined ? `<label>기울기</label><label style="color:inherit"><input type="checkbox" data-d="flip"${d.flip ? " checked" : ""}> 뒤집기(↗)</label>` : ""}
         ${lined ? "" : NexaShape.rotRow(d, { disabled: !NexaShape.canTurn(d) })}${NexaShape.rows(d, { unit: "px", no: ["rot"] })}
-        ${lined ? "" : `<label>글</label><textarea data-d="text" rows="2" placeholder="도형 안의 글(가운데)">${esc(d.text || "")}</textarea>`}</div>
+        ${lined ? "" : `<label>글</label><textarea data-d="text" rows="2" placeholder="도형 안의 글(가운데)">${esc(d.text || "")}</textarea>`}
+        ${lined ? "" : NexaShape.linkRow(d, { placeholder: "https://… · #탭!A1 · #A1", title: "누르면 이동하는 주소 또는 문서 안 칸(#탭!A1 · #A1 · #이름 - 칸 링크와 같은 표기) - 편집 중에는 Ctrl+클릭 또는 [열기] · XLSX 도 같은 링크" })}</div>
       <div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap"><button class="chip sm" data-da="dup">복제</button><button class="chip sm" data-da="req">이 도형에 요청</button><span style="flex:1"></span><button class="chip sm" data-da="del">지우기</button></div></div>`;
   }
   /** 도형 속성 칸 → 모형. 처리했으면 true(drawChange 가 여기서 끝낸다) */
@@ -446,6 +448,12 @@
       set: (id, fn) => drawEdit((d) => { const n = fn(d); for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),
       locked: (id) => X().drawLocked(id),  // 잠긴 개체 - 공용 칸이 고치지 않는다(0.26.58)
       groups: (k) => (k === "shc" || !N().colorGroups ? {} : N().colorGroups()),  // 테마 색 묶음 = 시트 테마 팔레트를 #hex 로(공용 어댑터) · 채움 · 선 · 테두리 색 창은 투명도 줄까지(NexaShape.bind)
+    });
+    NexaShape.bindLink(pp, {  // 개체 링크 칸(공용 · 0.26.61) - 하나 고른 그림 · 도형 · 거른 값만 저장(빈 값 = 지움 · 실행 취소 한 단계) · [열기] = Ctrl+클릭과 같은 길(칸 링크 followHref)
+      target: () => { const l = selDraws(); return l.length === 1 && NexaShape.canLink(l[0][1]) ? l[0][0] : null; },
+      get: () => { const l = selDraws(); return l.length === 1 ? l[0][1] : null; }, locked: (id) => X().drawLocked(id), toast: (m, ms) => X().toast(m, ms),
+      set: (id, v) => drawEdit((d) => { const n = NexaShape.setLink(d, v); if (!n || n === d) return; if (n.link) d.link = n.link; else delete d.link; }),
+      open: (v) => X().openDrawLink(v), check: (v) => X().drawLinkWhy(v),  // 없는 탭 · 칸 주소가 아닌 #… 는 저장하지 않는다(세 편집기 같은 check 길)
     });
     pp.addEventListener("click", onPropsClick);
     pp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); e.target.blur(); } if (e.key === "Escape") { e.target.blur(); renderProps(true); x.focusGrid(); } });

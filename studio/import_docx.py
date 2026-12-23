@@ -744,7 +744,24 @@ class Reader:
                         o["valign"] = va
         if an.get("behindDoc") in ("1", "true"):
             o["z"] = "behind"
+        if o["shape"] not in ("line", "arrow"):
+            self._obj_link(an, o)  # 개체 링크(0.26.61 - wp:docPr 의 a:hlinkClick) · 선 · 화살표에는 없다
         return o
+
+    def _obj_link(self, an, o):
+        """떠 있는 그림 · 도형의 wp:docPr 안 a:hlinkClick → 개체 link(0.26.61 - 슬라이드 요소와 같은 표기). 주소는 http(s) · mailto 만(shape_style.link_from_rel) ·
+        "#책갈피"는 옮기는 책갈피일 때만(글자 링크 w:anchor 와 같은 _bm_ok - 아니면 링크 없이 · lost anchor_link) · 없으면 o 는 그대로"""
+        dp = an.find(WP + "docPr")
+        hl = dp.find(A + "hlinkClick") if dp is not None else None
+        if hl is None:
+            return
+        tgt = self.rels.get(hl.get(R + "id"), (None, False))
+        lk = shape_style.link_from_rel(tgt[0], tgt[1])
+        if lk and lk.startswith("#") and not self._bm_ok(lk[1:]):
+            self._lose("anchor_link")
+            return
+        if lk:
+            o["link"] = lk
 
     def _note(self, i, kind="footnote"):
         """각주(kind footnote)·미주(endnote) id → 글(여러 문단은 줄바꿈으로 잇는다). 구분선(separator)은 없다."""
@@ -909,6 +926,7 @@ class Reader:
         alt = (an.find(WP + "docPr").get("descr") if an.find(WP + "docPr") is not None else "") or ""
         if alt:
             o["alt"] = alt
+        self._obj_link(an, o)  # 개체 링크(0.26.61 - 도형과 같은 자리 wp:docPr 의 a:hlinkClick)
         if an.find(WP + "wrapTopAndBottom") is not None and para and o["y"] >= 0:
             o["wrap"] = "topbottom"  # 위아래 둘러싸기(문단 기준) - 그 문단 위에 자리를 차지한다
             o.pop("z", None)
@@ -1281,6 +1299,10 @@ class Reader:
                     lk = x.get("link")
                     if isinstance(lk, str) and lk.startswith("#") and lk[1:] in alias:
                         x["link"] = "#" + alias[lk[1:]]
+        for o in doc.get("objects") or []:  # 떠 있는 개체의 링크(0.26.61 - "#책갈피")도 같은 별칭으로
+            lk = o.get("link") if isinstance(o, dict) else None
+            if isinstance(lk, str) and lk.startswith("#") and lk[1:] in alias:
+                o["link"] = "#" + alias[lk[1:]]
 
     def _bake_tbl_style(self, tbl, ts, rows):
         """표 스타일(tblStyle)의 조건부 서식을 칸 값으로 굽는다 - 표가 켠 것(tblLook: 첫 행 · 마지막 행 · 첫 열 · 마지막 열 · 가로/세로 줄무늬)만,
@@ -1676,6 +1698,10 @@ class Reader:
         instr = "".join([t.text or "" for t in body.iter(W + "instrText")] + [" " + (f.get(W + "instr") or "") + " " for f in body.iter(W + "fldSimple")])
         self.bm_refd = set(re.findall(r"\b(?:PAGEREF|REF)\s+([^\s\\\"]+)", instr)) | set(re.findall(r'HYPERLINK\s+\\l\s+"([^"]+)"', instr))
         self.bm_refd |= {h.get(W + "anchor") for h in body.iter(W + "hyperlink") if h.get(W + "anchor")}
+        for hl in body.iter(A + "hlinkClick"):  # 그림 · 도형 링크(0.26.61)가 "#책갈피" 관계로 가리키는 이름도(Word 가 숨겨 단 _Ref… 이어도 옮긴다)
+            t = self.rels.get(hl.get(R + "id"), (None, False))[0] or ""
+            if t.startswith("#") and len(t) > 1:
+                self.bm_refd.add(t[1:])
         for part in ("footnotes", "endnotes"):  # 각주 · 미주 글의 문서 안 링크가 가리키는 책갈피도
             px = self._xml(f"word/{part}.xml")
             if px is not None:

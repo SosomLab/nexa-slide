@@ -332,6 +332,14 @@ def link_targets(doc):
             t = ref_target(doc, to)
             if t is not None and t.get("id") not in out:
                 out[t.get("id")] = "_Ref_" + re.sub(r"\W", "_", str(t.get("id")))[:35]
+    for o in doc.get("objects") if isinstance(doc.get("objects"), list) else []:  # 떠 있는 개체의 링크(0.26.61 - 그림 · 도형 link "#대상")가 가리키는 문단도
+        lk = o.get("link") if isinstance(o, dict) else None
+        to = lk[1:] if isinstance(lk, str) and lk.startswith("#") else None
+        if not to or to in names:
+            continue
+        t = ref_target(doc, to)
+        if t is not None and t.get("id") not in out:
+            out[t.get("id")] = "_Ref_" + re.sub(r"\W", "_", str(t.get("id")))[:35]
     return out
 
 
@@ -742,6 +750,12 @@ def _check_objects(objs, anchor_ids, styles):
         for fk in ("flipH", "flipV"):  # 좌우 · 상하 뒤집기(0.26.59 - 슬라이드와 같은 필드 · 켤 때만 true · 선·화살표의 기울기는 flip)
             if fk in o and (lined or o[fk] is not True):
                 return f"{w}: {fk} = true(닫힌 도형 · 글 상자 · 그림만 · 선·화살표는 flip)"
+        if "link" in o:  # 개체 링크(0.26.61 - 슬라이드 요소 link 와 같은 표기 · shape_style.check_link) - 선 · 화살표에는 없다
+            if lined:
+                return f"{w}: link 는 선·화살표에는 쓰지 않는다"
+            le = shape_style.check_link(o["link"], w)
+            if le:
+                return le
         if "radius" in o and (o.get("shape") not in ("rect", "round") or not num(o["radius"], 0, 1000)):
             return f"{w}: radius(mm 0~1000 · rect | round 만)"
         if "opacity" in o and (not is_img or shape_style.check_opacity(o)):  # 그림 투명도(0~1) - 시트 그림과 같은 검사(shape_style.check_opacity)
