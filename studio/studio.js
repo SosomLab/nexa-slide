@@ -1744,6 +1744,7 @@
     if (t.dataset.slide === "hidden") { snapshot(); if (t.checked) s.hidden = true; else delete s.hidden; afterChange(true); return; }
     if (t.dataset.deckfont) { snapshot(); if (t.value) S.deck.fontPreset = t.value; else delete S.deck.fontPreset; Render.setDeckFonts(S.deck.fontPreset); afterChange(true); return; }  // 덱 전체
     if (!el || t.id === "elJson") return;
+    if (t.dataset.nalTo !== undefined) return;  // 맞춤 줄의 토글 '슬라이드에 맞춤' - 화면 기억뿐(nexa-shape.js 가 capture 에서 저장) · 요소 속성이 아니다(실행 취소 단계 · 다시 그리기 없음)
     if (t.dataset.fontpick) { if (t.value) mutate((x) => setFontPick(x, t.value), (x) => x === el || x.type === el.type); return; }
     if (t.dataset.mixed != null && t.tagName === "INPUT" && t.value === "") return;  // '섞임'으로 비워 둔 칸을 건드리지 않고 나감 - 고른 요소들의 값을 지우지 않는다(목록의 '(없음)'은 고른 것이라 그대로 적용)
     if (t.dataset.linenosw && el) { const on = t.checked; mutate((x) => { if (on) delete x.lineNo; else x.lineNo = false; }, (x) => x.type === "code"); return; }
