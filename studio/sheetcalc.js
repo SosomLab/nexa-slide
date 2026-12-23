@@ -14,6 +14,8 @@
   class Pend extends FErr { constructor() { super("#N/A"); } }  // VBA 사용자 함수가 Worker 에서 계산 중 - 이 칸과 이 칸에 기대는 칸은 저장된 값을 그대로(recalc)
   class Rng { constructor(rows) { this.rows = rows; } get vals() { return [].concat(...this.rows); } }
   const isNum = (v) => typeof v === "number";
+  /** 가져오기 한도 밖 칸을 가리켜 엑셀 값(v)을 그대로 쓰는 수식 칸인가(PG-232) - 표지 farRef 가 지금 수식 글과 같고 v 가 있을 때만(편집 · 행 넣기 · 복사로 글이 바뀌면 저절로 풀린다 · sheet_calc.py far_kept 와 같다) */
+  const farKept = (raw) => !!raw && typeof raw === "object" && !!raw.f && typeof raw.farRef === "string" && raw.farRef === raw.f && raw.v != null;
   const isMulti = (v) => v instanceof Rng && v.vals.length > 1;
 
   const L = "[\\p{L}_]";
@@ -511,7 +513,7 @@
     }
     sheet(name, cur) { if (name == null) return cur; return this.sheets.find((s) => String(s.name || "").toLowerCase() === name.toLowerCase()) || null; }
     /** 다시 계산하지 않고 저장된 값을 쓰는 수식 칸인가(수동 계산 · 시트 계산 - recalc 의 keep) */
-    kept(sh, k) { if (!this.keep) return false; const raw = (sh.cells || {})[k]; return !!(raw && typeof raw === "object" && raw.f) && !!this.keep(sh, k, raw); }
+    kept(sh, k) { const raw = (sh.cells || {})[k]; if (farKept(raw)) return true; if (!this.keep) return false; return !!(raw && typeof raw === "object" && raw.f) && !!this.keep(sh, k, raw); }
     value(sh, r, c) {
       if (this.dtop) this.note(sh, r, c);
       const k = colName(c) + (r + 1), raw = (sh.cells || {})[k];
@@ -1813,6 +1815,8 @@
     for (let i = 0; i < F.length; i += 3) {
       const sh = F[i], k = F[i + 1], raw = F[i + 2];
       if (c.keep && c.keep(sh, k, raw)) continue;
+      if (farKept(raw)) continue;
+      if (raw.farRef !== undefined) delete raw.farRef;  // 낡은 표지(글이 바뀜 · 값 없음) - 버리고 보통 수식(계산값으로 굳지 않게)
       let v = c.cell(sh, k); if (c.pend.size && c.pend.has(sh.id + "!" + k)) continue;  // VBA 결과를 기다리는 칸 - 지금 값을 그대로(결과가 오면 다시 계산)
       v = v instanceof FErr ? v.code : v;
       if (v === "#NAME?" && raw.v != null && raw.v !== "#NAME?" && (unknownFn(raw.f) || unknownName(raw.f, c, sh))) continue;  // 매크로(VBA) 사용자 함수·정의를 모르는 이름 - 엑셀이 마지막에 계산한 값을 그대로
@@ -1854,7 +1858,7 @@
   // 입력 서명(칸 키 → 서명): 수식 = FSig(수식 글 · da · sp) · 넘친 칸 = SSig(기준 칸) · 값 없는 칸(서식만 · null) = 표지(없는 칸과 값이 같다 - 키는 탭 크기에 든다) · 상수 = 값 그대로(=== 로 형까지).
   // 비교는 칸 raw 와 필드끼리(sigSame) - 수식 글을 이어 붙인 새 글을 만들지 않는다(같은 문서 객체면 글 비교도 같은 글 하나)
   const SIG_N = "\u0000N", SIG_E = "\u0000E";
-  class FSig { constructor(raw) { this.f = raw.f; this.da = !!raw.da; this.sp = raw.sp || null; } }
+  class FSig { constructor(raw) { this.f = raw.f; this.da = !!raw.da; this.sp = raw.sp || null; this.fr = farKept(raw); } }
   class SSig { constructor(raw) { this.sp = raw.sp; } }
   const clock = () => (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now());
   function sigOf(raw) {
@@ -1868,7 +1872,7 @@
   }
   /** 옛 서명 o 와 지금 칸 raw 가 같은가 */
   function sigSame(o, raw) {
-    if (o instanceof FSig) return !!raw && typeof raw === "object" && !!raw.f && raw.f === o.f && !!raw.da === o.da && (raw.sp || null) === o.sp;
+    if (o instanceof FSig) return !!raw && typeof raw === "object" && !!raw.f && raw.f === o.f && !!raw.da === o.da && (raw.sp || null) === o.sp && farKept(raw) === o.fr;
     if (o instanceof SSig) return !!raw && typeof raw === "object" && !raw.f && !!raw.sp && raw.sp === o.sp;
     if (raw && typeof raw === "object" && (raw.f || raw.sp)) return false;
     return sigOf(raw) === o;
@@ -2302,6 +2306,6 @@
   }
   const blank =() => { const sh = { id: "", name: "", cells: {} }; return { c: new Calc({ sheets: [sh] }), sh }; };
   const VOLATILE = ["NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT"];  // 휘발성 함수(엑셀 - 계산할 때마다 다시) 가운데 여기 있는 것. CELL · INFO 는 아직 없다
-  const API = { recalc, forget, retained: () => (KEPT ? KEPT.c : null), cell, link, evalText, evaluator, condEval, shiftRefs, cfOld: false, cfShifted: (src, dr, dc) => { const t = cfTemplate(src); return t ? cfTree(t, dr, dc) : undefined; }, CF_ICON_N, setVba, sheetFn, vba: null, incOff: false, incVerify: false, incStat: null, incInfo: () => INCST, parse, tokenize, formatValue, parseNumberText, FUNCS: Object.keys(FUNCS), VOLATILE, FErr };
+  const API = { recalc, forget, retained: () => (KEPT ? KEPT.c : null), cell, link, evalText, evaluator, condEval, shiftRefs, cfOld: false, cfShifted: (src, dr, dc) => { const t = cfTemplate(src); return t ? cfTree(t, dr, dc) : undefined; }, CF_ICON_N, setVba, sheetFn, vba: null, incOff: false, incVerify: false, incStat: null, incInfo: () => INCST, farKept, parse, tokenize, formatValue, parseNumberText, FUNCS: Object.keys(FUNCS), VOLATILE, FErr };
   if (typeof module === "object" && module.exports) module.exports = API; else root.NexaCalc = API;
 })(typeof window !== "undefined" ? window : globalThis);

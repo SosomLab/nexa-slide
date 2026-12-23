@@ -1,5 +1,30 @@
 # 변경 이력
 
+## 0.26.64 - 2026-12-24 · 잘린 시트의 잘린 칸 참조 수식은 엑셀 값 그대로 - 표지 farRef · 주황 삼각형 · Enter/Tab 으로 같은 글을 확정하면 풀림
+
+- 시트 가져오기: **한도 밖 칸을 참조하는 수식은 가져온 값을 지킨다**(5af8e83 · PG-232 · 0.26.60 알려진 한계 고침) - 5,000행 · 200열 한도로 잘린 시트에서 잘린 칸을 가리키는 수식(`=IP6000` 등)에 엑셀이 계산해 둔 값(`v`)이 있으면 칸에 표지 `farRef`(= 그때 수식 글)를 붙인다(`sheet_import.far_mark` - `refs_beyond` 판정 재사용). 계산기(`sheetcalc.js` `farKept` · `sheet_calc.py` `far_kept`)는 `farRef === f` 이고 `v` 가 있는 칸을 keep 과 같은 길로 다시 계산하지 않고 그 값을 쓴다 - 그 칸을 쓰는 수식 · 넘친 칸도 그 값으로 계산(전에는 열 때 0). 잘린 칸이 하나도 없으면 표지를 지우고 · 전체 가져오기(큰 파일도 전부 가져오기 · `FULL_LIMITS`)는 표지가 없다.
+- **보이는 것**: 표지 칸 왼쪽 위 **주황 삼각형**(`td.far`) + 풍선말 "한도 밖 칸을 참조 - 가져온 값 표시 중 · 제한 없이 다시 가져오면 풀림"(영어 사전 있음 · 메모 · 댓글 풍선말이 먼저).
+- **풀리는 길**: 수식 글이 바뀌면(편집 · 행 넣기로 참조가 옮겨짐 · 복사) 저절로 풀리고 다시 계산한다(`writeBack` 이 낡은 표지를 지움 · `putCell` 이 글이 바뀐 표지를 지움) · **같은 글을 Enter · Tab 으로 확정**해도 푼다(0b99a92 · 607abc8 - 칸 안 편집 `endEdit(sure)` · 입력줄 Enter/Tab · `farAt`) · 다른 칸 누르기 · 초점 잃음 · 화살표 · 탭 전환 · 저장으로 편집이 끝나면 글이 같을 때 아무 일도 하지 않는다(들여다보려 열었다 나가도 값 유지) · Esc 는 그대로 · 푼 것은 **Ctrl+Z 한 단계**(mutate 한 번) · **제한 없이 다시 가져오면** 표지 없이 바른 값. 서식 지우기는 표지를 남기고 · 서식 복사 · 채우기는 표지를 서식으로 옮기지 않는다(`sheetx` · `sheetfill` CONTENT).
+- 저장 필드: 칸 `farRef`(글 - 가져온 수식 글 · `sheet_doc` 검사 = 글만). 다시 가져오기 판정 해시(`server._import_norm`)는 `farRef` 를 뺀다(같은 글로 풀어도 '고친 것' 으로 보지 않음). XLSX 내보내기는 수식 + 가져온 값 그대로(`<f>IP6000</f><v>6000250</v>`).
+- 고침(협업 시나리오가 찾음): 표지 칸에 같은 수식을 다시 입력해도 표지가 풀리지 않던 것 - 같은 글이면 `setInput` 을 부르지 않았다(0b99a92) → 풀기는 Enter · Tab 확정 때만으로 좁힘(607abc8 - 다른 길로 나가면 유지).
+- 렌더 규칙 그대로(render.js · common.py · export_pptx.py 안 건드림 - 시트 계산 · 화면 · 가져오기만).
+- 시험: 새 단위 `sheetfarref`(sheet_farref_check.js 26 → 32 → 36 - 계산 · 배선 정적 + `setInput` 원문을 떼어 실행한 넣기 결정 · `endEdit sure`) · `sheetfarrefpy`(sheet_farref_test.py 17 - far_mark · 메모리 xlsx 작은 한도 잘림 · 안 잘림 · 전체 · sheet_calc 표지 칸) · 시나리오 importnolimit 24 → 35단계(6b4f8ad · 45b424a - 표지 · 주황 삼각형 · 한/영 풍선말 · 의존 수식 = 가져온 값 · 같은 글 Enter → 풀려 다시 계산 · ⓗ 확정 없이 나가면(초점 잃음) 표지 · 값 유지 · ⓘ 입력줄 같은 글 Enter → 풀림 · Ctrl+Z 한 번에 돌아옴 · 열기만 → 다시 가져오기 200 · noLimit 표지 없음 · XLSX 수식 + 값 그대로).
+- 검증: 0.26.63 줄과 같은 묶음(feat/pictone-collab 444646c · 배치 b2667).
+
+## 0.26.63 - 2026-12-24 · 그림 톤 · 효과를 세 편집기에 같게 - 공용 그림 단추(톤 5 · 효과 여섯 · 세기 · 빛 색 · 액자) · 페이지 · 시트 도형 효과
+
+- 세 편집기: **그림 톤 · 효과**(22655f6 · 속성 통일 2단계 · PG-230 '톤') - 공용 `nexa-shape.js` 의 그림(SVG) 단추 `toneRow`(톤) · `effectRow`(효과 + 세기 + 페이지 · 시트는 빛 색 · 액자 색 · 액자 굵기) · `setFx` · `fxPortable` · `fxFocus` · `fxCommands` · `canFx`. 슬라이드는 전의 칸 꼴(`.seg[data-k=tone|effect|effectLevel]`)을 그대로 두고 그림 단추로 · 페이지 · 시트는 `data-ns`.
+- **톤**(`tone` - 슬라이드 그림과 같은 값): 원본 · 흑백(`gray`) · 흐리게(`blur`) · 어둡게(`dim`) · 세피아(`sepia`) 단추 5개(작은 풍경 그림에 그 톤 · 풍선말 = 이름 · '원본' = 키 삭제)를 페이지 그림 개체 · 시트 그림에도. 화면 `page-render.js toneCss`(= render.js TONE · 그림에만 - 잘린 그림은 안쪽 img · 그림자 앞).
+- **그림 효과**(슬라이드와 같은 필드 · 값): 없음 · 둥근 모서리 · **원 모양**(`circle` - 풍선말 · 영어 Circle · 도형 이름 '원'(Ellipse)과 구별) · 부드러운 가장자리 · **액자**(`frame`) · **빛**(`glow`) 여섯 + **효과 세기** 약 · 중 · 강(`effectLevel` 1 · 2 · 3 - 원 밖 · 풍선말 '효과 세기 · 약|중|강' · `aria-pressed`) · 빛 색(`effectColor` · 없으면 기본 `#C8553D`) · 액자 색(`frameColor` · 없으면 흰색) · 액자 굵기(pt)(`frameWidth` - 저장 px · 비우면 수준 기본 약 2.25 · 중 4.5 · 강 7.5pt). **액자가 테두리를 이긴다** - 액자면 테두리 칸 · 메뉴 항목이 없고 테두리 대신 액자 선 + 그림자가 없으면 기본 그림자(슬라이드 규칙).
+- **도형 효과**(페이지 · 시트 닫힌 도형 - 슬라이드 도형과 같은 셋): 없음 · 빛 · 부드러운 가장자리 + 세기 · 빛 색(화면 `shapeFx` - drop-shadow · 마스크). 선 · 화살표 · 차트는 없다.
+- **정리 한 함수**(b5738a0 · `setFx` - 공용 apply 와 슬라이드 setProp 이 같이 씀): 없음 = `effect` · `effectLevel` · `effectColor` · `frameColor` · `frameWidth` 다섯 키 삭제 · 새 효과에 안 맞는 빛 색 · 액자 색 · 두께 삭제(세기는 남김) · 저장된 문서는 편집할 때만 고친다(남은 낡은 필드는 render.js · PPTX 결과를 바꾸지 않음 - 순수 검사). 슬라이드 빛 색 '(없음)' = 키 삭제(전에는 `""` 저장) · 슬라이드 칸 이름 **액자 색** · **액자 굵기(pt)**(`data-k` 그대로).
+- 함께 따라가는 것: 기능 찾기 **그림 톤…**(`picTone`) · **효과…**(`objEffect`)(세 편집기 같은 id - 속성 탭의 그 칸으로 · 잠긴 것 뺌) · 잠기면 단추 꺼짐 · 화면 사이 **복사 · 붙여넣기**에 톤 · 효과(`fxPortable` · 색 토큰은 #RRGGBB 로) · 영어 사전 · **실행 취소** 한 단계. 페이지 · 시트 속성 패널은 번역 범위 밖(PG-172)이라 영어 화면에서도 한국어 그대로(사전 · 기능 찾기만 영어).
+- 내보내기 · 가져오기: DOCX/XLSX 그림 `a:blip` 안 `a:grayscl` · `a:lum` · `a:duotone`(PPTX 와 같은 꼴 · **blur 는 내보내지 않는다** - 확장이 Word/Excel 에서 안전한지 확인 못 함) · `a:glow`(그림자 앞 - DrawingML 차례) · `a:softEdge` · 액자 = `a:ln` + 기본 그림자(`shape_style.pic_fx_xml` · `shape_fx_xml` 공용) / 가져오기 되읽기 = 톤(`tone_from_blip`) · 빛 · 부드러운 가장자리(`fx_of_pic` · DOCX 도형 `fx_of_shape`) · 액자는 테두리 + 그림자로 읽힌다. 저장 검사 `shape_style.check_tone` · `check_effect`(page_doc · sheet_doc - 도형은 glow · softEdge 만 · 톤은 그림만).
+- 톤 · 새 효과가 없는 문서는 전과 같은 바이트(옛 모듈과 DOCX 파트 · XLSX drawing sha 같음).
+- 렌더 규칙 그대로(render.js · common.py · export_pptx.py 안 건드림 - 슬라이드 렌더 · PPTX 같음 · check_parity 같음 · 페이지 · 시트가 슬라이드 값을 따라감).
+- 시험: 새 단위 `pictone`(pic_tone_test.py 24 → 25 - 페이지 · 시트 값 = render.js · export_pptx 원문 · 검사 · DOCX/XLSX 왕복 · 7절 PPTX) · nexa_props_check 19 · 20절(146 → 151) · nexa_shape_check 기대 · effect · docstruct 단위 · 새 시나리오 pictone 52단계(5f033d0 · f05da55 · 3b69b3f - 세 편집기 톤 4 · 효과 · 세기 · 빛 색 · 액자 · 테두리 칸 숨김 · 없음 → 필드 삭제 · 잠금 · 복사 · 명령 · 영어 풍선말 · 실행 취소 · 다시 열기 / 시험 쪽 고침: 페이지 · 시트 메뉴는 '복제' · 한국어 쪽은 `lang=ko` 로 열기(슬라이드 ⑪ 의 `?lang=en` 이 localStorage 에 남음) · ⑪ 페이지 · 시트는 속성 패널이 번역 범위 밖이라 한국어 그대로 + 사전 · 기능 찾기만 영어) · shapecommon ⑥ 슬라이드 효과 select → 그림 단추.
+- 검증(0.26.63 · 0.26.64 묶음 · feat/pictone-collab 444646c): 배치 b2667 - regress same 36(기준 6eb11ce) · parity 같음 · units 17 묶음 전부 통과(nexaprops 151/151) · 시나리오 50 전부 OK · quick 51/51(out/verify/20261224-044930) · full 162/163(out/verify/20261224-045250 · 실패 = editor 묶음 common_test '시트 덱 탭 줄 끌기' 1단계 - 단독 재실행 OK 192.7초 · 실제 끌기 흔들림으로 판단 · 0.26.62 full 에선 통과).
+
 ## 0.26.62 - 2026-12-24 · 선 모양 · 화살촉을 세 편집기에 같게 - 공용 그림 단추(무늬 8종 · 화살촉 6종 × 3크기) · 탭 이름 바꾸기가 개체 링크도 고침
 
 - 세 편집기: **선 모양 · 화살촉**(445a690 · 속성 통일 2단계 · PG-230 '선 모양') - 공용 `nexa-shape.js` 의 그림(SVG) 단추 `dashRow`(선 모양) · `arrowRow`(화살촉) · `arrowOf` · `setArrow` · `swapEnds` · `endsOf` · `lineFocus` · `lineCommands`. 슬라이드 선 칸의 선 모양 · 화살촉 고르기(select)도 같은 공용 칸으로(슬라이드 고유 칸은 선 경로만 남김) · 어댑터 `toShape`/`fromShape` 가 `head` · `arrowStart` · `arrowEnd` 를 넘긴다.

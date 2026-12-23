@@ -92,9 +92,11 @@
   const cellObj = (sh, k) => { const v = sh.cells[k]; return v == null ? {} : typeof v === "object" ? v : { v }; };
   function putCell(sh, k, o) {
     const x = {}; for (const [kk, vv] of Object.entries(o)) if (vv !== undefined && vv !== null && vv !== "" && (vv !== false || kk === "v" || o.s)) x[kk] = vv;  // 서식 끔(false)은 키를 지운다 - 값 FALSE·스타일(s)을 덮는 false 는 남긴다
+    if (x.farRef !== undefined && x.farRef !== x.f) delete x.farRef;  // 한도 밖 참조 표지(PG-232)는 가져온 수식 글 그대로일 때만 - 글이 바뀌었으면 지운다
     const ks = Object.keys(x);
     if (!ks.length) delete sh.cells[k]; else if (ks.length === 1 && ks[0] === "v") sh.cells[k] = x.v; else sh.cells[k] = x;
   }
+  const farAt = (sh, k) => !!(window.NexaCalc && NexaCalc.farKept && NexaCalc.farKept(sh.cells[k]));  // 한도 밖 참조 표지(PG-232) 칸 - 같은 글을 다시 넣어도 넣기를 태워 표지를 푼다(endEdit · 입력줄)
   const cellVal = (sh, k) => { const v = sh.cells[k]; return v == null ? null : typeof v === "object" ? (v.v === undefined ? null : v.v) : v; };
 
   function normSheet(sh, i) {
@@ -130,6 +132,7 @@
   // ---------------------------------------------------------------- 수식 - 토큰 → 구문 트리 → 계산. 사칙연산·^·&·비교·%, 셀·범위 참조(다른 탭: 이름!A1), 함수
   const ERR = ["#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#NULL!", "#SPILL!", "#CALC!"];
   // 오류 칸 뜻 - 칸에 마우스를 올리면 한 줄로(메모가 있으면 메모)
+  const FAR_TIP = () => { const s = "한도 밖 칸을 참조 - 가져온 값 표시 중 · 제한 없이 다시 가져오면 풀림"; return window.I18N ? I18N.t(s) : s; };  // 표지 farRef 칸의 풍선말(PG-232 - 격자는 번역 범위 밖이라 직접)
   const ERR_WHY = { "#DIV/0!": "0 으로 나눴습니다", "#VALUE!": "값의 종류가 맞지 않습니다(글을 숫자로 계산하는 등)", "#REF!": "가리키는 칸이 없어졌거나 순환 참조입니다",
     "#NAME?": "모르는 함수나 이름입니다", "#NUM!": "숫자가 계산할 수 있는 범위를 벗어났습니다", "#N/A": "찾는 값이 없습니다", "#NULL!": "두 범위가 겹치지 않습니다",
     "#SPILL!": "넘칠 자리에 다른 값이 있습니다", "#CALC!": "결과가 비었거나 계산할 수 없는 배열입니다" };
@@ -469,7 +472,7 @@
   }
   /** 셀에 글을 넣는다(서식은 남긴다) */
   function setInput(sh, k, text) {
-    const o = { ...cellObj(sh, k) }; delete o.f; delete o.v; delete o.sp;  // 넘친 칸(sp)에 쓰면 내 값 - 동적 배열은 #SPILL! 이 된다
+    const o = { ...cellObj(sh, k) }; delete o.f; delete o.v; delete o.sp; delete o.farRef;  // 넘친 칸(sp)에 쓰면 내 값 - 동적 배열은 #SPILL! 이 된다 · 직접 고치면 한도 밖 참조 표지(PG-232)도 푼다(같은 글을 다시 넣어도)
     if (text === "" || text == null) { /* 값 지움 */ }
     else if (text[0] === "=" && text.length > 1) o.f = text;
     else if (text[0] === "'") o.v = text.slice(1);
@@ -1195,6 +1198,8 @@
         if (fz.r && r === fz.r - 1) cls.push("fzr"); if (fz.c && c === fz.c - 1) cls.push("fzc");
         if (err) cls.push("err");
         if (o.note) cls.push("nt");  // 메모 - 오른쪽 위 빨간 삼각형(엑셀과 같다)
+        const far = window.NexaCalc && NexaCalc.farKept && NexaCalc.farKept(raw);  // 가져오기 한도 밖 칸을 참조 - 가져온 값 그대로(PG-232) · 왼쪽 위 주황 삼각형
+        if (far) cls.push("far");
         const cmt = SC.cmOf(raw);  // 댓글(스레드 - 공용 nexa-comments.js) - 오른쪽 위 보라 표지(메모와 구분 · 해결된 것은 '해결된 댓글 보기' 때만)
         if (cmt) cls.push(cmt.resolved ? "cm cmd" : "cm");
         const hl = o.link || (o.f && !err && HL_RE.test(o.f));
@@ -1212,7 +1217,7 @@
         { const shs = [cf && cf.cfBd ? `inset 0 0 0 1px ${cf.cfBd}` : "", tbs && tbs.tbB ? `inset 0 -1px 0 ${tbs.tbB}` : "", tbs && tbs.tbT ? `inset 0 1px 0 ${tbs.tbT}` : ""].filter(Boolean); if (shs.length) extra.push(`box-shadow:${shs.join(",")}`); }  // 조건부 서식 테두리 · 표 머리 아래 선 · 요약 위 선
         if (cf && cf.cfBar) { const B = cf.cfBar, a = (B.a * 100).toFixed(2), b = (B.b * 100).toFixed(2), end = B.solid ? B.c : `${B.c}22`; cfBar = `;background-image:linear-gradient(90deg,transparent ${a}%,${B.c} ${a}%,${end} ${b}%,transparent ${b}%);background-repeat:no-repeat;background-size:100% 76%;background-position:center`; }
         if (cf && cf.cfIcon && window.NexaSheetX && NexaSheetX.cfIcon) { const [gl, gc] = NexaSheetX.cfIcon(cf.cfIcon); cfIco = `<i class="cfi" style="color:${gc};margin-right:${kind === "num" || o.align === "right" ? "auto" : "3px"}">${gl}</i>`; if (cf.cfIcon.only) txt3 = ""; }
-        h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : cmt ? ` title="${esc("댓글 · " + SC.tip(cmt))}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ` title="${esc(o.link ? (o.linkTip || o.link) + " - Ctrl+클릭 = 링크로 이동" : "Ctrl+클릭 = 링크로 이동")}"` : ""}>`
+        h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : cmt ? ` title="${esc("댓글 · " + SC.tip(cmt))}"` : far ? ` title="${esc(FAR_TIP())}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ` title="${esc(o.link ? (o.linkTip || o.link) + " - Ctrl+클릭 = 링크로 이동" : "Ctrl+클릭 = 링크로 이동")}"` : ""}>`
           + `<div class="cv${o.wrap || o.align === "justify" || o.align === "distributed" ? " wrap" : ""}" style="height:${hh - 1}px;${cvS2}${ovS}${lhS}${cfBar}">${cfIco}<span${spS && !(slc != null && slc !== c) ? ` style="${spS}"` : ""}>${runsHtml(o, txt3, slc != null)}</span></div></td>`);
       }
       h.push("</tr>");
@@ -1342,11 +1347,11 @@
       if (d.type === "chart") {  // 차트 = 화면의 SVG 를 실어 받는 화면이 붙일 때 그림으로(슬라이드 차트 복사와 같은 길 - NexaClip.chartSvg · svgPics)
         let svg = null; try { svg = NexaClip.chartSvg ? NexaClip.chartSvg(im.innerHTML) : null; } catch (e) { svg = null; }
         out.push({ kind: "other", ...base, label: "chart", ...(svg ? { svg } : {}) });
-      } else if (d.type !== "shape") out.push({ kind: "image", ...base, ...(NexaClip.rotNorm(d.rot) ? { rot: NexaClip.rotNorm(d.rot) } : {}), src: d.src, url: absUrl(d.src), ...(d.crop ? { crop: d.crop } : {}), ...(typeof d.opacity === "number" ? { opacity: d.opacity } : {}), ...(d.alt ? { alt: d.alt } : {}) });
+      } else if (d.type !== "shape") out.push({ kind: "image", ...base, ...(NexaClip.rotNorm(d.rot) ? { rot: NexaClip.rotNorm(d.rot) } : {}), src: d.src, url: absUrl(d.src), ...(d.crop ? { crop: d.crop } : {}), ...(typeof d.opacity === "number" ? { opacity: d.opacity } : {}), ...(d.alt ? { alt: d.alt } : {}), ...NexaShape.fxPortable(d, "image") });  // 톤 · 효과(0.26.63)
       else if (["rect", "round", "ellipse", "line", "arrow"].includes(d.shape)) {
         const rot = SHAPE_LINES.includes(d.shape) ? 0 : NexaClip.rotNorm(d.rot);  // 회전(F6 - 선 · 화살표는 끝점으로 · 그림도 0.26.59 부터 위에서 싣는다)
         out.push({ kind: "shape", ...base, ...(rot ? { rot } : {}), shape: d.shape, ...(typeof d.fill === "string" && d.fill ? { fill: d.fill } : {}), line: d.line === null ? null : { c: (d.line && d.line.c) || "#333333", w: d.line && typeof d.line.w === "number" ? d.line.w : 1, ...(d.line && d.line.dash ? { dash: d.line.dash } : {}) },
-          ...(d.flip ? { flip: true } : {}), ...(d.head ? { head: d.head } : {}), ...NexaShape.endsOf(d), ...(d.text ? { text: String(d.text) } : {}) });
+          ...(d.flip ? { flip: true } : {}), ...(d.head ? { head: d.head } : {}), ...NexaShape.endsOf(d), ...(d.text ? { text: String(d.text) } : {}), ...NexaShape.fxPortable(d, "shape") });  // 도형 효과(0.26.63 - 선은 fxPortable 이 거른다)
       } else out.push({ kind: "other", ...base, label: d.shape || d.type });
     }
     const b = NexaClip.bounds(out); return out.map((it) => ({ ...it, x: it.x - b.x, y: it.y - b.y }));
@@ -1372,11 +1377,11 @@
         let id = (it.kind === "image" ? "pic" : "shape") + stamp + i; while (have.has(id)) id += "x"; have.add(id);
         const g = { id, at, dx: Math.round(4 + (it.x - b.x) * k + d0), dy: Math.round(4 + (it.y - b.y) * k + d0), w: Math.round(it.w * k), h: Math.round(it.h * k) };
         let d;
-        if (it.kind === "image") d = { type: "image", ...g, ...(NexaClip.rotNorm(it.rot) ? { rot: NexaClip.rotNorm(it.rot) } : {}), src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}) };
+        if (it.kind === "image") d = { type: "image", ...g, ...(NexaClip.rotNorm(it.rot) ? { rot: NexaClip.rotNorm(it.rot) } : {}), src: it.src, ...(it.crop ? { crop: it.crop } : {}), ...(typeof it.opacity === "number" ? { opacity: it.opacity } : {}), ...(it.alt ? { alt: it.alt } : {}), ...NexaShape.fxPortable(it, "image") };  // 톤 · 효과(0.26.63)
         else if (it.kind === "shape") {
           const ln = SHAPE_LINES.includes(it.shape);
           d = { type: "shape", ...g, shape: SHAPE_KINDS.includes(it.shape) ? it.shape : "rect", ...(it.fill && !ln ? { fill: it.fill } : {}), ...(it.line === null ? { line: null } : it.line ? { line: it.line } : {}), ...(ln && it.flip ? { flip: true } : {}), ...(ln && it.head ? { head: it.head } : {}), ...(ln ? NexaShape.endsOf(it) : {}),
-            ...(it.text && !ln ? { text: it.text } : {}), ...(it.rot && !ln ? { rot: it.rot } : {}) };  // 회전(F6 - 도형 · 글 상자 · 그림(0.26.59 - 전에는 시트가 그림 회전을 못 그려 버렸다) · 선은 끝점으로)
+            ...(it.text && !ln ? { text: it.text } : {}), ...(it.rot && !ln ? { rot: it.rot } : {}), ...(ln ? {} : NexaShape.fxPortable(it, "shape")) };  // 회전(F6 - 도형 · 글 상자 · 그림(0.26.59 - 전에는 시트가 그림 회전을 못 그려 버렸다) · 선은 끝점으로)
           if (ln && !d.w && !d.h) d.w = 1;
         } else d = { type: "shape", ...g, shape: "rect", line: null, text: it.text || "", ...(it.rot ? { rot: it.rot } : {}) };  // 글 상자 - 테두리 · 채움 없는 사각형에 글
         sh.drawings.push(d); out.push(id);
@@ -1622,8 +1627,9 @@
     if (lined) for (const k of ["arrowStart", "arrowEnd"]) if (d[k] && typeof d[k] === "object") o[k] = d[k];  // 화살촉 종류 · 크기(0.26.62 - 페이지 · 슬라이드와 같은 필드)
     if (typeof d.radius === "number") o.radius = d.radius * PX_MM;
     let svg = window.NexaPage ? NexaPage.objectSvg(o, {}) : "";
-    const shf = d.shadow && window.NexaPage ? NexaPage.shadowCss(d.shadow) : "";  // 그림자 - 페이지 개체와 같은 공용 규칙(true = 전과 같은 고정 값 · 객체 = {blur, dx, dy, color, alpha} px)
-    svg = svg.replace(/^<svg /, '<svg preserveAspectRatio="none" ' + (shf ? `style="filter:${esc(shf)}" ` : ""));
+    const sfx = !lined && d.effect && window.NexaPage && NexaPage.shapeFx ? NexaPage.shapeFx(d) : { filter: "", css: "" };  // 도형 효과(빛 · 부드러운 가장자리 - 0.26.63 · 페이지 도형과 같은 공용 규칙)
+    const shf = [d.shadow && window.NexaPage ? NexaPage.shadowCss(d.shadow) : "", sfx.filter].filter(Boolean).join(" ");  // 그림자 - 페이지 개체와 같은 공용 규칙(true = 전과 같은 고정 값 · 객체 = {blur, dx, dy, color, alpha} px)
+    svg = svg.replace(/^<svg /, '<svg preserveAspectRatio="none" ' + (shf || sfx.css ? `style="${shf ? "filter:" + esc(shf) : ""}${shf && sfx.css ? ";" : ""}${esc(sfx.css)}" ` : ""));
     if (lined) {  // 선·화살표 - SVG 를 사방으로 여유(선 굵기의 4배 · 적어도 12px)를 둔 상자로 그린다: 높이·폭이 0 이어도 뷰포트가 0 이 아니게(0 이면 Chrome 이 안 그린다). 좌표는 그대로
       const lw = d.line && typeof d.line.w === "number" ? d.line.w : 1, pp = Math.max(12, Math.ceil(lw * 96 / 72 * 4)), pm = pp * PX_MM, r3 = (v) => Math.round(v * 1000) / 1000;
       svg = svg.replace(/^<svg [^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r3(-pm)} ${r3(-pm)} ${r3(w * PX_MM + 2 * pm)} ${r3(h * PX_MM + 2 * pm)}" aria-hidden="true" style="left:${-pp}px;top:${-pp}px;width:${w + 2 * pp}px;height:${h + 2 * pp}px">`);
@@ -1674,13 +1680,15 @@
       const src = assetUrl(d.src); if (!src) continue;
       const id = drawId(d, i);
       const ishf = d.shadow && window.NexaPage ? NexaPage.shadowCss(d.shadow) : "";  // 그림 그림자 - 도형·페이지 그림 개체와 같은 공용 규칙
+      const itone = d.tone && window.NexaPage && NexaPage.toneCss ? NexaPage.toneCss(d) : "";  // 그림 톤(0.26.63 - 페이지 그림 개체와 같은 공용 규칙 · 그림에만: 잘린 그림은 안쪽 img · 아니면 상자 filter 의 그림자 앞)
       const ifx = d.effect && window.NexaPage && NexaPage.effectCss ? NexaPage.effectCss(d) : "";  // 그림 효과(둥근 모서리 · 원 · 부드러운 가장자리) - 페이지 그림 개체와 같은 공용 규칙
       const icrop = d.crop && window.NexaPage && NexaPage.cropImgCss ? NexaPage.cropImgCss(d) : "";  // 그림 자르기 - 페이지 그림 개체와 같은 공용 규칙(안쪽 img 를 키워 상자 밖은 감춘다)
       const irot = typeof d.rot === "number" && d.rot % 360 ? d.rot : 0;  // 그림 회전(도 · 시계 방향 · 0.26.59) - 도형 shapeHtml 과 같은 규칙
       const iop = typeof d.opacity === "number" && d.opacity >= 0 && d.opacity < 1 ? Math.round(d.opacity * 100) / 100 : null;  // 그림 투명도 - 페이지 그림 개체와 같은 뜻(1 · 없음 = 불투명 · 상자에 붙여 잘린 결과 · 테두리 · 그림자까지 같이)
-      const ibox = `left:${x}px;top:${y}px;width:${+d.w || 120}px;height:${+d.h || 60}px${d.border && window.NexaPage ? ";" + esc(NexaPage.borderCss(d.border, {}, "px")) : ""}${ifx ? ";" + esc(ifx) : ""}${ishf ? ";filter:" + esc(ishf) : ""}${iop !== null ? ";opacity:" + iop : ""}${drwXf(irot, d) ? `;transform:${drwXf(irot, d)}` : ""}`;  // 회전 · 뒤집기 - 도형과 같은 차례(drwXf)
+      const ifl = [icrop ? "" : itone, ishf].filter(Boolean).join(" ");
+      const ibox = `left:${x}px;top:${y}px;width:${+d.w || 120}px;height:${+d.h || 60}px${d.border && d.effect !== "frame" && window.NexaPage ? ";" + esc(NexaPage.borderCss(d.border, {}, "px")) : ""}${ifx ? ";" + esc(ifx) : ""}${ifl ? ";filter:" + esc(ifl) : ""}${iop !== null ? ";opacity:" + iop : ""}${drwXf(irot, d) ? `;transform:${drwXf(irot, d)}` : ""}`;  // 회전 · 뒤집기 - 도형과 같은 차례(drwXf)
       const ilk = drawLink(d), ititle = `그림 ${esc(id)} - ${ilk ? esc(NexaShape.linkTip(ilk)) + " · 누르면 고르기(Shift = 여럿)" : "누르면 고르기(Ctrl·Shift = 여럿)"} · 요청 대상`, irs = (irot ? ` data-rot="${irot}"` : "") + (ilk ? ` data-link="${esc(ilk)}"` : "");  // 개체 링크(0.26.61 - 도형과 같은 data-link · 풍선말)  // 회전 = 상자째(도형과 같은 data-rot · 손잡이 상자도 drawHandles 가 같이 돌린다)
-      if (icrop) out.push(`<div class="drw crop" data-did="${esc(id)}"${irs} title="${ititle}" style="${ibox};overflow:hidden"><img src="${esc(src)}" alt="${esc(d.alt || id)}" draggable="false" style="${esc(icrop)};pointer-events:none"></div>`);  // 잘린 그림 - 상자(div.drw)에 테두리 · 효과 · 그림자 · 안쪽 img 만 fill
+      if (icrop) out.push(`<div class="drw crop" data-did="${esc(id)}"${irs} title="${ititle}" style="${ibox};overflow:hidden"><img src="${esc(src)}" alt="${esc(d.alt || id)}" draggable="false" style="${esc(icrop)}${itone ? ";filter:" + esc(itone) : ""};pointer-events:none"></div>`);  // 잘린 그림 - 상자(div.drw)에 테두리 · 효과 · 그림자 · 안쪽 img 만 fill
       else out.push(`<img class="drw" data-did="${esc(id)}"${irs} src="${esc(src)}" alt="${esc(d.alt || id)}" title="${ititle}" draggable="false" style="${ibox}">`);  // 그림 테두리 - 페이지 그림 개체와 같은 공용 규칙(상자 안쪽 · 1pt = 96/72px)
     }
     const box = $("#draws");
@@ -2017,11 +2025,11 @@
     focusGrid(); const n = e.value.length; e.setSelectionRange(n, n);
     placeEditor(); $("#fxIn").value = e.value;
   }
-  function endEdit(commit) {
+  function endEdit(commit, sure) {  // sure = Enter · Tab 으로 확정 - 글이 같아도 한도 밖 참조 표지(PG-232) 칸이면 넣어 표지를 푼다(다른 칸 누르기 · 초점 잃음 · 화살표 · 탭 전환 · 저장은 표지 유지)
     if (!S.edit) return;
     const e = ED(), { r, c, orig } = S.edit, text = commit && e.value !== orig ? typedText(e.value) : e.value;  // 고친 글만(그대로 Enter 한 옛 글 칸은 건드리지 않는다)
     S.edit = null; e.classList.remove("on"); e.value = ""; fmlHl();
-    if (commit && text !== orig) { mutate(() => { const sh = sheet(); setInput(sh, key(r, c), text); growSize(sh, r, c); if (window.NexaSheetX && NexaSheetX.tableGrow) NexaSheetX.tableGrow(sh, r, c, text); }); dvAfter(r, c, text); }
+    if (commit && (text !== orig || (sure && farAt(sheet(), key(r, c))))) { mutate(() => { const sh = sheet(); setInput(sh, key(r, c), text); growSize(sh, r, c); if (window.NexaSheetX && NexaSheetX.tableGrow) NexaSheetX.tableGrow(sh, r, c, text); }); dvAfter(r, c, text); }
     else renderSel();
   }
   /** 넣은 값이 데이터 유효성에 맞지 않으면(sheetx.js dvVerdict) - 중지 = 되돌리고 그 칸을 다시 고치게 · 경고 = 계속할지 묻고 아니면 되돌림 · 정보 = 알리기만 */
@@ -2263,8 +2271,8 @@
     if (S.edit) {
       if (e.key === "Escape") { e.preventDefault(); endEdit(false); return; }
       if (e.key === "Enter" && e.altKey) { e.preventDefault(); insertRef("\n"); return; }
-      if (e.key === "Enter") { e.preventDefault(); endEdit(true); advance(e.shiftKey ? -1 : 1, 0); return; }
-      if (e.key === "Tab") { e.preventDefault(); endEdit(true); advance(0, e.shiftKey ? -1 : 1); return; }
+      if (e.key === "Enter") { e.preventDefault(); endEdit(true, true); advance(e.shiftKey ? -1 : 1, 0); return; }
+      if (e.key === "Tab") { e.preventDefault(); endEdit(true, true); advance(0, e.shiftKey ? -1 : 1); return; }
       if (e.key.startsWith("Arrow") && !ctrl && pointKey(e)) return;  // 수식의 참조 자리 - 화살표로 칸을 골라 참조(Excel point)
       if (e.key === "F4" && !ctrl && !e.altKey) { e.preventDefault(); pointF4(ED()); return; }  // 참조 절대/상대 순환
       if (S.edit.mode === "enter" && e.key.startsWith("Arrow")) {
@@ -3665,6 +3673,7 @@
     return [...ins, ...cmds, ...NexaShape.alignCommands({ ...sheetAlignOpt(), group: "개체" }),
       NexaShape.lockCommand({ n: lkIds.length, on: lkIds.length > 0 && lkIds.every(drawLocked), run: () => drawLock() }),
       ...NexaShape.lineCommands({ nDash: lkIds.filter((x) => { const d = drawOf(x); return d && d.type === "shape" && !drawLocked(x); }).length, nArrow: lkIds.filter((x) => { const d = drawOf(x); return d && d.type === "shape" && NexaShape.isLine(d) && !drawLocked(x); }).length, run: (w) => { document.body.classList.remove("noside"); if (window.NexaSheetSide) { NexaSheetSide.showTab("props"); NexaSheetSide.renderProps(true); } NexaShape.lineFocus($("#sp-props"), w); } }),  // 선 모양… · 화살촉…(0.26.62 - 세 편집기 같은 id lineDash · arrowHeads)
+      ...NexaShape.fxCommands({ nTone: lkIds.filter((x) => { const d = drawOf(x); return d && (d.type || "image") === "image" && !drawLocked(x); }).length, nFx: lkIds.filter((x) => { const d = drawOf(x); return d && ((d.type || "image") === "image" || (d.type === "shape" && NexaShape.canFx(d))) && !drawLocked(x); }).length, run: (w) => { document.body.classList.remove("noside"); if (window.NexaSheetSide) { NexaSheetSide.showTab("props"); NexaSheetSide.renderProps(true); } NexaShape.fxFocus($("#sp-props"), w); } }),  // 그림 톤… · 효과…(0.26.63 - 세 편집기 같은 id picTone · objEffect)
       NexaShape.linkCommand({ n: lkIds.length === 1 && NexaShape.canLink(drawOf(lkIds[0])) && !drawLocked(lkIds[0]) ? 1 : 0, run: () => { document.body.classList.remove("noside"); if (window.NexaSheetSide) { NexaSheetSide.showTab("props"); NexaSheetSide.renderProps(true); } NexaShape.linkFocus($("#sp-props")); } }),  // 개체 링크…(0.26.61 - 세 편집기 같은 id objLink · 하나 고른 그림 · 도형 · 속성 탭의 링크 칸으로)
       ...NexaShape.flipCommands({ n: lkIds.length && flipIds().length, run: (k) => drawFlip(k) })];  // 뒤집기(0.26.59 - 세 편집기 같은 id flipH · flipV) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 하나만 고르면 흐리게)
   }
@@ -4226,7 +4235,7 @@
       { label: "붙여넣기", key: "Ctrl+V", act: menuPaste },  // Ctrl+V 와 같은 길(PG-178 - 전에는 readText 로 글만)
       { label: "내용 지우기", key: "Delete", act: () => clearRange(g) },
       { label: "셀 서식…", key: "Ctrl+1", act: formatDialog },
-      { label: "서식 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = cellObj(sh, k); putCell(sh, k, { v: o.v, f: o.f, cm: o.cm, link: o.link, linkTip: o.linkTip }); }); }) },  // 댓글 · 링크는 남긴다(엑셀과 같다)
+      { label: "서식 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = cellObj(sh, k); putCell(sh, k, { v: o.v, f: o.f, farRef: o.farRef, cm: o.cm, link: o.link, linkTip: o.linkTip }); }); }) },  // 댓글 · 링크 · 한도 밖 참조 표지는 남긴다(엑셀과 같다)
       { label: cellObj(sheet(), key(S.cur.r, S.cur.c)).link ? "링크 고치기…" : "링크…", key: "Ctrl+K", act: insertLink },
       "-",
       ...(CMT ? [CMT.menuItem()] : []),  // 새 댓글(공용 nexa-comments.js - 세 화면 같은 항목 · 댓글이 있는 칸이면 그 스레드로)
@@ -4375,7 +4384,7 @@
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault(); const v = fx.value, k = key(S.cur.r, S.cur.c), tv = v !== rawText(sheet(), k) ? typedText(v) : v;
         if (S.edit) { S.edit = null; ED().classList.remove("on"); ED().value = ""; }
-        if (tv !== rawText(sheet(), k)) { const r0 = S.cur.r, c0 = S.cur.c; mutate(() => setInput(sheet(), k, tv)); dvAfter(r0, c0, tv); }  // 입력줄에서 넣어도 데이터 유효성(칸 안 편집의 endEdit 와 같다 - 전에는 입력줄 경로만 검사가 빠졌다)
+        if (tv !== rawText(sheet(), k) || farAt(sheet(), k)) { const r0 = S.cur.r, c0 = S.cur.c; mutate(() => setInput(sheet(), k, tv)); dvAfter(r0, c0, tv); }  // 입력줄에서 넣어도 데이터 유효성(칸 안 편집의 endEdit 와 같다 - 전에는 입력줄 경로만 검사가 빠졌다)
         focusGrid(); if (e.key === "Enter") advance(e.shiftKey ? -1 : 1, 0); else advance(0, e.shiftKey ? -1 : 1);
       }
       if (e.key === "Escape") { e.preventDefault(); if (S.edit) endEdit(false); fx.value = rawText(sheet(), key(S.cur.r, S.cur.c)); fx.blur(); focusGrid(); fmlHl(); }  // 참조 표시도 바로 걷는다(초점이 이미 격자에 있으면 blur 가 오지 않는다)

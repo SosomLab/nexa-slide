@@ -602,7 +602,7 @@ def _object(o, ctx):
     if shape in ("rect", "round") and "radius" in o:
         adj = int(min(50000, max(0, float(o["radius"]) / max(0.01, min(o["w"], o["h"])) * 100000)))
         prst, av = ("roundRect", f'<a:avLst><a:gd name="adj" fmla="val {adj}"/></a:avLst>') if adj > 0 else ("rect", "<a:avLst/>")
-    shadow = shape_style.shadow_xml(o.get("shadow")) if not lined else ""  # true = 전과 같은 고정 글 · 객체 = {blur, dx, dy, color, alpha}(px - shape_style)
+    shadow = shape_style.shape_fx_xml(o) if not lined else ""  # 그림자(true = 전과 같은 고정 글 · 객체 = {blur, dx, dy, color, alpha} px) + 도형 효과(glow · softEdge - 0.26.63 · 없으면 전과 같은 글)
     dp = _docpr(o, ctx, f'id="{ctx.pic}" name="Shape {ctx.pic}"')  # 개체 링크(0.26.61)가 있으면 안에 a:hlinkClick
     return (f'<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{251658240 + ctx.pic}" behindDoc="{1 if o.get("z") == "behind" else 0}" locked="0" layoutInCell="1" allowOverlap="1">'
             f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="{"column" if para else "page"}"><wp:posOffset>{int(o["x"] * EMU)}</wp:posOffset></wp:positionH>'
@@ -643,14 +643,13 @@ def _object_image(o, ctx):
     rot = round(float(o.get("rot", 0)) % 360 * 60000)
     xattr = (f' rot="{rot}"' if rot else "") + _flip_attrs(o)  # 뒤집기(0.26.59) - 도형과 같은 속성(둘러싸기 상자는 뒤집기와 무관)
     ee = rot_effect_extent(o["w"], o["h"], rot / 60000) if rot else (0, 0)  # 돌린 외곽 상자만큼 둘러싸기 상자를 넓힌다(돌리지 않은 그림은 0 - 전과 같은 글)
-    amt = shape_style.alpha_mod_xml(o)  # 그림 투명도 - a:blip 안 a:alphaModFix(시트 XLSX 그림과 같은 글) · 없거나 1 이면 ""
+    amt = shape_style.blip_fx_xml(o)  # 그림 투명도(a:alphaModFix) + 톤(0.26.63 - a:grayscl · a:lum · a:duotone · blur 는 내보내지 않는다) - a:blip 안(시트 XLSX 그림과 같은 글) · 없으면 ""
     # 그림자 + 그림 효과 - 도형과 같은 그림자(shape_style.shadow_xml) 뒤에 부드러운 가장자리(a:softEdge) · 둥근 모서리 · 원은 prstGeom(슬라이드 그림 export_pptx.apply_effect 와 같은 값 ·
     #   수준 px 는 슬라이드와 같은 px(96dpi) - 개체 크기 mm 를 px 로 바꿔 adj 를 낸다) · 효과가 없으면 전과 같은 글
     eff, elv = o.get("effect"), o.get("effectLevel")
-    shadow = shape_style.effects_xml(o.get("shadow"), eff, elv)
     geom = shape_style.effect_geom_xml(eff, elv, float(o["w"]) * 96 / 25.4, float(o["h"]) * 96 / 25.4) or '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
-    bd = o.get("border")  # 그림 테두리 - 도형 선(_object)과 같은 a:ln(굵기 pt × 12700 · 색 · 투명도 · 점선) · 없으면 넣지 않는다 · 시트 XLSX 그림과 같은 조립(shape_style.line_xml)
-    line = shape_style.line_xml(bd, ctx.color_alpha) if isinstance(bd, dict) else ""
+    # 그림 테두리(도형 선과 같은 a:ln - 굵기 pt × 12700 · 색 · 투명도 · 점선 · 없으면 넣지 않는다) + 그림자 + 효과(빛 a:glow · 액자 = 테두리 대신 액자 선 + 기본 그림자 - 0.26.63) - 시트 XLSX 그림과 같은 조립(shape_style.pic_fx_xml)
+    line, shadow = shape_style.pic_fx_xml(o, ctx.color_alpha), ""
     dp = _docpr(o, ctx, f'id="{ctx.pic}" name="Picture {ctx.pic}" descr="{alt}"')  # 개체 링크(0.26.61)가 있으면 안에 a:hlinkClick
     crop = shape_style.src_rect_xml(o)  # 그림 자르기 - blipFill 의 a:blip 뒤 · a:stretch 앞에 a:srcRect(슬라이드 export_pptx.do_image 의 crop 과 같은 뜻) · 없으면 "" (전과 같은 글)
     return (f'<w:r><w:drawing><wp:anchor distT="{dist[0]}" distB="{dist[1]}" distL="{dist[2]}" distR="{dist[3]}" simplePos="0" relativeHeight="{251658240 + ctx.pic}" behindDoc="{1 if o.get("z") == "behind" else 0}" locked="0" layoutInCell="1" allowOverlap="1">'

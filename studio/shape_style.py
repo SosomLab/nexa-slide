@@ -14,8 +14,17 @@
         단위 = px(96dpi) · true 와 빠진 키 = 기본값(blur 6 · dx 2 · dy 3 · #000000 · 0.3) · 색 토큰은 받지 않는다
 
 그림 효과(effect · effectLevel) 표기 - 슬라이드 그림과 같은 이름 · 같은 값(render.js effectCss · export_pptx.apply_effect · page-render.js effectCss · nexa-shape.js 효과 칸):
-    effect: "round"(둥근 모서리) | "circle"(원) | "softEdge"(부드러운 가장자리) · effectLevel: 1 | 2 | 3(없으면 2 · circle 은 쓰지 않는다)
-        수준별 px(96dpi) = round 8/16/32 · softEdge 6/12/24 - 페이지 · 시트 그림만(도형은 거절 · 슬라이드의 frame · glow 는 페이지 · 시트에 없다)
+    effect: "round"(둥근 모서리) | "circle"(원) | "softEdge"(부드러운 가장자리) | "frame"(액자) | "glow"(빛) · effectLevel: 1 | 2 | 3(없으면 2 · circle 은 쓰지 않는다)
+        수준별 px(96dpi) = round 8/16/32 · softEdge 6/12/24 · frame 3/6/10 · glow 8/16/24(export_pptx.EFFECT_PX 와 같다)
+        effectColor: "#RRGGBB"(빛 색 · 없으면 GLOW_DEF) · frameColor: "#RRGGBB"(액자 색 · 없으면 흰색) · frameWidth: px(액자 두께 0 < w ≤ 40 · 없으면 수준 px)
+        - 0.26.63 부터 frame · glow 도 페이지 · 시트 그림에(슬라이드와 같은 필드). 액자면 테두리(border)는 쓰지 않는다(슬라이드 규칙 - 액자가 이긴다) ·
+          그림자가 없으면 액자 기본 그림자(FRAME_SHADOW). 페이지 · 시트는 색 토큰을 받지 않는다(#RRGGBB 만 - 그림자 색과 같다)
+    도형 효과(0.26.63 - 슬라이드 도형과 같다): effect "glow" | "softEdge" · effectLevel · effectColor - 닫힌 도형만(선 · 화살표 거절 · frame · round · circle 은 그림만)
+
+그림 톤(tone · 0.26.63) 표기 - 슬라이드 그림과 같다(render.js elImage TONE · export_pptx.do_image):
+    tone: "gray"(흑백) | "blur"(흐리게) | "dim"(어둡게) | "sepia"(세피아) · 키 없음 = 원본 - 페이지 · 시트 그림만
+        a:blip 안 gray = a:grayscl · dim = a:lum bright -50000 · sepia = a:grayscl + a:duotone(2B1D0E · F3E6CF) - PPTX 와 같은 꼴(tone_xml).
+        blur 는 내보내지 않는다(PPTX 는 a14:artisticBlur 확장을 쓰지만 Word · Excel 에서 같은 확장이 파일을 깨지 않는지 확인하지 못했다 - 화면 · 저장만)
 
 그림 자르기(crop) 표기 - 슬라이드 그림과 같다(render.js elImage · export_pptx.do_image · page-render.js cropBox · cropImgCss · nexa-shape.js 자르기 칸):
     crop: [왼, 위, 오른, 아래] - 각 0 ~ 0.95 비율(숫자) · 왼 + 오른 < 1 · 위 + 아래 < 1 · 키 없음 = 자르지 않음(넷 다 0 이면 키를 지운다)
@@ -166,22 +175,89 @@ def shadow_xml(v):
             f'<a:srgbClr val="{s["color"].lstrip("#").upper()}"><a:alpha val="{a}"/></a:srgbClr></a:outerShdw></a:effectLst>')
 
 
-IMAGE_EFFECTS = ("round", "circle", "softEdge")  # 페이지 · 시트 그림 효과(슬라이드의 frame · glow 는 없다)
-EFFECT_PX = {"softEdge": (6, 12, 24), "round": (8, 16, 32)}  # 수준 1~3 의 px - export_pptx.EFFECT_PX · render.js EFFECT_PX 와 같다
+IMAGE_EFFECTS = ("round", "circle", "softEdge", "frame", "glow")  # 페이지 · 시트 그림 효과 - 0.26.63 부터 슬라이드 그림과 같은 다섯
+SHAPE_EFFECTS = ("glow", "softEdge")  # 페이지 · 시트 도형 효과(0.26.63 - 슬라이드 도형과 같다 · 닫힌 도형만)
+EFFECT_PX = {"softEdge": (6, 12, 24), "round": (8, 16, 32), "frame": (3, 6, 10), "glow": (8, 16, 24)}  # 수준 1~3 의 px - export_pptx.EFFECT_PX · render.js EFFECT_PX 와 같다
+FX_KEYS = ("effect", "effectLevel", "effectColor", "frameColor", "frameWidth")  # 효과 필드(검사를 켜는 키)
+GLOW_DEF = "#C8553D"  # 빛 색 기본(effectColor 가 없을 때) - 슬라이드의 기본(테마 primary)에 해당하는 페이지 강조색(export_docx DEFAULT_COLORS accent) · page-render.js GLOW_DEF 와 같다
+FRAME_DEF = "#FFFFFF"  # 액자 색 기본 - 슬라이드와 같다(export_pptx.apply_effect)
+FRAME_SHADOW = {"blur": 6, "dx": 0, "dy": 2, "alpha": 0.3}  # 액자의 기본 그림자(그림자가 없을 때) - 슬라이드와 같은 값
+TONES = ("gray", "blur", "dim", "sepia")  # 그림 톤 - 슬라이드 그림과 같은 값
 
 
-def check_effect(o, where=""):
-    """그림 효과 effect · effectLevel 검사 → 오류 글 또는 None(둘 다 없으면 None). where = 오류 글 앞에 붙일 자리"""
+def check_effect(o, where="", shape=False):
+    """효과 필드(effect · effectLevel · effectColor · frameColor · frameWidth) 검사 → 오류 글 또는 None(없으면 None). where = 오류 글 앞에 붙일 자리.
+    shape = 도형(glow · softEdge 만 · 액자 필드 거절) - 기본은 그림(IMAGE_EFFECTS). 색 · 두께는 효과와 따로 남아 있어도 막지 않는다(슬라이드도 남긴다)"""
     pre = f"{where}: " if where else ""
-    if "effect" in o and o["effect"] not in IMAGE_EFFECTS:
-        return f"{pre}effect = {' | '.join(IMAGE_EFFECTS)}"
+    kinds = SHAPE_EFFECTS if shape else IMAGE_EFFECTS
+    if "effect" in o and o["effect"] not in kinds:
+        return f"{pre}effect = {' | '.join(kinds)}{'(도형)' if shape else ''}"
     if "effectLevel" in o:
         lv = o["effectLevel"]
         if "effect" not in o:
             return f"{pre}effectLevel 은 effect 가 있을 때만"
         if not isinstance(lv, int) or isinstance(lv, bool) or not 1 <= lv <= 3:
             return f"{pre}effectLevel = 1 | 2 | 3(정수)"
+    if "effectColor" in o and (not isinstance(o["effectColor"], str) or not _HEX6.match(o["effectColor"])):
+        return f"{pre}effectColor = #RRGGBB"
+    for k in ("frameColor", "frameWidth"):
+        if k in o and shape:
+            return f"{pre}{k} 는 그림만(액자 효과)"
+    if "frameColor" in o and (not isinstance(o["frameColor"], str) or not _HEX6.match(o["frameColor"])):
+        return f"{pre}frameColor = #RRGGBB"
+    if "frameWidth" in o and (not _num(o["frameWidth"]) or not 0 < o["frameWidth"] <= 40):
+        return f"{pre}frameWidth = 액자 두께 px(0 < w ≤ 40)"
     return None
+
+
+def check_tone(o, where=""):
+    """그림 톤 tone 검사 → 오류 글 또는 None(키가 없으면 None)"""
+    if "tone" not in o or o["tone"] in TONES:
+        return None
+    pre = f"{where}: " if where else ""
+    return f"{pre}tone = {' | '.join(TONES)}(그림만)"
+
+
+def tone_xml(o):
+    """그림 톤 → a:blip 안에 넣을 글(export_pptx.do_image 와 같은 꼴) · 없거나 blur(내보내지 않는다 - 위 설명)면 ""."""
+    t = o.get("tone") if isinstance(o, dict) else None
+    if t == "gray":
+        return "<a:grayscl/>"
+    if t == "dim":
+        return '<a:lum bright="-50000"/>'
+    if t == "sepia":
+        return '<a:grayscl/><a:duotone><a:srgbClr val="2B1D0E"/><a:srgbClr val="F3E6CF"/></a:duotone>'
+    return ""
+
+
+def blip_fx_xml(o):
+    """a:blip 안의 글 = 투명도(alpha_mod_xml) + 톤(tone_xml) · 둘 다 없으면 ""(전과 같은 바이트) - DOCX · XLSX 그림 공용"""
+    return alpha_mod_xml(o) + tone_xml(o)
+
+
+def tone_from_blip(blip):
+    """가져오기 - a:blip 요소(ElementTree · 없으면 None) → tone 또는 None. import_pptx 와 같은 규칙(grayscl + duotone = sepia · grayscl = gray · lum bright 음수 = dim ·
+    a14:artisticBlur = blur)"""
+    if blip is None:
+        return None
+    tags = [x.tag.split("}")[-1] for x in blip]
+    if "grayscl" in tags:
+        return "sepia" if "duotone" in tags else "gray"
+    lum = blip.find(f"{_A}lum")
+    if lum is not None and (lum.get("bright") or "0").startswith("-"):
+        return "dim"
+    if blip.find(".//{http://schemas.microsoft.com/office/drawing/2010/main}artisticBlur") is not None:
+        return "blur"
+    return None
+
+
+def glow_xml(effect, level, color):
+    """빛(glow) → <a:glow rad><a:srgbClr><a:alpha 60000/></a:srgbClr></a:glow>(export_pptx.apply_effect 와 같은 값) · glow 가 아니면 "".
+    color = "#RRGGBB"(아니면 GLOW_DEF)"""
+    if effect != "glow":
+        return ""
+    c = color if isinstance(color, str) and _HEX6.match(color) else GLOW_DEF
+    return f'<a:glow rad="{int(round(float(effect_px(effect, level)) * _EMU_PX))}"><a:srgbClr val="{c.lstrip("#").upper()}"><a:alpha val="60000"/></a:srgbClr></a:glow>'
 
 
 def effect_px(effect, level):
@@ -259,17 +335,105 @@ def effect_of_pic(node, w_px, h_px):
     return ("softEdge", None if lv == 2 else lv) if lv else None
 
 
-def effects_xml(shadow, effect=None, level=None):
-    """그림자 + 그림 효과(softEdge) → 한 <a:effectLst> 글 · 둘 다 없으면 "".
-    DrawingML effectLst 자식 순서(…, outerShdw, prstShdw, reflection, softEdge)대로 그림자 뒤에 a:softEdge rad(px × 9525 EMU - export_pptx.E 와 같은 반올림).
-    softEdge 가 없으면 shadow_xml(shadow) 와 글자까지 같다"""
+def effects_xml(shadow, effect=None, level=None, color=None):
+    """그림자 + 효과(softEdge · glow) → 한 <a:effectLst> 글 · 모두 없으면 "".
+    DrawingML effectLst 자식 순서(blur, fillOverlay, glow, innerShdw, outerShdw, prstShdw, reflection, softEdge)대로 a:glow 는 그림자 앞 · a:softEdge 는 뒤
+    (rad = px × 9525 EMU - export_pptx.E 와 같은 반올림). color = 빛 색(effectColor). softEdge · glow 가 없으면 shadow_xml(shadow) 와 글자까지 같다"""
     sh = shadow_xml(shadow)
-    if effect != "softEdge":
+    glow = glow_xml(effect, level, color)
+    soft = f'<a:softEdge rad="{int(round(float(effect_px(effect, level)) * _EMU_PX))}"/>' if effect == "softEdge" else ""
+    if not glow and not soft:
         return sh
-    soft = f'<a:softEdge rad="{int(round(float(effect_px(effect, level)) * _EMU_PX))}"/>'
-    if sh:
-        return sh[:-len("</a:effectLst>")] + soft + "</a:effectLst>"
-    return f"<a:effectLst>{soft}</a:effectLst>"
+    inner = sh[len("<a:effectLst>"):-len("</a:effectLst>")] if sh else ""
+    return f"<a:effectLst>{glow}{inner}{soft}</a:effectLst>"
+
+
+def frame_line(o):
+    """액자(effect frame) → 그림 테두리 표기 {c, w(pt)}(line_xml 에 넘긴다) · 액자가 아니면 None.
+    두께 = frameWidth px(없으면 수준 px) × 0.75 pt · 색 = frameColor(없으면 흰색) - export_pptx.apply_effect 의 Pt(fw × 0.75) 와 같은 EMU"""
+    if not isinstance(o, dict) or o.get("effect") != "frame":
+        return None
+    fw = o.get("frameWidth")
+    fw = float(fw) if _num(fw) and fw > 0 else float(effect_px("frame", o.get("effectLevel")))
+    fc = o.get("frameColor")
+    return {"c": fc if isinstance(fc, str) and _HEX6.match(fc) else FRAME_DEF, "w": fw * 0.75}
+
+
+def pic_fx_xml(o, rgb):
+    """그림 spPr 끝(prstGeom 뒤)의 a:ln + a:effectLst 글 - 테두리 · 그림자 · 효과(페이지 DOCX · 시트 XLSX 공용). rgb = line_xml 의 색 함수.
+    액자면 테두리(border) 대신 액자 선(frame_line) + 그림자가 없으면 FRAME_SHADOW(슬라이드 규칙 - 액자가 이긴다). 효과가 없으면 전과 같은 글"""
+    fr = frame_line(o)
+    if fr:
+        line, shadow = line_xml(fr, rgb), o.get("shadow") or FRAME_SHADOW
+    else:
+        bd = o.get("border")
+        line, shadow = (line_xml(bd, rgb) if isinstance(bd, dict) else ""), o.get("shadow")
+    return line + effects_xml(shadow, o.get("effect"), o.get("effectLevel"), o.get("effectColor"))
+
+
+def shape_fx_xml(o):
+    """도형 spPr 의 a:effectLst 글 - 그림자 + 도형 효과(glow · softEdge · 슬라이드 도형과 같은 값) · 효과가 없으면 shadow_xml 과 같은 글"""
+    e = o.get("effect")
+    return effects_xml(o.get("shadow"), e if e in SHAPE_EFFECTS else None, o.get("effectLevel"), o.get("effectColor"))
+
+
+def glow_of(node):
+    """가져오기 - XML 요소 안 a:effectLst/a:glow → (수준 1~3 | None(= 2), "#RRGGBB" 색 | None) · 없거나 우리 값이 아니면 None.
+    glow_xml 의 역(rad = round(px × 9525) · 1% 안) · 색은 a:srgbClr 만"""
+    g = node.find(f".//{_A}effectLst/{_A}glow") if node is not None else None
+    if g is None or not (g.get("rad") or "").isdigit():
+        return None
+    want = [int(round(float(px) * _EMU_PX)) for px in EFFECT_PX["glow"]]
+    lv = _level_near(int(g.get("rad")), want, lambda w: w * 0.01)
+    if not lv:
+        return None
+    c = g.find(f"{_A}srgbClr")
+    col = "#" + c.get("val").upper() if c is not None and re.fullmatch(r"[0-9A-Fa-f]{6}", c.get("val") or "") else None
+    return (None if lv == 2 else lv), col
+
+
+def fx_of_pic(node, w_px, h_px):
+    """가져오기 - 그림 하나의 XML 요소 → 효과 · 톤 필드 dict(effect · effectLevel · effectColor · tone - 없는 것은 키 없음).
+    effect_of_pic(모양 · 부드러운 가장자리)을 먼저 보고 아니면 빛(glow_of - 색이 GLOW_DEF 면 적지 않는다) · 톤은 a:blip(tone_from_blip).
+    액자는 되읽지 않는다(테두리 + 그림자로 읽힌다 - 페이지 DOCX(import_docx) · 시트 XLSX(sheet_import._pic_props) 공용"""
+    out = {}
+    eff = effect_of_pic(node, w_px, h_px)
+    if eff:
+        out["effect"] = eff[0]
+        if eff[1]:
+            out["effectLevel"] = eff[1]
+    else:
+        g = glow_of(node)
+        if g:
+            out["effect"] = "glow"
+            if g[0]:
+                out["effectLevel"] = g[0]
+            if g[1] and g[1] != GLOW_DEF:
+                out["effectColor"] = g[1]
+    tone = tone_from_blip(node.find(f".//{_A}blip") if node is not None else None)
+    if tone:
+        out["tone"] = tone
+    return out
+
+
+def fx_of_shape(sp):
+    """가져오기 - 도형의 spPr(ElementTree) → 도형 효과 dict(effect glow | softEdge · effectLevel · effectColor) · 없으면 {}"""
+    out = {}
+    g = glow_of(sp)
+    se = sp.find(f"{_A}effectLst/{_A}softEdge") if sp is not None else None
+    if g:
+        out["effect"] = "glow"
+        if g[0]:
+            out["effectLevel"] = g[0]
+        if g[1] and g[1] != GLOW_DEF:
+            out["effectColor"] = g[1]
+    elif se is not None and (se.get("rad") or "").isdigit():
+        lv = soft_edge_from_rad(int(se.get("rad")))
+        if lv:
+            out["effect"] = "softEdge"
+            if lv != 2:
+                out["effectLevel"] = lv
+    return out
 
 
 CROP_MAX = 0.95  # 한 변을 자를 수 있는 최대 비율 - render.js elImage · export_pptx.do_image 와 같다

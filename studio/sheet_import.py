@@ -117,6 +117,16 @@ def refs_beyond(f, max_rows, max_cols):
     return False
 
 
+def far_mark(o, max_rows, max_cols):
+    """칸 o(수식 f 가 있는 dict)가 한도 밖 칸을 가리키는가 - 가리키고 엑셀이 계산해 둔 값(v)이 있으면 표지 farRef = 그때 수식 글(PG-232).
+    계산기(sheetcalc.js · sheet_calc.py)는 farRef 가 지금 f 와 같은 칸을 다시 계산하지 않고 v 를 그대로 쓴다 - 수식 글이 바뀌면(편집 · 행 넣기 · 복사) 저절로 풀린다."""
+    if not refs_beyond(o["f"], max_rows, max_cols):
+        return False
+    if "v" in o:
+        o["farRef"] = o["f"]
+    return True
+
+
 # 칸 테두리 style → 셀 키 bd 의 변(PG-194) - 가는 실선(thin · hair)은 색 글(전과 같다) · 그 밖은 {c, w(pt), dash}
 BORDER_W = {"medium": (1.5, None), "thick": (2.25, None), "double": (2.25, None), "dashed": (0.75, "dash"), "mediumDashed": (1.5, "dash"),
             "dotted": (0.75, "dot"), "dashDot": (0.75, "dash"), "dashDotDot": (0.75, "dash"), "mediumDashDot": (1.5, "dash"),
@@ -308,7 +318,7 @@ def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=Non
             rels[r.get("Id")] = t.lstrip("/") if t.startswith("/") else "xl/" + t
     persons = xlsx_comments.persons_of(z, _rels_of(z, "xl/workbook.xml"))  # 댓글(스레드) 작성자 - person id → 이름
     tabs, warnings = [], []
-    any_cut, ref_scan, ref_late = False, [0], []  # 잘린 탭이 있었는가 · 한도 밖 참조를 세어 본 수식 수 · 앞 탭이 안 잘려 미뤄 둔 참조 경고 [(자리, 탭 이름, 개수, 다 셌는가)]
+    any_cut, ref_scan, ref_late, marked = False, [0], [], 0  # 잘린 탭이 있었는가 · 한도 밖 참조를 세어 본 수식 수 · 앞 탭이 안 잘려 미뤄 둔 참조 경고 [(자리, 탭 이름, 개수, 다 셌는가)] · farRef 표지를 단 칸 수(PG-232)
     for k, sh in enumerate(wb.iter(N + "sheet")):
         part = rels.get(sh.get(R + "id"))
         if not part or part not in names:
@@ -367,7 +377,9 @@ def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=Non
                     if (max_rows, max_cols) != FULL_LIMITS:  # 옮기지 않은 칸을 가리키는 수식 - 다시 계산하면 엑셀 값과 달라질 수 있다(경고용으로 세기만)
                         if ref_scan[0] < REF_SCAN_CAP:
                             ref_scan[0] += 1
-                            far += refs_beyond(o["f"], max_rows, max_cols)
+                            hit = far_mark(o, max_rows, max_cols)
+                            far += hit
+                            marked += hit and "farRef" in o
                         else:
                             far_all = False
                 if f.get("t") == "array":
@@ -564,6 +576,11 @@ def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=Non
     if any_cut:  # 앞 탭(안 잘림)의 수식이 뒤에 잘린 탭을 가리킬 수 있다 - 미뤄 둔 경고를 제자리에(뒤에서부터 넣어 자리가 밀리지 않게)
         for at, name, nf, whole in reversed(ref_late):
             warnings.insert(at, far_text(name, nf, whole))
+    elif marked:  # 잘린 칸이 없다 - 한도 밖 칸은 원래 비어 있어 다시 계산해도 같다(표지를 지운다)
+        for t in tabs:
+            for v in t["cells"].values():
+                if isinstance(v, dict):
+                    v.pop("farRef", None)
     import sheet_chart
     read = sheet_chart.read_charts(z, tabs, warnings, _rels_of, _offset_px)  # 차트 XML → 시트 차트 개체(Excel 없이 - 계열이 한 덩어리 범위면 range · 아니면 값) · 못 읽은 종류는 아래 경고 · 그림 분기
     book_warnings(z, wb, warnings, read)
@@ -990,11 +1007,7 @@ def _pic_props(pic, d, A):
     crop = shape_style.crop_from_src_rect(pic.find(f".//{A}srcRect"))
     if crop:
         d["crop"] = crop
-    eff = shape_style.effect_of_pic(pic, d["w"], d["h"])
-    if eff:
-        d["effect"] = eff[0]
-        if eff[1]:
-            d["effectLevel"] = eff[1]
+    d.update(shape_style.fx_of_pic(pic, d["w"], d["h"]))  # 효과(모양 · 부드러운 가장자리 · 빛 - 0.26.63) · 톤(a:blip 의 a:grayscl · a:lum · a:duotone)
     rot = _xfrm_rot(pic, A)
     if rot:  # 회전(0.26.59 - 시트 그림 회전 · 도 · 0.1 단위) - 0 이면 적지 않는다
         d["rot"] = rot

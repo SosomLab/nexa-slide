@@ -103,7 +103,7 @@ eq("페이지 - sizeRows(w/h = data-pn) · orderRow(data-po-ord → objOrder) ·
   [/NexaShape\.sizeRows\(\{ w: r1\(o\.w\), h: r1\(o\.h\), crop: o\.crop \}, \{ unit: "mm", ed: "page", kind: "image"/.test(pg), /data-po-ord="\$\{how\}"/.test(pg), /else if \(d\.poOrd\) \{[^\n]*objOrder\(/.test(pg), /NexaShape\.bindSize\(pp\);/.test(pg),
     /d\.nxs === "psx" \|\| d\.nxs === "psy"/.test(pg), /NexaShape\.lockedSize\(\{ w: x\.w, h: x\.h \}, d\.pn, v/.test(pg), /d\.nxs === "natural"\) objNatural\(id\)/.test(pg), /d\.pn === "flip"\) objFlip\(/.test(pg), /d\.poVa\) objValign\(id, d\.poVa\)/.test(pg), /<label>글과의 관계<\/label>/.test(pg)],
   [true, true, true, true, true, true, true, true, true, true]);
-eq("페이지 - 메뉴와 패널이 같은 함수(objFlip · objValign) · 그림 투명도 = 공용 칸(옛 data-pn=opacity 칸 없음)", [/act: \(\) => objFlip\(id\)/.test(pg), /act: \(\) => objValign\(id, "middle"\)/.test(pg), /num\("opacity"/.test(pg), /only: \["effect", "crop", "opacity"\]/.test(pg)], [true, true, false, true]);
+eq("페이지 - 메뉴와 패널이 같은 함수(objFlip · objValign) · 그림 투명도 = 공용 칸(옛 data-pn=opacity 칸 없음)", [/act: \(\) => objFlip\(id\)/.test(pg), /act: \(\) => objValign\(id, "middle"\)/.test(pg), /num\("opacity"/.test(pg), /only: \["effect", "tone", "crop", "opacity"\]/.test(pg)], [true, true, false, true]);
 eq("시트 - 그림 · 도형 · 여럿 · 차트 = sizeRows(data-d) · 순서 = orderRow(data-z) · 비율 고정 = 공용 기억(lockOnly)",
   [(sh.match(/NexaShape\.sizeRows\(/g) || []).length, /NexaShape\.orderRow\(\{ bare: true, attr: \(h\) => `data-z="\$\{h\}"`/.test(sh), /NexaShape\.bindSize\(pp, \{ lockOnly: true \}\)/.test(sh), /NexaShape\.lockOn\("sheet", lockKind\(d\)\)/.test(sh), /NexaShape\.sizeRows\(\{ w: \+d\.w \|\| 480, h: \+d\.h \|\| 288 \}, \{ unit: "px", ed: "sheet", kind: "chart"/.test(ch), /⇊ 맨 뒤/.test(sh)],
   [3, true, true, true, true, false]);
@@ -193,9 +193,9 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
   eq("글 고치기 - 잠긴 글 상자(페이지) · 도형(시트)은 막는다(슬라이드 startEdit 과 같다)",
     [/if \(o\.locked\) body\.setAttribute\("contenteditable", "false"\)/.test(pg2), /SHAPE_LINES\.includes\(d\.shape\) \|\| !el \|\| d\.locked\) return false;/.test(sj), /function startEdit\(el\) \{\n    if \(!el \|\| el\.locked/.test(st2)], [true, true, true]);
   // F - 슬라이드 굵기 pt
-  eq("슬라이드 굵기 - 어댑터 lwPt/lwPx · 패널 '굵기(pt)'(lwUnit px 없음) · 메뉴 단위 pt · 서식 줄 두께(pt) · 선 모양 lwPx · 액자 테두리(pt)",
+  eq("슬라이드 굵기 - 어댑터 lwPt/lwPx · 패널 '굵기(pt)'(lwUnit px 없음) · 메뉴 단위 pt · 서식 줄 두께(pt) · 선 모양 lwPx · 액자 굵기(pt - 0.26.63 이름을 페이지 · 시트와 같게)",
     [(st2.match(/NexaShape\.lwPt\(x\.(width|strokeWidth)\)/g) || []).length, (st2.match(/NexaShape\.lwPx\(l\.w, x\.(width|strokeWidth)\)/g) || []).length, /lwUnit: "px"/.test(st2), /rotate: selEls\(\)\.every\(ROTATABLE\), unit: "px"/.test(st2),
-      /data-f="width" value="\$\{NexaShape\.lwPt\(el\.width \|\| 2\)\}" title="두께\(pt\)"/.test(st2), /NexaShape\.lwPx\(\+t\.value, x\.width\)/.test(st2), /NexaShape\.lwPx\(\+v\.w, old\)/.test(st2), /<label>테두리\(pt\)<\/label>[^\n]*data-lwpt="1"/.test(st2), /title="두께\(px\)"/.test(st2)],
+      /data-f="width" value="\$\{NexaShape\.lwPt\(el\.width \|\| 2\)\}" title="두께\(pt\)"/.test(st2), /NexaShape\.lwPx\(\+t\.value, x\.width\)/.test(st2), /NexaShape\.lwPx\(\+v\.w, old\)/.test(st2), /<label>액자 굵기\(pt\)<\/label>[^\n]*data-lwpt="1"/.test(st2), /title="두께\(px\)"/.test(st2)],
     [2, 2, false, false, true, true, true, true, false]);
   // H - 계열 색
   const pal = (s, re) => { const m = re.exec(s); return m ? m[1] : null; };
@@ -585,7 +585,7 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
   eq("시트 끝점 끌기 commit - lineAfter 결과의 flip · head · arrowStart · arrowEnd 를 저장(한 mutate = 실행 취소 한 단계) · 페이지는 lineAfter 결과 그대로",
     [/const n = lineAfter\(d, r\); for \(const k2 of \["flip", "head", "arrowStart", "arrowEnd"\]\) \{ if \(k2 in n\) d\[k2\] = n\[k2\]; else delete d\[k2\]; \}/.test(read("sheet.js"))], [true]);
 }
-// ---- 17. 0.26.61 보완 - 링크 풍선말 영어(공용 linkTip → i18n.js 패턴 차례: whole 먼저 · 그다음 파일 차례) - 슬라이드 전용이 일반 패턴에 가리지 않는다
+// ---- 18. 0.26.61 보완 - 링크 풍선말 영어(공용 linkTip → i18n.js 패턴 차례: whole 먼저 · 그다음 파일 차례) - 슬라이드 전용이 일반 패턴에 가리지 않는다
 {
   const vm = require("vm"), w = { addEventListener() {}, location: { search: "?lang=en" }, navigator: { language: "ko" }, localStorage: { getItem: () => null, setItem() {} },
     document: { body: null, addEventListener() {}, documentElement: {} }, confirm() {}, prompt() {}, alert() {}, MutationObserver: class { observe() {} }, CustomEvent: class {}, WeakMap, URLSearchParams };  // i18n_check 와 같은 가짜 창(?lang=en)
@@ -596,6 +596,97 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
   eq("linkTip 영어 - 슬라이드 #3 · 페이지 #책갈피 · 시트 #탭!A1 · 주소 열기",
     [T("Ctrl+클릭 = 슬라이드 #3 로 이동"), T(S.linkTip("#intro")), T(S.linkTip("#Sheet2!A1")), T(S.linkTip("https://a.b"))],
     ["Ctrl+click = go to slide #3", "Ctrl+click = go to #intro", "Ctrl+click = go to #Sheet2!A1", "Ctrl+click = open https://a.b"]);
+}
+// ---- 19. 0.26.63 그림 톤 · 효과(공용 toneRow · effectRow · 슬라이드와 같은 필드 tone · effect · effectLevel · effectColor · frameColor · frameWidth · 기능 찾기 picTone · objEffect)
+{
+  const P = (() => { require(path.join(dir, "page-render.js")); return globalThis.NexaPage; })();
+  const img = { w: 10, h: 10 }, rect = { shape: "rect", w: 20, h: 10 }, line = { shape: "line", w: 20, h: 0 };
+  const vs = (h, ns) => [...h.matchAll(new RegExp(`data-ns="${ns}" data-v="([^"]*)"`, "g"))].map((m) => m[1]);
+  eq("apply tone - 그림만 · 넷 · '' = 키 삭제 · 모르는 값 · 도형은 그대로",
+    [S.apply(img, "tone", "sepia").tone, "tone" in S.apply({ ...img, tone: "gray" }, "tone", ""), S.apply(img, "tone", "neon") === img, S.apply(rect, "tone", "gray") === rect], ["sepia", false, true, true]);
+  eq("apply effect - 그림 여섯(frame · glow 새로) · 도형 glow · softEdge 만 · 선 거절 · '' = 효과 필드 모두 삭제 · 빛이 아니면 빛 색 · 액자가 아니면 액자 색 · 두께 삭제",
+    [S.apply(img, "effect", "frame").effect, S.apply(img, "effect", "glow").effect, S.apply(rect, "effect", "glow").effect, S.apply(rect, "effect", "round") === rect, S.apply(line, "effect", "glow") === line,
+      Object.keys(S.apply({ ...img, effect: "glow", effectLevel: 3, effectColor: "#00ff00" }, "effect", "")).sort(), S.apply({ ...img, effect: "glow", effectColor: "#00ff00", effectLevel: 3 }, "effect", "frame"),
+      S.apply({ ...img, effect: "frame", frameColor: "#000000", frameWidth: 6, effectLevel: 1 }, "effect", "circle")],
+    ["frame", "glow", "glow", true, true, ["h", "w"], { w: 10, h: 10, effect: "frame", effectLevel: 3 }, { w: 10, h: 10, effect: "circle" }]);
+  eq("apply effectLevel · effectColor · frameColor · frameWidth(pt → px · lwPx) - 맞는 효과일 때만 · '' = 키 삭제",
+    [S.apply({ ...rect, effect: "softEdge" }, "effectLevel", "3").effectLevel, S.apply({ ...img, effect: "circle" }, "effectLevel", "3").effectLevel, S.apply({ ...rect, effect: "glow" }, "effectColor", "#11223380").effectColor,
+      S.apply({ ...img, effect: "frame" }, "effectColor", "#112233").effectColor, S.apply({ ...img, effect: "frame" }, "frameColor", "#ABCDEF").frameColor, S.apply({ ...img, effect: "frame" }, "frameWidth", "4.5").frameWidth,
+      S.apply({ ...img, effect: "frame", frameWidth: 6 }, "frameWidth", "4.5").frameWidth, "frameWidth" in S.apply({ ...img, effect: "frame", frameWidth: 6 }, "frameWidth", ""), S.apply({ ...img, effect: "glow" }, "frameWidth", "3").frameWidth],
+    [3, undefined, "#112233", undefined, "#ABCDEF", 6, 6, false, undefined]);
+  const ri = S.rows({ ...img, effect: "glow", tone: "dim" }, { kind: "image" }), rf = S.rows({ ...img, effect: "frame", frameWidth: 6 }, { kind: "image", only: ["effect"] }), rs = S.rows({ ...rect, effect: "softEdge" }, {});
+  eq("그림 칸 - 효과 단추 여섯(그림 · 풍선말) · 지금 켜짐 · 세기 · 빛 색(data-ns-more=effectColor) · 톤 단추 다섯(원본 · 흑백 · 흐리게 · 어둡게 · 세피아 · dim 켜짐)",
+    [vs(ri, "effect"), /data-ns="effect" data-v="glow" class="on" title="빛\(글로우\)"/.test(ri), (ri.match(/<svg class="nx-fx-i"/g) || []).length, has(ri, '<label>효과 세기</label>'), has(ri, 'data-ns-more="effectColor"'),
+      vs(ri, "tone"), /data-ns="tone" data-v="dim" class="on" title="어둡게"/.test(ri), (ri.match(/<svg class="nx-tone-i"/g) || []).length, has(ri, '<div class="nx-tone" role="group" aria-label="그림 톤">')],
+    [["", "round", "circle", "softEdge", "frame", "glow"], true, 6, true, true, ["", "gray", "blur", "dim", "sepia"], true, 5, true]);
+  eq("그림 칸 - 액자 = 액자 색 · 액자 굵기(pt · 6px = 4.5) · 톤은 only 에 없으면 안 나온다 · 도형 칸 = 효과 셋(그림자 뒤) + 세기 · 선 = 효과 없음 · no effect",
+    [has(rf, 'data-ns-more="frameColor"'), has(rf, 'data-ns="frameWidth" step="0.25" min="0.75" max="30" value="4.5"'), has(rf, "nx-tone"), vs(rs, "effect"), rs.indexOf("그림자") < rs.indexOf("nx-fx"), has(rs, '<label>효과 세기</label>'),
+      has(S.rows(line, {}), "nx-fx"), has(S.rows(rect, { no: ["effect"] }), "nx-fx")],
+    [true, true, false, ["", "glow", "softEdge"], true, true, false, false]);
+  const kImg = S.effectRow({ type: "image", effect: "softEdge", effectLevel: 3 }, { kind: "image", attr: "k" }), kShp = S.effectRow({ type: "rect", effect: "glow" }, { kind: "shape", attr: "k" }), kTone = S.toneRow({ tone: "gray" }, { attr: "k" });
+  eq("슬라이드 꼴(attr k) - .seg[data-k=effect] button[data-v] · 세기 줄 <label>효과 세기</label><span class=\"seg\" data-k=\"effectLevel\"> 약 · 중 · 강 · .seg[data-k=tone] button[data-v=gray] · data-ns 없음 · 색 칸은 슬라이드 몫",
+    [/<span class="seg nx-fx" data-k="effect"[^>]*>(<button type="button" data-v="[^"]*"[^>]*>.*?<\/button>){6}<\/span>/.test(kImg), has(kImg, '<label>효과 세기</label><span class="seg" data-k="effectLevel"><button data-v="1" class="" title="효과 세기 · 약" aria-pressed="false">약</button><button data-v="2" class="" title="효과 세기 · 중" aria-pressed="false">중</button><button data-v="3" class="on" title="효과 세기 · 강" aria-pressed="true">강</button></span>'),
+      /<span class="seg nx-fx" data-k="effect"[^>]*>(<button[^>]*>.*?<\/button>){3}<\/span>/.test(kShp), /data-v="glow" class="on"/.test(kShp), /<span class="seg nx-tone" data-k="tone"[^>]*>.*<button type="button" data-v="gray" class="on"/.test(kTone),
+      has(kImg + kShp + kTone, "data-ns="), has(kImg + kShp, "data-ns-more")],
+    [true, true, true, true, true, false, false]);
+  const cmds = S.fxCommands({ nTone: 1, nFx: 0, run: () => {} });
+  eq("기능 찾기 - id picTone · objEffect · 이름 · 대상이 없으면 끔 + 까닭", cmds.map((c) => [c.id, c.label, c.disabled]), [["picTone", "그림 톤…", false], ["objEffect", "효과…", true]]);
+  eq("fxPortable - 그림 = 톤 · 효과 · 수준 · 색(#RRGGBB 만) · 액자 색 · 두께 / 도형 = glow · softEdge 만(round · 톤 버림) · 없으면 {}",
+    [S.fxPortable({ tone: "sepia", effect: "frame", effectLevel: 3, frameColor: "#112233", frameWidth: 6, effectColor: "#00ff00" }, "image"), S.fxPortable({ effect: "glow", effectColor: "primary" }, "image"),
+      S.fxPortable({ tone: "gray", effect: "round" }, "shape"), S.fxPortable({ effect: "softEdge", effectLevel: 1 }, "shape"), S.fxPortable(null, "image")],
+    [{ tone: "sepia", effect: "frame", effectLevel: 3, frameColor: "#112233", frameWidth: 6 }, { effect: "glow" }, {}, { effect: "softEdge", effectLevel: 1 }, {}]);
+  eq("화면(page-render.js) - 액자 · 빛 CSS = 슬라이드 render.js effectCss 와 같은 값 · 톤 filter · 도형 빛 drop-shadow 둘 · 부드러운 가장자리 마스크 · 옛 효과 글 그대로",
+    [P.effectCss({ effect: "frame" }), P.effectCss({ effect: "frame", frameWidth: 4, frameColor: "#112233" }), P.effectCss({ effect: "glow", effectLevel: 1, effectColor: "#00ff00" }), P.toneCss({ tone: "gray" }), P.toneCss({}),
+      P.shapeFx({ effect: "glow" }).filter, /^-webkit-mask-image:linear-gradient\(to right,transparent,#000 24px/.test(P.shapeFx({ effect: "softEdge", effectLevel: 3 }).css), P.effectCss({ effect: "round", effectLevel: 1 }), P.shapeFx({}).filter + P.shapeFx({ effect: "round" }).css],
+    ["box-sizing:border-box;border:6px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)", "box-sizing:border-box;border:4px solid #112233;box-shadow:0 2px 6px rgba(0,0,0,.3)", "box-shadow:0 0 8px 4px #00ff0099", "grayscale(1)", "",
+      `drop-shadow(0 0 8px ${P.GLOW_DEF}) drop-shadow(0 0 8px ${P.GLOW_DEF}99)`, true, "border-radius:8px", ""]);
+  const rj = read("render.js");
+  eq("render.js 와 같은 수식 - 액자 border(frameWidth || px) · 그림자 상자 · 빛 상자 그림자 · 도형 빛 drop-shadow 둘",
+    [rj.includes("box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.3)"), rj.includes("return `box-shadow:0 0 ${px}px ${Math.round(px / 2)}px ${c}99;`;"), rj.includes("drop-shadow(0 0 ${Math.round(px / 2)}px ${c}) drop-shadow(0 0 ${Math.round(px / 2)}px ${c}99)")], [true, true, true]);
+  const st = read("studio.js"), pg = read("page.js"), sj = read("sheet.js"), sd = read("sheetside.js"), pr = read("page-render.js"), en = read("i18n/en.js");
+  eq("세 편집기 배선 - 슬라이드 effectRow(그림 · 도형 attr k) · toneRow(attr k) · 옛 select[data-k=effect] · seg(\"톤\") 없음 · 공용 rows 에 effect 빼기 · 페이지 · 시트 only effect · tone · 기능 찾기 셋 · 화면 톤 · 액자면 테두리 없음 · i18n",
+    [/NexaShape\.effectRow\(el, \{ kind: "image", attr: "k" \}\)/.test(st), /NexaShape\.effectRow\(el, \{ kind: "shape", attr: "k" \}\)/.test(st), /NexaShape\.toneRow\(el, \{ attr: "k"/.test(st), !/<select data-k="effect"/.test(st), !/seg\("톤", "tone"/.test(st),
+      /no: \[\.\.\.nsNo, "shadow", "effect"\]/.test(st), /only: \["effect", "tone", "crop", "opacity"\]/.test(pg) && /only: \["effect", "tone", "crop", "opacity"\]/.test(sd),
+      [st, pg, sj].every((s) => /\.\.\.NexaShape\.fxCommands\(\{ nTone: /.test(s) && s.includes("NexaShape.fxFocus(")), /o\.effect === "frame" \? "" : borderCss\(o\.border, ctx, "mm"\)/.test(pr), /d\.border && d\.effect !== "frame" && window\.NexaPage/.test(sj),
+      /NexaPage\.toneCss/.test(sj) && /NexaPage\.shapeFx/.test(sj), ["그림 톤…", "효과…", "액자 색", "액자 굵기(pt)"].every((k) => en.includes(`"${k}": `))],
+    [true, true, true, true, true, true, true, true, true, true, true, true]);
+  eq("복사 공용 모형 - 세 편집기 · nexa-clip 이 fxPortable 로 싣고 받는다", [[st, pg, sj].every((s) => (s.match(/NexaShape\.fxPortable\(/g) || []).length === 4), (read("nexa-clip.js").match(/root\.NexaShape\.fxPortable\(/g) || []).length === 3], [true, true]);
+}
+// ---- 20. 0.26.63 보완 - 효과 필드 정리 한 함수(setFx · 세 편집기) · 슬라이드 빛 색 없음 = 키 삭제 · 효과 '원 모양' 풍선말 = Circle · 세기 단추 풍선말 · 눌림 · 액자 이름
+{
+  const R = require(path.join(dir, "render.js")), st = read("studio.js");
+  const fx = (o, v) => S.setFx(JSON.parse(J(o)), v);
+  eq("setFx - 없음 = 다섯 삭제 · 원 = 세기 삭제 · 빛 아님 = 빛 색 삭제 · 액자 아님 = 액자 색 · 두께 삭제 · 맞는 것은 남김",
+    [fx({ type: "image", effect: "frame", effectLevel: 3, effectColor: "#ff0000", frameColor: "#000000", frameWidth: 6, x: 1 }, ""), fx({ effect: "glow", effectLevel: 3, effectColor: "#ff0000" }, "circle"),
+      fx({ effect: "frame", effectLevel: 1, frameColor: "#000000", frameWidth: 6, effectColor: "#ff0000" }, "glow"), fx({ effect: "glow", effectLevel: 2, effectColor: "#ff0000", frameWidth: 6 }, "frame")],
+    [{ type: "image", x: 1 }, { effect: "circle" }, { effect: "glow", effectLevel: 1, effectColor: "#ff0000" }, { effect: "frame", effectLevel: 2, frameWidth: 6 }]);
+  eq("슬라이드 setProp - 효과는 공용 setFx · 빛 색 '' = 키 삭제(액자 색과 같은 줄) · 공용 apply 도 setFx",
+    [/else if \(k === "effect"\) NexaShape\.setFx\(el, v \|\| ""\);/.test(st), /\["fill", "stroke", "radius", "frameColor", "effectColor", "tone"\]\.includes\(k\)\) delete el\[k\];/.test(st), /return setFx\(y, value\);/.test(read("nexa-shape.js"))], [true, true, true]);
+  // 낡은 필드(효과에 안 맞는 빛 색 · 액자 색 · 두께 · 효과 없는 세기)는 render.js 결과를 바꾸지 않는다 - 정리 전후 그림이 같다
+  const base = [{ id: "e", type: "image", x: 0, y: 0, w: 200, h: 100, src: "a.png" }, { id: "e", type: "rect", x: 0, y: 0, w: 200, h: 100, fill: "#eeeeee", stroke: "#333333" }, { id: "e", type: "shape", shape: "star5", x: 0, y: 0, w: 100, h: 100, fill: "#eeeeee" }];
+  const stale = { effectColor: "#00ff00", frameColor: "#112233", frameWidth: 9, effectLevel: 3 }, effs = ["", "round", "circle", "softEdge", "frame", "glow"];
+  const same = [];
+  for (const b of base) for (const e of effs) {
+    const el = { ...b, ...(e ? { effect: e } : {}), ...stale, border: { w: 2, c: "#ff0000" } }, clean = S.setFx(JSON.parse(J(el)), e);
+    if (e && e !== "circle" && clean.effectLevel === undefined) clean.effectLevel = 3;
+    same.push(R.renderElement(el, {}) === R.renderElement(clean, {}));
+  }
+  eq("render.js - 낡은 필드가 남은 요소 = 정리한 요소와 같은 HTML(그림 · 상자 · 도형 × 효과 여섯 · 세기는 원 · 없음에서만 지운다)", same.every(Boolean), true);
+  // 영어 - 효과 '원 모양' = Circle(도형 이름 '원' = Ellipse 는 그대로) · 세기 풍선말 조각 번역
+  const vm = require("vm"), w = { addEventListener() {}, location: { search: "?lang=en" }, navigator: { language: "ko" }, localStorage: { getItem: () => null, setItem() {} },
+    document: { body: null, addEventListener() {}, documentElement: {} }, confirm() {}, prompt() {}, alert() {}, MutationObserver: class { observe() {} }, CustomEvent: class {}, WeakMap, URLSearchParams };
+  w.window = w; vm.createContext(w);
+  for (const f of fs.readdirSync(path.join(dir, "i18n")).filter((x) => x.endsWith(".js")).sort()) vm.runInContext(read("i18n/" + f), w);
+  vm.runInContext(read("i18n.js"), w);
+  const T = (x) => (w.I18N ? w.I18N.t(x) : x), er = S.effectRow({ effect: "round" }, { kind: "image" });
+  const titles = [...er.matchAll(/data-ns="effect" data-v="[^"]*" class="[^"]*" title="([^"]*)"/g)].map((m) => T(m[1]));
+  eq("영어 - 효과 단추 풍선말(원 모양 = Circle · 도형 '원' = Ellipse 그대로) · 세기 '효과 세기 · 약' · 액자 이름",
+    [titles, T("원"), T("효과 세기 · 약"), T("액자 색"), T("액자 굵기(pt)")],
+    [["None", "Rounded corners", "Circle", "Soft edges", "Frame (white border · shadow)", "Glow"], "Ellipse", "Effect strength · Low", "Frame color", "Frame width (pt)"]);
+  eq("세기 단추 - 페이지 · 시트(data-ns) · 슬라이드(data-k) 같은 title · aria-pressed · 슬라이드 액자 칸 이름 = 액자 색 · 액자 굵기(pt)(data-k 그대로)",
+    [/<button type="button" data-ns="effectLevel" data-v="2" class="on" title="효과 세기 · 중" aria-pressed="true">중<\/button>/.test(er), /<button data-v="2" class="on" title="효과 세기 · 중" aria-pressed="true">중<\/button>/.test(S.effectRow({ effect: "round" }, { kind: "image", attr: "k" })),
+      /colorRow\("액자 색", "frameColor", el, true\)\}<div class="row"><label>액자 굵기\(pt\)<\/label><input type="number"[^\n]*data-k="frameWidth"/.test(st), !/colorRow\("테두리 색", "frameColor"/.test(st)],
+    [true, true, true, true]);
 }
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
 if (bad) process.exit(1);

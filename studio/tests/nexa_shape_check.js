@@ -269,7 +269,7 @@ eq2(P.borderCss({ w: 1, c: "red;x:y" }, {}, "mm"), "box-sizing:border-box;border
   m.find((x) => x && x.label === "회전 0°").act(); ok(got && !("rot" in got), "menu - 회전 0° = 키 삭제(전과 같음)");
   ok(m.find((x) => x && x.label === "맨 앞으로").key === "Alt+Ctrl+]", "menu - 순서 항목에 단축키 표시(세 화면 같은 키)");
   eq2(S.EFFECT_LIST, [["", "없음"], ["round", "둥근 모서리"], ["circle", "원"], ["softEdge", "부드러운 가장자리"]], "EFFECT_LIST - 그림 효과 이름 · 차례");
-  ok(/data-ns="effect" data-v="circle"[^>]*>원</.test(S.rows({ w: 10, h: 10 }, { kind: "image", only: ["effect"] })), "그림 칸 효과 = EFFECT_LIST");
+  ok(/data-ns="effect" data-v="circle"[^>]*title="원 모양"/.test(S.rows({ w: 10, h: 10 }, { kind: "image", only: ["effect"] })) && S.EFFECT_ALL.slice(0, 4).every(([v, l], i) => J([v, l]) === J(S.EFFECT_LIST[i])), "그림 칸 효과 = EFFECT_LIST 넷 + 액자 · 빛(0.26.63 그림 단추 · 풍선말 = 이름)");
   // 슬라이드(studio.js)가 공용을 부른다 - 옛 고유 문구가 남지 않았다
   const st = fs.readFileSync(path.join(dir, "studio.js"), "utf-8");
   ok(/NexaShape\.rotItems\(/.test(st) && !/label: "\+15°"/.test(st) && !/label: "−15°"/.test(st), "슬라이드 서식 줄 ↻ ▾ = NexaShape.rotItems(옛 +15° · −15° 없음)");

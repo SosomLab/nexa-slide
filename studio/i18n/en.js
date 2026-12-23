@@ -1095,4 +1095,20 @@
     "선이나 도형(잠기지 않은 것)을 고른 뒤 쓸 수 있습니다": "Select a line or shape (not locked) first",
     "선이나 화살표(잠기지 않은 것)를 고른 뒤 쓸 수 있습니다": "Select a line or arrow (not locked) first",
   });
+  // ---- 0.26.63 그림 톤 · 효과(세 편집기 공용 칸 nexa-shape.js toneRow · effectRow · 기능 찾기 picTone · objEffect) - 변수 든 문구가 없어 패턴은 넣지 않는다
+  Object.assign(en.dict, {
+    "그림 톤": "Picture tone",
+    "그림 톤…": "Picture tone…",
+    "효과…": "Effects…",
+    "그림(잠기지 않은 것)을 고른 뒤 쓸 수 있습니다": "Select a picture (not locked) first",
+    "그림이나 도형(잠기지 않은 것)을 고른 뒤 쓸 수 있습니다": "Select a picture or shape (not locked) first",
+    "액자 색": "Frame color",
+    "액자 굵기(pt)": "Frame width (pt)",
+    "액자 색 고르기": "Choose frame color",
+    "빛 색 고르기": "Choose glow color",
+    "원 모양": "Circle",  // 효과 단추 풍선말(사전의 '원' 은 도형 이름 Ellipse)
+    "액자 두께(pt) - 비우면 수준(약 2.25 · 중 4.5 · 강 7.5)": "Frame width (pt) - empty = by level (low 2.25 · medium 4.5 · high 7.5)",
+  });
+  // ---- PG-232 가져오기 한도 밖 칸을 참조하는 수식 칸의 풍선말(sheet.js FAR_TIP)
+  Object.assign(en.dict, { "한도 밖 칸을 참조 - 가져온 값 표시 중 · 제한 없이 다시 가져오면 풀림": "Refers to cells beyond the import limit - showing the imported value · re-import without the limit to recalculate" });
 })();
