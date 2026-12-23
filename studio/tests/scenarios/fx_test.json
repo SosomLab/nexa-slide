@@ -15,11 +15,11 @@
 },
 {
 "name": "그림 선택 → 자르기 30·투명도 50",
-"js": "document.querySelector('[data-sel=\"e05\"]').click(); await new Promise(r=>setTimeout(r,400)); const c=[...document.querySelectorAll('input[data-crop]')].map(i=>i.value).join(','); const o=document.querySelector('input[data-opacity]').value; return c==='30,0,30,0' && o==='50' ? true : 'crop='+c+' op='+o"
+"js": "document.querySelector('[data-sel=\"e05\"]').click(); await new Promise(r=>setTimeout(r,400)); const c=[...document.querySelectorAll('#tab-props input[data-ns^=\"crop\"]')].map(i=>i.value).join(','); const o=document.querySelector('#tab-props input[data-ns=\"opacity\"]').value; return c==='30,0,30,0' && o==='50' ? true : 'crop='+c+' op='+o"
 },
 {
 "name": "  자르기 값 바꾸면 그림 상자 안에서 확대",
-"js": "const i=document.querySelector('input[data-crop=\"0\"]'); i.value='10'; i.dispatchEvent(new Event('input',{bubbles:true})); await new Promise(r=>setTimeout(r,500)); const img=document.querySelector('#host .rs-el[data-id=\"e05\"] img'); return img && parseFloat(img.style.width)>280 ? true : 'w='+(img&&img.style.width)"
+"js": "const i=document.querySelector('#tab-props input[data-ns=\"cropL\"]'); i.value='10'; i.dispatchEvent(new Event('input',{bubbles:true})); i.dispatchEvent(new Event('change',{bubbles:true})); await new Promise(r=>setTimeout(r,500)); const img=document.querySelector('#host .rs-el[data-id=\"e05\"] img'); return img && parseFloat(img.style.width)>280 ? true : 'w='+(img&&img.style.width)"
 },
 {
 "name": "링크 속성 비우면 data-link 사라짐",
