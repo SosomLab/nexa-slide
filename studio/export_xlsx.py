@@ -765,6 +765,8 @@ def export(deck, out, macros=True):
 
 
 LINE_SHAPES = shape_style.shape_kinds("sheet", "line")  # 선 · 화살표 도형(목록은 shape_style.SHAPE_KINDS)
+# 도형 테두리 선 모양 → XlsxWriter dash_type(XlsxWriter 가 a:prstDash 로 쓴다: dash → dash · round_dot → sysDot · square_dot → sysDash · …) - shape_style.LN_DASH 와 같은 결과
+XL_DASH = {"dash": "dash", "dot": "round_dot", "sysDot": "round_dot", "sysDash": "square_dot", "dashDot": "dash_dot", "lgDash": "long_dash", "lgDashDot": "long_dash_dot", "lgDashDotDot": "long_dash_dot_dot"}
 
 
 def _line_ok(dr):
@@ -796,8 +798,9 @@ def _line_sp(block, dr):
         return block
     ln = dr.get("line") if isinstance(dr.get("line"), dict) else {}
     line = shape_style.line_xml(ln, _pic_border_rgb)
-    if dr.get("shape") == "arrow":
-        line = line[:-len("</a:ln>")] + shape_style.arrow_ends_xml(dr) + "</a:ln>"
+    ends = shape_style.ends_xml(dr)  # 화살표 = 전과 같은 머리 글 · 선 = "" · 화살촉을 고른 선 · 화살표 = type · w · len(0.26.62 - 페이지 DOCX · 슬라이드 PPTX 와 같은 꼴)
+    if ends:
+        line = line[:-len("</a:ln>")] + ends + "</a:ln>"
     flip = ' flipV="1"' if dr.get("flip") else ""
     name = ("Straight Arrow Connector " if dr.get("shape") == "arrow" else "Straight Connector ") + str(int(cid.group(1)) - 1)
     return (f'<xdr:cxnSp macro=""><xdr:nvCxnSpPr><xdr:cNvPr id="{cid.group(1)}" name="{name}"/><xdr:cNvCxnSpPr/></xdr:nvCxnSpPr>'
@@ -1354,8 +1357,8 @@ def _export(deck, out, macros, tmp):
                 else:
                     lc = _shape_rgb(ln.get("c")) or ("#333333", 0)
                     opt["line"] = {"color": lc[0], "width": float(ln.get("w", 1)), "transparency": lc[1]}
-                    if ln.get("dash") in ("dash", "dot"):
-                        opt["line"]["dash_type"] = "dash" if ln["dash"] == "dash" else "round_dot"
+                    if ln.get("dash") in XL_DASH:  # 선 모양 → XlsxWriter dash_type(→ a:prstDash 같은 이름 · dash · dot 은 전과 같은 값 · 0.26.62 부터 9가지)
+                        opt["line"]["dash_type"] = XL_DASH[ln["dash"]]
                 lk = shape_style.link_safe(dr.get("link"))  # 개체 링크(0.26.61) - xdr:cNvPr 안 a:hlinkClick + drawing 관계(주소 = External · "#탭!A1" = 문서 안 - 칸 링크 link_url 과 같은 꼴)
                 if lk and link_url(lk):
                     opt["url"] = link_url(lk)

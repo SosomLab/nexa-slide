@@ -28,12 +28,17 @@
 화살표 머리 방향(head) 표기 - 슬라이드 선 · 화살표와 같은 이름 · 같은 값(render.js lineSvg · export_pptx.style_line · page-render.js objectSvg · nexa-shape.js 머리 칸):
     head: "none"(머리 없음) | "start"(시작에만) | "end"(끝에만) | "both"(양쪽) · 키 없음 = "end"(전부터의 화살표 - "end" 를 고르면 키를 지운다)
         DrawingML a:ln 안 a:headEnd(시작) · a:tailEnd(끝) type="triangle" - 페이지 · 시트의 화살표 도형(shape arrow)만(선 · 다른 도형 · 그림은 거절 · check_head · head_of · arrow_ends_xml)
+
+화살촉(0.26.62) 표기 - 슬라이드 선 · 화살표와 같은 필드 · 값(render.js arrowOf · common.arrow_of · nexa-shape.js arrowRow · setArrow):
+    arrowStart · arrowEnd: {"type": none | triangle | arrow | stealth | diamond | oval, "size": sm | med | lg} - 선 · 화살표 도형만(check_arrows)
+        없으면 전과 같다(head 로 그린다 · 내보낸 XML 도 같다) · 있으면 a:headEnd · a:tailEnd type · w · len(ends_xml - PPTX 와 같은 꼴) · 가져오기 ends_from_ln
 """
 import math
 import re
 
 MAX_STOPS = 8
-DASHES = ("solid", "dash", "dot")
+# 선 모양(dash) - 0.26.62 부터 슬라이드 common.LINE_DASHES 와 같은 9가지(nexa-shape.js DASH_PAT · 시험이 common 과 대조). dash · dot 은 옛 값 그대로(DrawingML dash · sysDot)
+DASHES = ("solid", "dash", "dot", "sysDash", "sysDot", "dashDot", "lgDash", "lgDashDot", "lgDashDotDot")
 
 # 도형 종류 목록(PG-133 ⑤ - 화면의 nexa-shape.js KINDS 와 같은 값 · 순서 · 무리 · 화면). 검사(page_doc · sheet_doc)와 내보내기(export_xlsx · export_docx)가 여기서 꺼내 쓴다.
 #   (값, 무리 closed | line | bracket, 그 종류를 쓰는 화면) - 슬라이드는 없다(사각형 · 타원 · 선은 요소 type · 도형 25종은 render.js SHAPES)
@@ -380,6 +385,71 @@ def arrow_ends_xml(o):
     return ('<a:headEnd type="triangle"/>' if h in ("start", "both") else "") + ('<a:tailEnd type="triangle"/>' if h in ("end", "both") else "")
 
 
+# 화살촉 종류 · 크기(0.26.62) - 슬라이드 arrowStart · arrowEnd {type, size} 와 같은 이름 · 값(common.ARROW_TYPES · ARROW_SIZES · nexa-shape.js · 시험이 common 과 대조)
+ARROW_TYPES = ("none", "triangle", "arrow", "stealth", "diamond", "oval")
+ARROW_SIZES = ("sm", "med", "lg")
+ARROW_KEYS = ("arrowStart", "arrowEnd")
+
+
+def check_arrows(o, where=""):
+    """화살촉 arrowStart · arrowEnd 검사 → 오류 글 또는 None(키가 없으면 None) - 값 = {type, size?}(type = ARROW_TYPES · size = sm | med | lg).
+    선 · 화살표 도형인지는 부르는 쪽이 가린다(닫힌 도형 · 그림은 거절)"""
+    pre = f"{where}: " if where else ""
+    for k in ARROW_KEYS:
+        if k not in o:
+            continue
+        v = o[k]
+        if not isinstance(v, dict) or set(v) - {"type", "size"} or v.get("type") not in ARROW_TYPES or ("size" in v and v["size"] not in ARROW_SIZES):
+            return f"{pre}{k} = {{type: {' | '.join(ARROW_TYPES)}, size?: {' | '.join(ARROW_SIZES)}}}(화살촉)"
+    return None
+
+
+def has_ends(o):
+    """화살촉을 따로 고른 선인가(arrowStart · arrowEnd 가 객체) - 내보내기가 이때만 새 꼴(type · w · len)을 쓴다"""
+    return isinstance(o, dict) and any(isinstance(o.get(k), dict) for k in ARROW_KEYS)
+
+
+def arrow_of(o, end):
+    """한 끝의 화살촉 {type, size} | None - arrowStart · arrowEnd 가 있으면 그것 · 없으면 옛 head(화살표 도형만 - 삼각 · 크게).
+    common.arrow_of(슬라이드 요소 type) · nexa-shape.js arrowOf(공용 모형 shape) 와 같은 규칙"""
+    a = o.get("arrowStart" if end == "start" else "arrowEnd")
+    if isinstance(a, dict):
+        return {"type": a["type"], "size": a.get("size") if a.get("size") in ARROW_SIZES else "med"} if a.get("type") in ARROW_TYPES and a.get("type") != "none" else None
+    head = o.get("head") or ("end" if o.get("shape") == "arrow" else "none")
+    return {"type": "triangle", "size": "lg"} if head in ("both", end) else None
+
+
+def ends_xml(o):
+    """선 · 화살표의 a:ln 끝 자식 글(a:headEnd = 시작 · a:tailEnd = 끝 - 이 순서). 화살촉을 따로 고르지 않은 선은 전과 같은 글(화살표 = arrow_ends_xml · 선 = "") ·
+    고른 선(has_ends)은 끝마다 PPTX 와 같은 꼴 type · w · len(export_pptx style_line - 크기는 w = len)"""
+    if not has_ends(o):
+        return arrow_ends_xml(o) if o.get("shape") == "arrow" else ""
+    out = ""
+    for end, tag in (("start", "headEnd"), ("end", "tailEnd")):
+        a = arrow_of(o, end)
+        if a:
+            out += f'<a:{tag} type="{a["type"]}" w="{a["size"]}" len="{a["size"]}"/>'
+    return out
+
+
+def ends_from_ln(head_el, tail_el):
+    """가져오기 - a:headEnd · a:tailEnd 요소(없으면 None)에서 따로 고른 화살촉 {arrowStart?, arrowEnd?}.
+    옛 꼴(type 만 있는 triangle - 전부터 DOCX · XLSX 가 쓰던 '<a:tailEnd type="triangle"/>')과 머리 없음은 적지 않는다(head 로 읽는다 - 전과 같은 가져오기).
+    크기 = len(없으면 med - DrawingML 기본)"""
+    out = {}
+    for el, key in ((head_el, "arrowStart"), (tail_el, "arrowEnd")):
+        if el is None:
+            continue
+        t = el.get("type") or "none"
+        if t == "none" or t not in ARROW_TYPES:
+            continue
+        if t == "triangle" and el.get("w") is None and el.get("len") is None:
+            continue
+        ln = el.get("len")
+        out[key] = {"type": t, "size": ln if ln in ARROW_SIZES else "med"}
+    return out
+
+
 def head_from_ends(has_head, has_tail):
     """가져오기 - a:ln 의 머리가 있나(a:headEnd · a:tailEnd 가 있고 type 이 none 이 아니다) → head "start" | "both" · 그 밖은 None(키 없음 = end).
     arrow_ends_xml 의 역 중 새로 읽는 것만 - 끝(tailEnd)만 · 둘 다 없음은 전부터의 가져오기(화살표 = 키 없음 · 선 그대로)를 바꾸지 않게 None"""
@@ -388,7 +458,11 @@ def head_from_ends(has_head, has_tail):
     return None
 
 
-LN_DASH = {"dash": "dash", "dot": "sysDot"}  # 점선 표기 → DrawingML a:prstDash(DOCX 도형 선 · 그림 테두리 · XLSX 그림 테두리 같은 값)
+# 점선 표기 → DrawingML a:prstDash(DOCX 도형 선 · 그림 테두리 · XLSX 그림 테두리 · 선 같은 값) - dash · dot 은 전과 같은 값 · 그 밖(0.26.62)은 같은 이름(common.prst_dash 와 같다)
+LN_DASH = {"dash": "dash", "dot": "sysDot", "sysDash": "sysDash", "sysDot": "sysDot", "dashDot": "dashDot", "lgDash": "lgDash", "lgDashDot": "lgDashDot", "lgDashDotDot": "lgDashDotDot"}
+# DrawingML a:prstDash → 공용 모형 dash(가져오기 - import_pptx.DASH_FULL 과 같다: sysDot · dot = dot(옛 왕복) · sys 점쇄선은 가까운 것)
+DASH_FROM = {"dash": "dash", "sysDash": "sysDash", "sysDot": "dot", "dot": "dot", "dashDot": "dashDot", "lgDash": "lgDash", "lgDashDot": "lgDashDot",
+             "lgDashDotDot": "lgDashDotDot", "sysDashDot": "dashDot", "sysDashDotDot": "lgDashDotDot"}
 
 
 def line_xml(b, rgb):

@@ -145,6 +145,18 @@ header .sp { flex: 1; }
 .nx-rotrow { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 .nx-ord-b.nx-flip-b.on { background: var(--tone); border-color: var(--ink); }
 .menu button .nx-fl-i { margin-right: 6px; vertical-align: -3px; }
+/* 선 모양 · 화살촉 그림 단추(NexaShape.dashRow · arrowRow - 세 편집기 같은 꼴 · 0.26.62) - 켜짐 = .on · 좁으면 줄을 넘긴다 */
+.nx-dash { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.nx-dash > button { width: 36px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 6px; background: var(--card, #fff); color: var(--ink); cursor: pointer; }
+.nx-dash > button:hover:not(:disabled) { background: var(--tone); border-color: var(--ink2); }
+.nx-dash > button.on, .nx-ord-b.nx-arw-b.on { background: var(--tone); border-color: var(--ink); }
+.nx-dash > button:disabled { opacity: .35; cursor: default; }
+.nx-dash > button > svg { flex: none; pointer-events: none; }
+.nx-arrow { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nx-arw-end { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.nx-arw-l { min-width: 2.2em; color: var(--ink2); font-size: 12px; }
+.nx-ord-b.nx-arw-b { width: 34px; }
+.nx-arrow .nx-ord { flex-wrap: wrap; }
 /* 개체 잠금(NexaShape.lockBtn - 속성 패널 머리 오른쪽 자물쇠 · 눌림 = 잠김 · 0.26.58) · 잠긴 개체를 고르면 손잡이를 감추고 고른 테두리는 점선(슬라이드 .selbox.locked 와 같은 표시) */
 .nx-lockb { float: right; margin-left: auto; width: 28px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 6px; background: var(--card, #fff); color: var(--ink2); cursor: pointer; }
 .nx-lockb:hover { background: var(--tone); border-color: var(--ink2); color: var(--ink); }

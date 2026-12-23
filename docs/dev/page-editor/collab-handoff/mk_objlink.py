@@ -11,6 +11,7 @@
 #   ⑦ 선 · 차트에는 링크 칸 없음(슬라이드 차트는 기존대로 칸이 있다 - 코드 studio.js 는 선만 뺀다)
 #   ⑧ 슬라이드 기존 링크 회귀(data-k="link" 저장 · .rs-el[data-link] · 서식 줄 🔗 메뉴도 같은 거르기)
 #   ⑨ 실행 취소 한 번 = 한 단계 ⑩ 저장 → 다시 열기에도 link 그대로
+#   ⑨-2(시트) 탭 이름 바꾸기(탭 두 번 누르기 → 이름 칸 → Enter) → 모든 탭의 개체 link · 칸 link 가 새 이름(따옴표 규칙) · Ctrl+Z 한 번에 함께 복귀(PG-234 · 7e67190)
 # 판정 = 상태 · DOM · 저장 JSON(/api/deck/<id>) 대조(실패하면 J(판정 값)) - window.open 은 단계 안에서 가로챘다가 되돌린다(새 창을 띄우지 않는다)
 # 실행: 나중에(5667 · testlock 이 빌 때) clipx_run.py objlink_test   ·   생성: python mk_objlink.py [--out <json>]
 import json
@@ -51,7 +52,7 @@ POBJS = [{"id": "P1", "type": "shape", "shape": "rect", "anchor": "p01", "rel": 
 PG_LINKS = {"Q1": "https://ext.example.com", "Q2": "#bm1", "LK": "https://locked.example.com"}
 T0 = {"A1": "분기", "B1": "매출", "A2": "1분기", "B2": 100, "A3": "2분기", "B3": 200}
 SHEETD = {"id": "zolsh", "title": "개체 링크 시험 시트", "kind": "sheet", "slides": [], "sheets": [
-    {"id": "t1", "name": "S1", "cells": T0, "drawings": [
+    {"id": "t1", "name": "S1", "cells": {**T0, "A5": {"v": "S2로", "link": "#S2!B3"}}, "drawings": [
         {"type": "image", "id": "g1", "src": IMG, "at": "B6", "dx": 0, "dy": 0, "w": 120, "h": 70},
         {"type": "shape", "id": "d1", "shape": "rect", "at": "E6", "dx": 0, "dy": 0, "w": 100, "h": 50, "fill": "#88CCEE"},
         {"type": "shape", "id": "d2", "shape": "rect", "at": "H6", "dx": 0, "dy": 0, "w": 100, "h": 50, "fill": "#F59E0B"},
@@ -59,7 +60,9 @@ SHEETD = {"id": "zolsh", "title": "개체 링크 시험 시트", "kind": "sheet"
         {"type": "shape", "id": "lk", "shape": "rect", "at": "B14", "dx": 0, "dy": 0, "w": 100, "h": 50, "fill": "#CCCCCC", "locked": True},
         {"type": "shape", "id": "ln1", "shape": "line", "at": "E15", "dx": 0, "dy": 10, "w": 120, "h": 0, "line": {"c": "#333333", "w": 2}},
         {"type": "chart", "id": "c1", "chart": "column", "range": "A1:B3", "at": "H14", "dx": 0, "dy": 0, "w": 300, "h": 180}]},
-    {"id": "t2", "name": "S2", "cells": {"B3": "링크 대상 칸"}, "drawings": []}]}
+    {"id": "t2", "name": "S2", "cells": {"B3": "링크 대상 칸"}, "drawings": [
+        {"type": "shape", "id": "e1", "shape": "rect", "at": "E8", "dx": 0, "dy": 0, "w": 100, "h": 50, "fill": "#88CCEE", "link": "#S2!B3"},
+        {"type": "shape", "id": "e2", "shape": "rect", "at": "H8", "dx": 0, "dy": 0, "w": 100, "h": 50, "fill": "#F59E0B", "link": "#S1!A1"}]}]}
 SH_LINKS = {"d2": "https://ext.example.com", "d3": "#S2!B3", "lk": "https://locked.example.com"}
 
 # ---------------------------------------------------------------- CDP 키(mk_lockunify.py 와 같은 꼴)
@@ -333,6 +336,22 @@ return (r.l==='https://keep.example.com'&&r.d==='https://keep.example.com'&&r.v=
 
 
 # ---------------------------------------------------------------- 시트
+# ⑨-2 탭 이름 바꾸기 - 화면 길 = #tabs [data-ti] 두 번 누르기(dblclick → renameTab) → 탭 자리에 뜬 input 에 새 이름 → Enter(fin(true) → mutate 한 단계)
+RENAME = r"""const RN=async(i,v)=>{ const b=q('#tabs [data-ti="'+i+'"]'); if(!b) return 'notab'; b.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true,detail:2})); await w(250); const inp=q('#tabs input'); if(!inp) return 'noinput';
+  inp.value=v; inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true})); await w(600); return !q('#tabs input'); };
+const T=(i,id)=>(S.deck.sheets[i].drawings||[]).find(x=>x.id===id);
+const SN=()=>({n:S.deck.sheets[1].name, tab:((q('#tabs [data-ti="1"]')||{}).textContent||'').trim(), d1:LKV(T(0,'d1')), d3:LKV(T(0,'d3')), e1:LKV(T(1,'e1')), e2:LKV(T(1,'e2')), d2:LKV(T(0,'d2')), a5:(S.deck.sheets[0].cells.A5||{}).link, dd1:DL('d1'), dd3:DL('d3')});
+const WANT=(n,u)=>({n, tab:n, d1:u, d3:u, e1:u, e2:'#S1!A1', d2:'https://ext.example.com', a5:u, dd1:u, dd3:u});
+const U0='#S2!B3', U1='#S2새!B3', U2="#'자료 2'!B3";
+const r={a:await SETL(U0)}; await unsel(); r.s0=SN();
+r.rn1=await RN(1,'S2새'); r.s1=SN(); await undo(); r.u1=SN();
+r.rn2=await RN(1,'자료 2'); r.s2=SN(); await undo(); r.u2=SN();
+await undo(); r.d1z=LKV(T(0,'d1')); r.fin=SN().n; r.ti=S.ti;
+const ok=r.a&&J(r.s0)===J(WANT('S2',U0))&&r.rn1===true&&J(r.s1)===J(WANT('S2새',U1))&&J(r.u1)===J(WANT('S2',U0))
+  &&r.rn2===true&&J(r.s2)===J(WANT('자료 2',U2))&&J(r.u2)===J(WANT('S2',U0))&&r.d1z==='-'&&r.fin==='S2'&&r.ti===0;
+return ok||J(r);"""
+
+
 def sheet_steps():
     a = "sheet"
     O, H_ = "DW", "SP()"
@@ -381,6 +400,8 @@ return (r.ln===false&&r.lnc==='off'&&r.chs&&r.ch===false&&r.chc==='off')||J(r);"
              pre=r"""const ok=await pickD(['ln1']); return ok||J({sel:DSEL()});"""),
         step(a, "⑨ d1 링크 a → b → 실행 취소(Ctrl+Z) 한 번 → a(data-link 도) · 한 번 더 → 없음",
              sub(UNDO, O, "d1", H_), pre=r"""const ok=await pickD(['d1']); return ok||J({sel:DSEL()});"""),
+        step(a, "⑨-2 탭 이름 바꾸기(PG-234 · 7e67190) - d1 링크 '#S2!B3' · d3 · S2 탭의 e1(#S2!B3) · 칸 A5 링크도 → 탭 S2 두 번 누르기 → 이름 칸 'S2새' Enter → 모두 '#S2새!B3'(data-link 도) · e2 '#S1!A1' · d2 바깥 주소 그대로 → Ctrl+Z 한 번 = 탭 이름 · 링크 함께 처음 → '자료 2'(공백) → \"#'자료 2'!B3\"(따옴표) → Ctrl+Z → 처음 → 한 번 더 = d1 링크 없음(되돌림)",
+             RENAME, pre=r"""const ok=await pickD(['d1']); return (ok&&!DW('d1').link&&S.deck.sheets[1].name==='S2')||J({sel:DSEL(), n:S.deck.sheets[1].name});"""),
         step(a, "⑩-1 d1 'https://keep.example.com' → 저장 → /api/deck/zolsh S1 d1.link 같음",
              r"""const r={a:await SETL('https://keep.example.com')}; await unsel(); await saved(); const d=await SRV(ID); r.srv=LKV((d.sheets[0].drawings||[]).find(x=>x.id==='d1')); r.dirty=S.dirty;
 return (r.a&&r.srv==='https://keep.example.com'&&!r.dirty)||J(r);""",
