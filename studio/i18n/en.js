@@ -1066,4 +1066,24 @@
     [/^칸 ([\d,]+)개 · ([\d,]+)행 × ([\d,]+)열 - 큰 문서라 느릴 수 있습니다$/, "$1 cells · $2 rows × $3 columns - large document, may be slow", "whole"],
     [/^다시 가져오지 못했습니다: ([\s\S]+)$/, "Could not re-import: $1", "whole"],
   );
+  // ---- 0.26.61 개체 링크(세 편집기 공용 칸 nexa-shape.js linkRow · bindLink · 기능 찾기 objLink · 페이지 · 시트 속성 칸)
+  Object.assign(en.dict, {
+    "누르면 이동하는 주소 - 편집 중에는 Ctrl+클릭 또는 [열기]로 엽니다": "Address to go to when clicked - while editing, open with Ctrl+click or [Open]",
+    "http(s):// · mailto: 로 시작하는 주소나 #대상만 걸 수 있습니다": "Only addresses starting with http(s):// · mailto: or a #target can be linked",
+    "시트 연결(표 · 차트 값) - 링크가 아닙니다": "Sheet connection (table · chart values) - not a link",
+    "https://… · mailto:… · #대상": "https://… · mailto:… · #target",
+    "링크 열기 - Ctrl+클릭과 같다": "Open link - same as Ctrl+click",
+    "링크가 없습니다": "No link",
+    "개체 링크…": "Object link…",
+    "링크를 걸 개체(그림 · 도형 · 글 상자 - 잠기지 않은 것)를 고른 뒤 쓸 수 있습니다": "Select an object to link (image · shape · text box - not locked) first",
+    "https://… · #책갈피 · #제목 문단 id": "https://… · #bookmark · #heading paragraph id",
+    "누르면 이동하는 주소 또는 문서 안 대상(#책갈피 이름 · #제목 문단 id) - 편집 중에는 Ctrl+클릭 또는 [열기] · DOCX 도 같은 링크": "Address or in-document target to go to when clicked (#bookmark name · #heading paragraph id) - while editing, Ctrl+click or [Open] · same link in DOCX",
+    "https://… · #탭!A1 · #A1": "https://… · #Tab!A1 · #A1",
+    "누르면 이동하는 주소 또는 문서 안 칸(#탭!A1 · #A1 · #이름 - 칸 링크와 같은 표기) - 편집 중에는 Ctrl+클릭 또는 [열기] · XLSX 도 같은 링크": "Address or in-document cell to go to when clicked (#Tab!A1 · #A1 · #name - same notation as cell links) - while editing, Ctrl+click or [Open] · same link in XLSX",
+  });
+  en.patterns.push(
+    [/^Ctrl\+클릭 = (.+) 로 이동$/, "Ctrl+click = go to $1", "whole"],
+    [/^Ctrl\+클릭 = (.+) 열기$/, "Ctrl+click = open $1", "whole"],
+    [/^열 수 없는 링크: (.+)$/, "Cannot open link: $1", "whole"],
+  );
 })();

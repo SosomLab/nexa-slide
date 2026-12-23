@@ -624,6 +624,7 @@
   function objectEl(doc, o, ctx = {}) {
     const d = ctx.document || document, el = d.createElement("div");
     el.dataset.id = o.id; el.style.width = (o.w || 0) + "mm"; el.style.height = (o.h || 0) + "mm";
+    if (typeof o.link === "string" && o.link && !OBJ_LINES.includes(o.shape)) el.dataset.link = o.link;  // 개체 링크(0.26.61 - 슬라이드 요소 data-link 와 같은 표시 · 여는 것은 편집기가 거른 뒤)
     if (o.type === "image") {  // 떠 있는 그림 - 상자를 그림으로 채운다(자리·크기·앞뒤는 도형과 같다)
       el.className = "pg-obj image";
       const img = d.createElement("img"); img.src = ctx.asset ? ctx.asset(o.src) : o.src; img.alt = o.alt || ""; img.draggable = false;
