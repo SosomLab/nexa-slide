@@ -325,12 +325,13 @@ def read_xlsx(src, imgs, max_rows=MAX_ROWS):
 
 def _resolve(ref, books, cur):
     """'시트'!$B$2:$B$3 → 그 범위의 값 목록(읽은 행·열 안에서)."""
-    m = re.match(r"^(?:'?(.+?)'?!)?\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?$", (ref or "").strip())
+    m = re.match(r"^(?:(?:'((?:[^']|'')+)'|([^'!]+))!)?\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?$", (ref or "").strip())
     if not m:
         return []
-    cells = books.get(m.group(1) or cur, {})
-    c0, r0 = _col(m.group(2) + m.group(3))
-    c1, r1 = _col((m.group(4) or m.group(2)) + (m.group(5) or m.group(3)))
+    tab = m.group(1).replace("''", "'") if m.group(1) is not None else m.group(2)  # 'O''Neil'!B2 · 'A!B'!B2 - 따옴표를 벗기고 '' → '
+    cells = books.get(tab or cur, {})
+    c0, r0 = _col(m.group(3) + m.group(4))
+    c1, r1 = _col((m.group(5) or m.group(3)) + (m.group(6) or m.group(4)))
     return [cells.get((r, c), "") for r in range(r0, r1 + 1) for c in range(c0, c1 + 1)]
 
 

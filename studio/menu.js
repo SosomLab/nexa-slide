@@ -158,6 +158,7 @@
       ...(home && home.engineWork ? [it("engine", "git", "서버 작업", "/studio/home.html#start",  // 허브 - 엔진 요청 큐. 승인 대기(관리자) 또는 세션이 꺼진 채 대기가 있으면 배지
         (NOTICE.admin && NOTICE.triage) ? `<small class="nx-badge" title="승인 대기 ${NOTICE.triage}건">${NOTICE.triage}</small>`
           : home.engineWork.pending && home.engineWork.sessionOff ? `<small class="nx-badge" title="처리 대기 ${home.engineWork.pending}건 · 엔진 세션 꺼짐${home.engineWork.startRequest ? " · 시작 요청됨" : ""}">${home.engineWork.pending}</small>` : "")] : []),
+      ...(window.NexaCmd && NexaCmd.ready() ? [`<button type="button" class="nx-item" data-cmdfind>${icon("search")}<span>기능 찾기</span><small>Alt+Q</small></button>`] : []),  // 편집기에서만 - 공용 nexa-cmd.js(기능 이름으로 찾아 실행 · 세 화면 같은 창)
       ...(window.NexaKeys && NexaKeys.ready() ? [`<button type="button" class="nx-item" data-keys>${icon("book")}<span>단축키</span><small>F1</small></button>`] : []),  // 편집기(슬라이드 · 시트 · 페이지)에서만 - 공용 nexa-keys.js
       ...(window.NexaPrefs && NexaPrefs.ready() ? [`<button type="button" class="nx-item" data-prefs>${icon("gear")}<span>옵션</span></button>`] : []),  // 편집기에서만 - 공용 nexa-prefs.js(성능 등 켬/끔)
       langItems(),
@@ -195,6 +196,7 @@
       const r = e.target.closest("[data-path]");
       if (r) { close(); go(r.dataset.path, !e.shiftKey); return; }  // 기본 = 새 탭 · Shift+누름 = 이 탭에서
       if (e.target.closest("[data-logout]")) { close(); logout(); return; }
+      if (e.target.closest("[data-cmdfind]")) { close(); window.NexaCmd.open(NOTICE.btn); return; }  // 닫으면 초점은 ☰ 단추로(옵션 창과 같다)
       if (e.target.closest("[data-keys]")) { close(); window.NexaKeys.show(); return; }
       if (e.target.closest("[data-prefs]")) { close(); window.NexaPrefs.open(null, NOTICE.btn); return; }  // 닫으면 초점은 ☰ 단추로(서랍 안 단추는 숨는다)
       if (e.target.closest("[data-langbtn]")) { langOpen = !langOpen; root.querySelector(".nx-body").innerHTML = items(); renderRecent(); return; }

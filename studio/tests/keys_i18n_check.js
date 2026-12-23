@@ -12,7 +12,7 @@ vm.createContext(ctx);
 const run = (f) => vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), ctx, { filename: f });
 // 사전은 window.NEXA_LOCALES 에 - 브라우저에서는 window 가 전역이라 같은 이름으로 보이게 한다
 Object.defineProperty(ctx, "NEXA_LOCALES", { get: () => win.NEXA_LOCALES, set: (v) => { win.NEXA_LOCALES = v; } });
-for (const f of ["i18n/en.js", "i18n/en.pages.js", "i18n/en.keys.js", "i18n.js", "nexa-keys.js"]) run(f);
+for (const f of ["i18n/en.js", "i18n/en.pages.js", "i18n/en.keys.js", "i18n/en.cmd.js", "i18n.js", "nexa-keys.js"]) run(f);  // en.cmd.js - 기능 찾기 줄(NexaKeys.ROW.cmd) · 넣기 줄의 글
 Object.assign(win.NEXA_LOCALES.en.dict, win.NEXA_LOCALES.en.keys);  // 단축키 창 안 = 전용 사전을 먼저 본다
 const I18N = win.I18N, ROW = win.NexaKeys.ROW;
 const rowsOf = (file) => {  // 화면 js 의 NexaKeys.set([...], { typing … 에서 표만 꺼낸다

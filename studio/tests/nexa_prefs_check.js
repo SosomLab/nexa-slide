@@ -106,7 +106,9 @@ const studio = read("studio.js"), page = read("page.js"), sheet = read("sheet.js
 const optItem = /\.\.\.\(window\.NexaPrefs \? \[\{ label: "옵션…", act: \(\) => NexaPrefs\.open\(\) \}\] : \[\]\),[^\n]*\n\s*\{ label: "편집기 화면 배치 초기화"/;
 eq("⋯ 더보기 - 세 편집기 같은 자리('편집기 화면 배치 초기화' 바로 위)에 '옵션…'", [optItem.test(fnOf(studio, "moreMenu")), optItem.test(page), optItem.test(sheet)], [true, true, true]);
 eq("☰ 서랍 - NexaPrefs.ready() 일 때만 '옵션' · 누르면 닫고 NexaPrefs.open()", [/window\.NexaPrefs && NexaPrefs\.ready\(\) \? \[`<button type="button" class="nx-item" data-prefs>\$\{icon\("gear"\)\}<span>옵션<\/span><\/button>`\] : \[\]/.test(menu), /if \(e\.target\.closest\("\[data-prefs\]"\)\) \{ close\(\); window\.NexaPrefs\.open\(null, NOTICE\.btn\); return; \}/.test(menu)], [true, true]);
-const reset = [studio.match(/label: "편집기 화면 배치 초기화"[^\n]*/)[0], page.match(/label: "편집기 화면 배치 초기화"[^\n]*/)[0], sheet.match(/label: "편집기 화면 배치 초기화"[^\n]*/)[0]];
+// 배치 초기화 본문 - 0.26.54 부터 함수 하나(⋯ 더보기 · 기능 찾기가 같이 부른다: resetLayout · resetPageLayout · resetSheetLayout)
+const reset = [fnOf(studio, "resetLayout"), fnOf(page, "resetPageLayout"), fnOf(sheet, "resetSheetLayout")];
+eq("⋯ 더보기 '편집기 화면 배치 초기화' = 그 함수(세 편집기)", [/label: "편집기 화면 배치 초기화", act: resetLayout \}/.test(studio), /label: "편집기 화면 배치 초기화", act: resetPageLayout \}/.test(page), /label: "편집기 화면 배치 초기화", act: resetSheetLayout \}/.test(sheet)], [true, true, true]);
 eq("화면 배치 초기화는 성능 키를 지우지 않는다(배치가 아님)", reset.map((l) => /perf/.test(l)), [false, false, false]);
 for (const [h, ed] of [["index.html", "studio.js"], ["page.html", "page.js"], ["sheet.html", "sheet.js"]]) {
   const s = read(h), at = (re) => s.search(re);
@@ -154,7 +156,7 @@ eq("설정 읽기는 동기 - NexaPrefs.get 에 await · Promise 없음(init_ord
   eq("초점 - close() 가 backTarget 으로 돌려준다 · open(tab, ret) · 서랍은 ☰ 단추(NOTICE.btn)를 넘긴다", [/const to = backTarget\(prevFocus\);/.test(fnOf(SRC, "close")), /prevFocus = ret \|\| doc\.activeElement;/.test(SRC)], [true, true]);
 }
 {
-  const studioRe = studio.match(/label: "편집기 화면 배치 초기화", act: \(\) => \{ ([^\n]*) location\.reload\(\); \} \}/);
+  const studioRe = studio.match(/function resetLayout\(\) \{ ([^\n]*) location\.reload\(\); \}/);
   const { P, store } = fresh({ "nexa-langTag": "0", "nexa-mode": "draw", "nexa-norail": "1" });
   const ls = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   new Function("localStorage", "LS", studioRe ? studioRe[1] : "throw 0")(ls, { set: (k, v) => store.set("nexa-" + k, v) });
