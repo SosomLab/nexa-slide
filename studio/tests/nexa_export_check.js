@@ -78,6 +78,27 @@ const OK = { ok: true, status: 200, data: { ok: true, url: "/out/d 1.pptx?v=3", 
     check("18 fileName - 못 쓰는 글자(\\ / : * ? \" < > | 제어 문자)는 공백 · 공백 묶기 · 앞뒤 공백 · 120자 · 제목 없으면 id",
       f('a/b:c*d?e"f<g>h|i', "x", ".pptx") === "a b c d e f g h i.pptx" && f("  두  칸\t탭  ", "x", ".pdf") === "두 칸 탭.pdf" && f("가".repeat(200), "x", "").length === 120 && f("", "deck1", "-fonts.pptx") === "deck1-fonts.pptx" && f(null, null, ".x") === ".x",
       [f('a/b:c*d?e"f<g>h|i', "x", ".pptx"), f("  두  칸\t탭  ", "x", ".pdf"), f("", "deck1", "-fonts.pptx")]); }
+  // 0.26.65 응답 warnings(그대로 옮기지 못한 것 - 흐림 톤 그림) - 끝 알림 뒤에 ' - 글' · 8초 / 없으면 전과 같은 글 · 5초 · done 글 뒤에도
+  { const W = "흐림 톤 그림 2개는 톤 없이 내보냈습니다", wr = { ok: true, status: 200, data: { ok: true, url: "/out/p.docx?v=1", name: "문서.docx", warnings: [W] } };
+    const a = setup(wr); await a.EX.run({ busy: "내보내는 중", ext: ".docx" });
+    const b = setup(wr); await b.EX.run({ busy: "내보내는 중", ext: ".docx", done: (d, name) => `내보냈습니다: ${name} (3쪽)` });
+    const c = setup(OK); await c.EX.run({ busy: "내보내는 중", ext: ".pptx" });
+    check("W1 응답 warnings - 끝 알림 뒤 ' - 글' · 8초 · done 글 뒤에도 · warnings 없으면 전과 같은 글 · 5초 · doneWarn 순수(빈 · 글 아님은 뺀다)",
+      JSON.stringify([a.log.toast[0], b.log.toast[0], c.log.toast[0], X.doneWarn({ warnings: ["가", "", 3, "나"] }), X.doneWarn({}), X.doneWarn(null), X.doneWarn({ warnings: "가" })])
+        === JSON.stringify([[`내보냈습니다: 문서.docx - ${W}`, 8000], [`내보냈습니다: 문서.docx (3쪽) - ${W}`, 8000], ["내보냈습니다: 보고서.pptx", 5000], " - 가 - 나", "", "", ""]),
+      [a.log.toast, b.log.toast, c.log.toast]); }
+  // 영어 화면 - 끝 알림 전체(파일 이름 든 whole 패턴) · 알림 글만 · 일반 패턴이 가리지 않는다
+  { const fs = require("fs"), vm = require("vm"), dir = path.join(__dirname, ".."), read = (f) => fs.readFileSync(path.join(dir, f), "utf8");
+    const w = { addEventListener() {}, location: { search: "?lang=en" }, navigator: { language: "ko" }, localStorage: { getItem: () => null, setItem() {} },
+      document: { body: null, addEventListener() {}, documentElement: {} }, confirm() {}, prompt() {}, alert() {}, MutationObserver: class { observe() {} }, CustomEvent: class {}, WeakMap, URLSearchParams };
+    w.window = w; vm.createContext(w);
+    for (const f of fs.readdirSync(path.join(dir, "i18n")).filter((x) => x.endsWith(".js")).sort()) vm.runInContext(read("i18n/" + f), w);
+    vm.runInContext(read("i18n.js"), w);
+    const T = (s) => w.I18N.t(s);
+    check("W2 영어 - '내보냈습니다: 이름 · 파일.docx - 흐림 톤 그림 2개는 …' 통째(이름의 ' · ' 그대로) · 알림 글만",
+      T("내보냈습니다: 보고서 · 초안.docx - 흐림 톤 그림 2개는 톤 없이 내보냈습니다") === "Exported: 보고서 · 초안.docx - 2 picture(s) with the blur tone were exported without the tone"
+        && T("흐림 톤 그림 1개는 톤 없이 내보냈습니다") === "1 picture(s) with the blur tone were exported without the tone",
+      [T("내보냈습니다: 보고서 · 초안.docx - 흐림 톤 그림 2개는 톤 없이 내보냈습니다"), T("흐림 톤 그림 1개는 톤 없이 내보냈습니다")]); }
   console.log(`RESULT ${fail ? "FAIL" : "PASS"} ${n - fail}/${n}`);
   process.exit(fail ? 1 : 0);
 })();

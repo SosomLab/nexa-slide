@@ -230,6 +230,16 @@ def tone_xml(o):
     return ""
 
 
+NOTICE = "notice: "  # 내보내기 알림 줄 머리(0.26.65) - export_docx · export_xlsx 가 stdout 에 내고 server.api_post_export 가 응답 warnings 로 모은다(편집기 알림에 덧붙인다 - nexa-export.js)
+
+
+def export_notes(pics):
+    """내보내기에서 그대로 옮기지 못한 그림 서식 알림 글 목록(0.26.65) - pics = 페이지 objects · 시트 drawings(그림 = type image · 시트는 type 없음도).
+    흐림 톤(tone blur)은 DOCX · XLSX 에 넣지 않는다(blip_fx_xml) - 그 수를 알린다. 없으면 []"""
+    n = sum(1 for o in pics or [] if isinstance(o, dict) and o.get("type") in (None, "image") and o.get("tone") == "blur")
+    return [f"흐림 톤 그림 {n}개는 톤 없이 내보냈습니다"] if n else []
+
+
 def blip_fx_xml(o):
     """a:blip 안의 글 = 투명도(alpha_mod_xml) + 톤(tone_xml) · 둘 다 없으면 ""(전과 같은 바이트) - DOCX · XLSX 그림 공용"""
     return alpha_mod_xml(o) + tone_xml(o)

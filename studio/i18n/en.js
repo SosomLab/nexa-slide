@@ -1115,4 +1115,7 @@
   Object.assign(en.dict, { "링크 열기": "Open link" });
   // ---- 0.26.65 그림 테두리 선 모양(공용 dashRow 의 묶음 이름 - 단추 풍선말은 0.26.62 선 모양 이름 그대로)
   Object.assign(en.dict, { "테두리 모양": "Border style" });
+  // ---- 0.26.65 내보내기 알림 - 흐림 톤 그림(DOCX · XLSX 에 톤 없이 · shape_style.export_notes → 응답 warnings → nexa-export.js 가 끝 알림 뒤에 ' - ' 로)
+  en.patterns.push([/^내보냈습니다: (.+) - 흐림 톤 그림 (\d+)개는 톤 없이 내보냈습니다$/, "Exported: $1 - $2 picture(s) with the blur tone were exported without the tone", "whole"]);  // 파일 이름(사용자 글)이 든 끝 알림 - 조각 번역보다 먼저
+  en.patterns.push([/^흐림 톤 그림 (\d+)개는 톤 없이 내보냈습니다$/, "$1 picture(s) with the blur tone were exported without the tone"]);
 })();

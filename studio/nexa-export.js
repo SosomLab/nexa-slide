@@ -14,9 +14,12 @@
  *   EX.run({ query, body?, busy, ext, done(data) → 글, fail, onStatus(r) → true 면 여기서 끝(편집기가 처리) })  body = 요청 본문(JSON - 없으면 본문 없는 요청)  → Promise<data|null>
  *   EX.busy()                                 도는 중인가
  *   NexaExport.fileName(title, id, suffix)    받는 파일 이름(파일 이름에 못 쓰는 글자는 공백으로 - server.export_name 과 같은 규칙)
+ *   NexaExport.doneWarn(data)                 응답 warnings(그대로 옮기지 못한 것 - 0.26.65) → 끝 알림 뒤에 붙일 " - 글" 또는 ""
  */
 (function () {
   "use strict";
+  /** 내보내기 응답의 warnings(server.export_warnings - 그대로 옮기지 못한 것) → 끝 알림에 붙일 글(" - 글 - 글" | "") */
+  const doneWarn = (d) => (d && Array.isArray(d.warnings) && d.warnings.length ? d.warnings.filter((s) => typeof s === "string" && s).map((s) => " - " + s).join("") : "");
   const fileName = (title, id, suffix) => String(title || id || "").replace(/[\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) + (suffix || "");
   function create(o) {
     let running = false;
@@ -36,11 +39,12 @@
         const name = d.name || fileName(o.title(), id, x.ext || ""), href = (d.url.startsWith("/") ? o.base || "" : "") + d.url;
         if (o.link) { o.link.href = href; o.link.setAttribute("download", name); o.link.style.display = ""; o.link.textContent = "⬇"; o.link.title = `다시 받기: ${name}`; o.link.style.flex = "none"; }  // 이름은 풍선말에만 - 머리줄에 이름을 다 적으면 좁은 창에서 덱 탭 줄이 눌려 사라진다(1024px)
         const a = document.createElement("a"); a.href = href; a.download = name; a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove();
-        o.toast((x.done && x.done(d, name)) || `내보냈습니다: ${name}`, 5000);
+        const w = doneWarn(d);  // 그대로 옮기지 못한 것(서버 응답 warnings - 흐림 톤 그림 등 · 0.26.65) - 끝 알림 뒤에 ' - ' 로 잇고 조금 더 오래
+        o.toast(((x.done && x.done(d, name)) || `내보냈습니다: ${name}`) + w, w ? 8000 : 5000);
         return d;
       } finally { running = false; show(false); }
     }
     return { run, busy: () => running };
   }
-  window.NexaExport = { create, fileName };
+  window.NexaExport = { create, fileName, doneWarn };
 })();
