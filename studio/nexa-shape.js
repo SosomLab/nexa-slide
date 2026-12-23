@@ -25,6 +25,7 @@
 //       ftype "grad" = 지금 색에서 시작하는 두 색 그라데이션으로 · g1/g2 = 시작/끝 색 · gangle = 방향(도 · 0 = 왼→오 · 90 = 위→아래) · 색을 고르면(fill) 단색으로 돌아간다
 //   NexaShape.sizeRows(o, opt) · bindSize(host) → 속성 패널의 크기 묶음(가로 🔗 세로 · 그림은 배율 · 원본 크기 · 원래 크기 - 세 편집기 같은 꼴 · 0.26.56)
 //   NexaShape.orderRow(opt) · orderCan(on) · orderIcon(how) → 배치 순서 그림 단추 4개(맨 앞 · 앞 · 뒤 · 맨 뒤 - 메뉴 orderItems 와 같은 그림 · 문구 · 단축키)
+//   NexaShape.alignRow(opt) · alignMenu(opt) · alignCommands(opt) · alignIcon(how) · alignTo(ed) → 맞춤 6 + 간격 같게 2(속성 패널 · 메뉴 '맞춤 ›' · 기능 찾기 - 0.26.57 · 계산은 NexaObjects.alignPlan)
 //   NexaShape.menu(o, a)              → 개체 오른쪽 메뉴의 항목(두 화면 같은 순서 - 아래 menu 주석)
 //   NexaShape.bind(host, a)           → host 안의 칸을 연결. a = { target(el) → 도형 id | null · get(id) → 도형 · set(id, fn) 저장(fn(도형) → 새 도형) · color(c) → CSS 색 · groups(key) → 색 창의 테마 색 묶음
   //       · 색 칸(채움 fill · 선 색 lc · 테두리 색 bc) 끝 = 분리형 색 단추(왼쪽 [data-ns-last] 마지막 색 바로 · 오른쪽 [data-ns-more] 색 창 + 투명도 줄 - 고른 "#RRGGBBAA" 는 색 → 투명도 칸 순서로 한 번에 저장)
@@ -381,6 +382,7 @@
     if (a.dup) it.push({ label: "복제", key: "Ctrl+D", act: a.dup });
     if (a.del) it.push({ label: a.delLabel || "지우기", key: "Del", act: a.del });
     if (a.order) it.push("-", ...orderItems(a.order));
+    if (a.align) it.push(a.align);  // 맞춤 ›(NexaShape.alignMenu - 세 화면 같은 묶음 · 순서 바로 뒤)
     if (shape && !lined) it.push("-", { label: "채움 없음", on: !o.fill && !o.fillOther, act: set("fill", "") }, { label: "채움 - 흰색", on: same(base6(o.fill), "#ffffff"), act: set("fill", "#ffffff") },
       { label: "채움 - 회색", on: same(base6(o.fill), "#eeeeee"), act: set("fill", "#eeeeee") }, { label: "채움 - 노랑", on: same(base6(o.fill), "#fff59d"), act: set("fill", "#fff59d") });
     if (shape) {
@@ -432,6 +434,65 @@
     for (const [how] of ORDERS) out[how] = any && (!ro || !!ro(on, how));  // 공용 계산이 없으면(노드 시험) 고른 것이 있을 때 모두 쓸 수 있음
     return out;
   }
+
+  // ---------------------------------------------------------------- 맞춤 · 간격 같게(0.26.57 - 세 편집기 속성 패널 · 메뉴 '맞춤 ›' · 기능 찾기가 같은 그림 · 문구 · 규칙)
+  //   계산 · 쓸 수 있나는 NexaObjects.alignPlan · alignWhy(하나 = 틀 기준 · 둘 이상 = 둘레 상자 · 간격 = 셋 이상 - 토글 '슬라이드에 맞춤'이면 둘 이상도 틀에)
+  /** [값, 단추 이름(풍선말 · 메뉴), 기능 찾기 이름('맞춤: …')] - 맞춤 6 + 간격 2 */
+  const ALIGNS = [["l", "왼쪽 맞춤", "왼쪽"], ["c", "가로 가운데 맞춤", "가로 가운데"], ["r", "오른쪽 맞춤", "오른쪽"], ["t", "위쪽 맞춤", "위쪽"], ["m", "세로 가운데 맞춤", "세로 가운데"], ["b", "아래쪽 맞춤", "아래쪽"],
+    ["dx", "가로 간격 같게", "가로 간격 같게"], ["dy", "세로 간격 같게", "세로 간격 같게"]];
+  /** 맞춤 그림(16px · 인라인 SVG · currentColor) - 기준선 하나와 길이가 다른 막대 둘(PowerPoint 정렬 그림과 같은 뜻) · 간격은 양 끝 선 사이에 고르게 놓인 막대 */
+  function alignIcon(how) {
+    const R = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx=".6" style="fill:currentColor;fill-opacity:.3;stroke:currentColor" stroke-width="1"/>`;
+    const V = (x) => `<path d="M${x} 1v14" style="stroke:currentColor" stroke-width="1.4"/>`, H = (y) => `<path d="M1 ${y}h14" style="stroke:currentColor" stroke-width="1.4"/>`;
+    const body = { l: V(1.7) + R(3.5, 3, 10, 3.5) + R(3.5, 9.5, 6, 3.5), c: V(8) + R(3, 3, 10, 3.5) + R(5, 9.5, 6, 3.5), r: V(14.3) + R(2.5, 3, 10, 3.5) + R(6.5, 9.5, 6, 3.5),
+      t: H(1.7) + R(3, 3.5, 3.5, 10) + R(9.5, 3.5, 3.5, 6), m: H(8) + R(3, 3, 3.5, 10) + R(9.5, 5, 3.5, 6), b: H(14.3) + R(3, 2.5, 3.5, 10) + R(9.5, 6.5, 3.5, 6),
+      dx: V(1) + V(15) + R(3.5, 4, 3, 8) + R(9.5, 2.5, 3, 11), dy: H(1) + H(15) + R(4, 3.5, 8, 3) + R(2.5, 9.5, 11, 3) }[how] || "";
+    return `<svg class="nx-al-i" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">${body}</svg>`;
+  }
+  /** '슬라이드에 맞춤'(페이지 '쪽에 맞춤') 토글 기억 - 이 브라우저 · 편집기별(문서에 저장하지 않는다 · 기본 끔) */
+  const ALIGN_TO_LS = "nexa-alignTo:", ALIGN_TO_TIP = "켜면 둘 이상 고른 것도 슬라이드(쪽 본문)를 기준으로 맞추고, 간격은 양 끝까지 고르게 놓습니다";
+  function alignTo(ed) { try { return !!root.localStorage && root.localStorage.getItem(ALIGN_TO_LS + ed) === "1"; } catch (e) { return false; } }
+  function setAlignTo(ed, on) { try { if (root.localStorage) { if (on) root.localStorage.setItem(ALIGN_TO_LS + ed, "1"); else root.localStorage.removeItem(ALIGN_TO_LS + ed); } } catch (e) { /* 저장소를 못 씀 - 이번만 */ } }
+  /** 쓸 수 있나 → "" | 까닭(공용 계산 NexaObjects.alignWhy - 없으면(노드 시험) 같은 규칙을 여기서) */
+  function alignWhyOf(n, how, opt) {
+    const O = root.NexaObjects; if (O && O.alignWhy) return O.alignWhy(n, how, opt);
+    if (!(n > 0)) return "맞출 개체를 고른 뒤 쓸 수 있습니다";
+    if (how === "dx" || how === "dy") return n >= 3 || (opt.frame && opt.toFrame && n >= 2) ? "" : opt.frame && opt.toFrame ? "둘 이상 고른 뒤 쓸 수 있습니다" : "셋 이상 고른 뒤 쓸 수 있습니다";
+    return n >= 2 || opt.frame ? "" : "둘 이상 고른 뒤 쓸 수 있습니다";
+  }
+  const alignOpt = (opt) => ({ frame: !!opt.frame, toFrame: !!opt.frame && (opt.n || 0) > 1 && !!opt.toFrame });
+  /** 맞춤 한 줄(.pp 의 이름표 '맞춤' + 단추 8개 · 좁으면 두 줄) - 속성 패널의 '순서' 줄 바로 아래(하나 · 여럿 고름 둘 다).
+   *  opt: n = 맞출 개체 수(잠긴 것 · 선 뺀 수) · frame = 틀이 있는 화면(슬라이드 · 페이지 - 시트는 없음) · toFrame = 토글 상태 · toLabel = 토글 글('슬라이드에 맞춤' · '쪽에 맞춤') ·
+   *  ed = 편집기 이름(토글 기억 키) · attr(how) → 단추에 더할 화면 속성(기본 data-nal="how" · 슬라이드 data-alg · 페이지 data-po-al) · label · bare(이름표 없이) */
+  function alignRow(opt = {}) {
+    const attr = opt.attr || ((how) => `data-nal="${how}"`), n = opt.n || 0, ao = alignOpt(opt);
+    const btn = ([how, label]) => { const why = alignWhyOf(n, how, ao); return `<button type="button" class="nx-ord-b nx-al-b" ${attr(how)} data-nal-how="${how}" title="${esc(why ? `${label} - ${why}` : label)}" aria-label="${esc(label)}"${why ? " disabled" : ""}>${alignIcon(how)}</button>`; };
+    const to = opt.frame && n > 1 ? `<label class="nx-al-to" title="${esc(ALIGN_TO_TIP)}"><input type="checkbox" data-nal-to="${esc(opt.ed || "")}"${ao.toFrame ? " checked" : ""}> ${esc(opt.toLabel || "슬라이드에 맞춤")}</label>` : "";
+    const box = `<div class="nx-al" role="group" aria-label="맞춤" data-nal-n="${n}" data-nal-frame="${opt.frame ? 1 : 0}"><span class="nx-ord">${ALIGNS.slice(0, 6).map(btn).join("")}</span><span class="nx-ord">${ALIGNS.slice(6).map(btn).join("")}</span>${to}</div>`;
+    return opt.bare ? box : `<label>${esc(opt.label || "맞춤")}</label>${box}`;
+  }
+  /** 메뉴 '맞춤 ›' 의 항목(같은 그림 + 글) - opt 는 alignRow 와 같다 + run(how) · toFrame 토글 항목(틀이 있고 둘 이상일 때) */
+  function alignItems(opt = {}) {
+    const n = opt.n || 0, ao = alignOpt(opt), it = ALIGNS.map(([how, label]) => ({ svg: alignIcon(how), label, disabled: !!alignWhyOf(n, how, ao), act: () => opt.run && opt.run(how) }));
+    it.splice(6, 0, "-");
+    if (opt.frame && n > 1) it.push("-", { label: opt.toLabel || "슬라이드에 맞춤", on: ao.toFrame, act: () => setAlignTo(opt.ed || "", !ao.toFrame) });
+    return it;
+  }
+  /** 개체 메뉴의 묶음 항목 { label: "맞춤", sub } - NexaShape.menu 의 a.align 으로 넘긴다(순서 항목 바로 뒤) */
+  const alignMenu = (opt = {}) => ({ label: "맞춤", sub: alignItems(opt) });
+  /** 기능 찾기 등록 8개(id align:<how> · '맞춤: 왼쪽' 식 · 못 쓰면 disabled + why) - opt 는 alignItems 와 같다 + group */
+  function alignCommands(opt = {}) {
+    const n = opt.n || 0, ao = alignOpt(opt);
+    return ALIGNS.map(([how, label, short]) => { const why = alignWhyOf(n, how, ao); return { id: "align:" + how, label: "맞춤: " + short, group: opt.group || "동작", kw: `align 정렬 맞춤 distribute 간격 ${label}`, disabled: !!why, why, run: () => opt.run && opt.run(how) }; });
+  }
+  // 토글 '슬라이드에 맞춤' - 바꾸면 기억하고 같은 줄의 단추(간격 같게의 둘 이상 등)를 바로 다시 판정한다(패널을 다시 그리지 않아도)
+  if (root.document && root.document.addEventListener) root.document.addEventListener("change", (e) => {
+    const t = e.target; if (!t || !t.matches || !t.matches("input[data-nal-to]")) return;
+    setAlignTo(t.dataset.nalTo || "", t.checked);
+    const box = t.closest(".nx-al"); if (!box) return;
+    const n = +box.dataset.nalN || 0, ao = { frame: box.dataset.nalFrame === "1", toFrame: t.checked };
+    for (const b of box.querySelectorAll("button[data-nal-how]")) { const a = ALIGNS.find((x) => x[0] === b.dataset.nalHow); if (!a) continue; const why = alignWhyOf(n, a[0], ao); b.disabled = !!why; b.title = why ? `${a[1]} - ${why}` : a[1]; }
+  });
 
   /** 비율 고정 기억(문서에 저장하지 않는다 - 이 브라우저 · 편집기별 · 개체 종류별). 기본 = 그림 켬 · 도형 · 글 상자 · 차트 끔(Excel 과 같다) */
   const LOCK_LS = "nexa-sizelock:";
@@ -567,5 +628,5 @@
   }
 
   root.NexaShape = { KINDS, PRESET_CATS, presetCats, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, EFFECT_LIST, orderItems, rotItems, swapShape,
-    ORDERS, orderIcon, orderRow, orderCan, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
+    ORDERS, orderIcon, orderRow, orderCan, ALIGNS, alignIcon, alignRow, alignItems, alignMenu, alignCommands, alignTo, setAlignTo, ALIGN_TO_LS, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);

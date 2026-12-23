@@ -186,8 +186,8 @@ function evalReg(src, fn, consts, extra) {
   const env = Object.assign({ window: {}, NexaShape, CMT: null, $: () => null, S: { deck: { sheets: [{}] }, ti: 0 } }, extra || {});
   return new Function(...Object.keys(env), body)(...Object.values(env));
 }
-const sheetList = evalReg(sheet, "sheetCommands", ["WHY_FX", "WHY_FILL", "WHY_DV", "WHY_VBA", "WHY_TAB", "SHEET_SHAPE_ICON"], { window: { NexaSheetChart: { insert() {} }, NexaPrefs: {}, Render: { chartKinds: [["column", "▮▮", "세로 막대"], ["pie", "◔", "원형"]] } } });
-const pageList = evalReg(page, "pageCommands", ["WHY_BODY", "WHY_CELL", "PAGE_SHAPE_ICON"], { window: { NexaPrefs: {} }, CMT: { menuItem: () => ({}) } });
+const sheetList = evalReg(sheet, "sheetCommands", ["WHY_FX", "WHY_FILL", "WHY_DV", "WHY_VBA", "WHY_TAB", "SHEET_SHAPE_ICON"], { sheetAlignOpt: () => ({ n: 0, frame: false, ed: "sheet" }), window: { NexaSheetChart: { insert() {} }, NexaPrefs: {}, Render: { chartKinds: [["column", "▮▮", "세로 막대"], ["pie", "◔", "원형"]] } } });
+const pageList = evalReg(page, "pageCommands", ["WHY_BODY", "WHY_CELL", "PAGE_SHAPE_ICON"], { window: { NexaPrefs: {} }, CMT: { menuItem: () => ({}) }, pageAlignOpt: () => ({ n: 0, frame: true, ed: "page" }) });  // 맞춤 8개(0.26.57) - 고른 개체 수는 대역
 const slideBody = fnOf(studio, "slideCommands");
 {
   const sheetShapes = NexaShape.kindList("sheet").map(([k]) => "ins:shape:" + k), pageShapes = NexaShape.kindList("page").map(([k]) => "ins:shape:" + k);

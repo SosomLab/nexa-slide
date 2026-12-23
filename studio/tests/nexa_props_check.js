@@ -94,7 +94,7 @@ eq("그림 - 외부 파일 · 글꼴 없이 인라인 SVG(16px · currentColor)"
 const st = read("studio.js"), pg = read("page.js"), sh = read("sheetside.js"), ch = read("sheetchart.js"), css = read("nexa-shell.css");
 eq("슬라이드 - sizeRows · orderRow(data-z) · bindSize · 배율(psx/psy) · 원래 크기 · 비율 고정 저장 · 맞춤(여럿) · 속성…",
   [/NexaShape\.sizeRows\(\{ w: el\.w, h: el\.h, crop: el\.crop \}, \{ unit: "px", ed: "slide"/.test(st), /NexaShape\.orderRow\(\{ attr: \(how\) => `data-z="\$\{how\}"`, can: zCan \}\)/.test(st), /NexaShape\.bindSize\(P\);/.test(st),
-    /t\.dataset\.nxs === "psx" \|\| t\.dataset\.nxs === "psy"/.test(st), /b\.dataset\.nxs === "natural" && el\) \{ imageNatural\(el\)/.test(st), /NexaShape\.lockedSize\(\{ w: x\.w, h: x\.h \}, k, \+v/.test(st), /b\.dataset\.alg && el\) \{ alignSel\(/.test(st), /props: \(\) => switchTab\("props"\)/.test(st)],
+    /t\.dataset\.nxs === "psx" \|\| t\.dataset\.nxs === "psy"/.test(st), /b\.dataset\.nxs === "natural" && el\) \{ imageNatural\(el\)/.test(st), /NexaShape\.lockedSize\(\{ w: x\.w, h: x\.h \}, k, \+v/.test(st), /b\.dataset\.alg && el\) \{ alignDo\(/.test(st), /props: \(\) => switchTab\("props"\)/.test(st)],
   [true, true, true, true, true, true, true, true]);
 eq("슬라이드 - 그림 자르기 · 투명도 · 대체 텍스트 = 공용 칸(옛 자르기 % · 투명도 % · 대체 글 칸 없음) · 어댑터 toImgModel/fromImgModel",
   [/only: \["crop", "opacity"\]/.test(st), /only: \["alt"\]/.test(st), /<label>자르기 %<\/label>/.test(st), /<label>투명도 %<\/label>/.test(st), /대체 글<\/label>/.test(st), /fromImgModel\(x, fn\(toImgModel\(x\)\)\)/.test(st), /<div class="zrow"><button class="pbtn" data-z=/.test(st)],

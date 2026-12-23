@@ -6,7 +6,7 @@
  *       store = { get() → bool, set(on), key } - 이미 다른 키로 저장되는 기존 스위치(키를 옮기지 않는다 - 그 함수로 읽고 씀)
  *               key = 그 localStorage 키 - 다른 창에서 이 키가 바뀌면(storage 이벤트) apply 를 부르고 열린 창의 체크를 맞춘다
  *       later = true 면 설명 끝에 "다시 열면 적용"(바로 적용할 수 없는 항목)
- *     COMMON 의 id(clipPng · changes · presence)는 이름 · 설명 · 묶음을 여기서 채운다(세 화면 같은 글)
+ *     COMMON 의 id(clipPng · changes · presence · guides)는 이름 · 설명 · 묶음 · 탭을 여기서 채운다(세 화면 같은 글 · guides 는 탭 "edit" = 편집)
  *   NexaPrefs.common({ chgKey, side, live })   공통 세 항목을 한 번에(변경 표시 끄개 키 · 옆 패널 · 실시간 연결을 돌려주는 함수)
  *   NexaPrefs.get(id) → bool(동기 - localStorage 에서 바로 · 값이 없으면 def · 모르는 항목 = true) · set(id, on) · reset(tab) · open(tab, ret) · close() · isOpen() · ready()
  *     open 의 ret = 닫을 때 초점을 돌려줄 요소(없으면 연 때의 초점). 그 요소가 문서에 없거나 보이지 않으면(숨은 서랍 · 닫힌 메뉴의 항목)
@@ -19,7 +19,7 @@
   "use strict";
   const KEY = (app, id) => `nexa-perf-${app}-${id}`;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const TABS = { perf: "성능" };
+  const TABS = { perf: "성능", edit: "편집" };  // 편집 = 끄고 켜는 편집 동작(맞춤 안내선 - 0.26.57)
   const GROUP_COMMON = "공통";
   const LSR = (k) => { try { return root.localStorage.getItem(k); } catch (e) { return null; } };
   const LSW = (k, v) => { try { if (v == null) root.localStorage.removeItem(k); else root.localStorage.setItem(k, v); } catch (e) { /* 저장소 없음 - 이번 창에서만 */ } };
@@ -29,6 +29,9 @@
       store: { key: "nexa-clipPng", get: () => LSR("nexa-clipPng") !== "0", set: (on) => LSW("nexa-clipPng", on ? "1" : "0") } },  // nexa-clip.js pngOn 과 같은 키 · 같은 뜻(골라 붙여넣기 창의 스위치와 값을 같이 쓴다)
     changes: { label: "변경 표시", help: "끄면 저장할 때마다 변경 기록을 불러와 표시하지 않아 가벼워집니다. 밖에서 바뀐 곳의 파란 점선과 배지가 나오지 않습니다(변경 탭을 열면 목록은 봅니다)" },
     presence: { label: "함께 보는 사람 표시", help: "끄면 다른 창이 고른 곳의 색 테두리 · 이름을 그리지 않아 가벼워집니다. 내 위치는 계속 보내므로 남에게는 내가 보입니다(머리줄의 '함께' 칩은 그대로)" },
+    // 맞춤 안내선(0.26.57) - 세 편집기가 한 값(키 nexa-guides · 끈 것만 "0") · 읽는 곳은 NexaObjects.guidesOn(공용 attach · 슬라이드 표 끌기)
+    guides: { tab: "edit", label: "맞춤 안내선", help: "끄면 개체를 옮기거나 크기를 바꿀 때 이웃 개체 · 같은 간격 · 같은 크기에 달라붙지 않고 안내선도 뜨지 않습니다. 격자 맞춤은 그대로입니다(Ctrl 을 누른 채 끌면 늘 자유)",
+      store: { key: "nexa-guides", get: () => LSR("nexa-guides") !== "0", set: (on) => LSW("nexa-guides", on ? null : "0") } },
   };
   const items = new Map(), cache = new Map();
   let APP = "", back = null, tabNow = "perf", prevFocus = null;
@@ -72,6 +75,7 @@
     add({ id: "changes", store: { key: o.chgKey, get: () => LSR(o.chgKey) !== "1", set: (on) => LSW(o.chgKey, on ? null : "1") },
       apply: (on) => { const s = call(o.side); if (s && s.setOff) s.setOff(!on); } });
     add({ id: "presence", apply: () => { const l = call(o.live); if (l && l.redraw) l.redraw(); } });
+    add({ id: "guides" });  // 탭 '편집' - 다음 끌기부터(끄는 중에는 시작 때 값)
   }
   const ready = () => items.size > 0;
   const isOpen = () => !!back;

@@ -493,10 +493,25 @@
     const ids = (g.children || []).map((c, i) => { const e = clone(c); e.id = newElId(s); if (isLine(e)) { e.x1 += g.x; e.x2 += g.x; e.y1 += g.y; e.y2 += g.y; Object.assign(e, Render.lineBox(e)); } else { e.x += g.x; e.y += g.y; } if (g.rot) e.rot = (e.rot || 0) + g.rot; s.elements.splice(at + i, 0, e); return e.id; });
     setSelection(ids); afterChange();
   }
-  /** 스마트 가이드 선 - 끌기 중 #ov 에 덧그린다(drawSel 이 지운 뒤) */
+  /** 스마트 가이드 선 - 끌기 중 #ov 에 덧그린다(drawSel 이 지운 뒤). 그리기는 공용(NexaObjects.guideHtml - 선은 #ov .guide 그대로 · 범위 선 · 같은 간격 · 같은 크기 표시는 .nx-gmarks) */
   function drawGuides(gs) {
     const ov = $("#ov"); if (!ov || !gs || !gs.length) return;
-    ov.insertAdjacentHTML("beforeend", gs.map(([d, v]) => d === "v" ? `<div class="guide" style="left:${v}px;top:0;width:0;height:${SH}px"></div>` : `<div class="guide" style="top:${v}px;left:0;height:0;width:${SW}px"></div>`).join(""));
+    ov.insertAdjacentHTML("beforeend", NexaObjects.guideHtml(gs, { cls: "guide", unit: "px", fullW: SW + "px", fullH: SH + "px" }));
+  }
+  /** 끌기 · 크기 조절의 목표(옮기기 공용 배선 · 표 끌기 옛 길이 같이 쓴다 - 0.26.57) = 슬라이드 테두리 · 가운데 · 안전 여백(템플릿 토큰 slide.pad) +
+   *  움직이지 않는 요소의 상자(돌린 요소는 감싸는 상자 · 묶음은 묶음 상자 + 자식 상자). 쪽 번호 · 로고는 slide.elements 에 든 요소라 따로 재지 않는다(render.js renderSlide 는 elements 만 그린다) */
+  function slideTargets(ids) {
+    const s = slide(); if (!s) return null;
+    const moving = new Set(ids), boxes = [], pad = +((S.tokens && S.tokens.slide) || {}).pad || 0;
+    for (const x of s.elements) {
+      if (moving.has(x.id)) continue;
+      const rot = ROTATABLE(x) ? +x.rot || 0 : 0, b = boxOf(x);
+      boxes.push(NexaObjects.rotBox({ x: b.x, y: b.y, w: b.w, h: b.h }, rot));
+      if (x.type === "group" && !rot) for (const c of x.children || []) { const cb = boxOf(c); if (!(ROTATABLE(c) && (+c.rot || 0) % 360)) boxes.push({ x: x.x + cb.x, y: x.y + cb.y, w: cb.w, h: cb.h }); }
+    }
+    const fx = [0, SW / 2, SW], fy = [0, SH / 2, SH];
+    if (pad > 0 && pad < SW / 2 && pad < SH / 2) { fx.push(pad, SW - pad); fy.push(pad, SH - pad); }  // 안전 여백 선(틀 선 - 전체 길이)
+    return NexaObjects.targetsOf(boxes, { x: fx, y: fy });
   }
   var OBJ = null;  // 공용 개체 배선(초기화에서 건다) - var: drawSel 이 초기화보다 먼저 불려도 된다
   /** 선택 표시를 그리고, 공용 배선의 선택을 화면 상태(S.sel · S.multi)에 맞춘다(시트 markDrawings 와 같은 방식 · 조용히) */
@@ -999,6 +1014,7 @@
       { h: "슬라이드 기준 정렬" },
       { icon: "⇤", label: "왼쪽 정렬", act: () => al("l") }, { icon: "↔", label: "가로 중앙", act: () => al("c") }, { icon: "⇥", label: "오른쪽 정렬", act: () => al("r") }, "-",
       { icon: "⤒", label: "위쪽 정렬", act: () => al("t") }, { icon: "↕", label: "세로 중앙", act: () => al("m") }, { icon: "⤓", label: "아래쪽 정렬", act: () => al("b") }, "-",
+      NexaShape.alignMenu(slideAlign()), "-",  // 맞춤 ›(세 편집기 공용 묶음 - 간격 같게 포함 · 위 여섯 항목은 그대로)
       ...NexaShape.orderItems(zorder), "-",  // 순서 = 공용(개체 오른쪽 메뉴 · 페이지 · 시트와 같은 문구 · 차례 · 단축키)
       { html: `<div class="pos">${isLine(el) ? ["x1", "y1", "x2", "y2"].map((k) => `<div class="r"><label>${k}</label><input type="number" data-p="${k}" value="${el[k]}"> px</div>`).join("")
           : `<div class="r"><label>너비</label><input type="number" data-p="w" value="${b.w}"> <label>높이</label><input type="number" data-p="h" value="${b.h}"></div>
@@ -1011,6 +1027,16 @@
   function alignSel(k) {
     const els = selEls().filter((x) => !x.locked && !isLine(x)); if (els.length < 2) { toast("잠기지 않은 상자 요소를 2개 이상 고르세요"); return; }
     const ps = NexaObjects.align(els, k, NexaObjects.bounds(els.map(boxOf)));  // 계산은 공용(nexa-objects.js)
+    snapshot(); els.forEach((e, i) => { e.x = ps[i].x; e.y = ps[i].y; }); afterChange();
+  }
+  /** 맞춤 · 간격 같게(0.26.57 - 속성 패널 맞춤 줄 · 메뉴 '맞춤 ›' · 기능 찾기가 같이 쓴다). 하나 = 슬라이드 기준 · 둘 이상 = 고른 묶음 기준(토글 '슬라이드에 맞춤'이면 슬라이드) ·
+   *  간격 같게 = 셋 이상(토글이면 둘 이상 - 슬라이드 폭에 고르게) · 잠긴 요소 · 선은 뺀다(위치 조정 메뉴와 같은 규칙) · 계산은 공용 NexaObjects.alignPlan · 실행 취소 한 단계 */
+  const alignEls = () => selEls().filter((x) => !x.locked && !isLine(x));
+  const slideAlign = () => { const n = alignEls().length; return { n, frame: true, toFrame: NexaShape.alignTo("slide"), toLabel: "슬라이드에 맞춤", ed: "slide", run: alignDo }; };
+  function alignDo(how) {
+    const els = alignEls(), to = els.length > 1 && NexaShape.alignTo("slide"), fr = { x1: 0, y1: 0, x2: SW, y2: SH };
+    const ps = NexaObjects.alignPlan(els.map(boxOf), how, { frame: fr, toFrame: to });
+    if (!ps) { toast(NexaObjects.alignWhy(els.length, how, { frame: true, toFrame: to })); return; }
     snapshot(); els.forEach((e, i) => { e.x = ps[i].x; e.y = ps[i].y; }); afterChange();
   }
   // 다중 선택 위치 조정 - 고른 요소 묶음 기준 정렬, 가로·세로 같은 간격 분배, 같은 크기
@@ -1031,6 +1057,7 @@
       { icon: "⇹", label: "가로 같은 간격", disabled: els.length < 3, act: () => dist("x") }, { icon: "⇳", label: "세로 같은 간격", disabled: els.length < 3, act: () => dist("y") }, "-",
       { h: "크기 맞추기 (주 선택 기준)" },
       { label: "같은 너비", act: () => same("w") }, { label: "같은 높이", act: () => same("h") }, { label: "같은 크기", act: () => same("wh") }, "-",
+      NexaShape.alignMenu(slideAlign()), "-",  // 맞춤 ›(세 편집기 공용 묶음 - 토글 '슬라이드에 맞춤' 포함)
       ...NexaShape.orderItems(zorder),  // 순서 = 공용(한 개 고른 위치 조정 · 개체 메뉴와 같은 네 항목)
     ]);
   }
@@ -1224,7 +1251,7 @@
     const objItems = NexaShape.menu(toShape(el), {
       title: isMulti() ? `요소 ${n}개` : `${word} ${el.id}`, kind: selEls().every(shaped) ? "shape" : "image", rotate: selEls().every(ROTATABLE), unit: "px",
       set: (fn) => mutate((x) => fromShape(x, fn(toShape(x))), (x) => !x.locked),  // 고른 요소 모두에(잠긴 것은 빼고)
-      dup: () => dupEl(), del: lk ? null : () => delEl(), order: zorder, extra, locked: lk,
+      dup: () => dupEl(), del: lk ? null : () => delEl(), order: zorder, align: NexaShape.alignMenu(slideAlign()), extra, locked: lk,
       props: () => switchTab("props"),  // 속성… = 옆 패널 속성 탭(페이지 · 시트 개체 메뉴와 같은 끝 항목 · 패널을 접었으면 편다)
     });
     // 표 칸 메뉴(DR-P29) - 처음 화면은 표 항목(넣기 · 지우기 · 합치기 · 글)과 묶음(고르기 › · 칸 › · 모양 ›)뿐, 개체 공용 항목(복제 · 순서 · 채움 · 선 · 복사 · 서식 …)은 '표 ›' 묶음으로.
@@ -1532,7 +1559,7 @@
     const szKind = el.type === "image" ? "image" : el.type === "chart" ? "chart" : TEXTY.has(el.type) ? "text" : "shape";
     const szRows = isLine(el) ? "" : NexaShape.sizeRows({ w: el.w, h: el.h, crop: el.crop }, { unit: "px", ed: "slide", kind: szKind, attr: (k) => (k === "w" || k === "h" ? `data-k="${k}"` : `data-nxs="${k}"`),
       mixed: ["w", "h"].filter(geoMix), picture: el.type === "image" && !isMulti(), nat: el.type === "image" ? imageNat(el) : null });
-    const alRow = isMulti() && selEls().filter((x) => !x.locked && !isLine(x)).length > 1 ? `<label>맞춤</label><div class="nx-ord" role="group" aria-label="맞춤">${[["l", "⇤", "왼쪽 맞춤"], ["c", "↔", "가로 가운데"], ["r", "⇥", "오른쪽 맞춤"], ["t", "⤒", "위쪽 맞춤"], ["m", "↕", "세로 가운데"], ["b", "⤓", "아래쪽 맞춤"]].map(([k, i, t]) => `<button type="button" class="nx-ord-b" data-alg="${k}" title="${t}" aria-label="${t}">${i}</button>`).join("")}</div>` : "";  // 여럿 고름 - 위치 조정 메뉴의 맞춤과 같은 함수(alignSel)
+    const alRow = NexaShape.alignRow({ ...slideAlign(), attr: (k) => `data-alg="${k}"` });  // 맞춤 6 + 간격 같게 2 = 공용 줄(0.26.57 · 하나 = 슬라이드 기준 · 둘 이상 = 묶음 기준 · data-alg 선택자 그대로 · 실행 = alignDo)
     h += `<h3>위치·크기 <span class="hint">px · 슬라이드 1280×720</span></h3>${grid(isLine(el) ? ["x1", "y1", "x2", "y2"] : ["x", "y"])}
       <div class="pp" style="margin-top:6px">${szRows}${NexaShape.orderRow({ attr: (how) => `data-z="${how}"`, can: zCan })}${alRow}</div>
       ${!isLine(el) && !["table", "plan-table", "table-obj", "bullets", "code", "plan"].includes(el.type) ? `<div class="row" style="margin-top:6px"><label>회전(°)</label><input type="number" step="1" data-k="rot" value="${mixedBy((x) => +x.rot || 0) ? "" : el.rot || 0}"${mixedBy((x) => +x.rot || 0) ? ' placeholder="섞임" data-mixed="rot"' : ""} title="시계 방향, 중심 기준 - PPT 와 같다" style="width:70px"><button class="chip sm${el.flipH ? " on" : ""}" data-flip="H" title="좌우 뒤집기">⇋ 좌우</button><button class="chip sm${el.flipV ? " on" : ""}" data-flip="V" title="상하 뒤집기">⇅ 상하</button></div>` : ""}</div>`;
@@ -2425,7 +2452,7 @@
     const sg = b.closest(".seg");
     if (sg && el) { snapshot(); selEls().filter((x) => x === el || x.type === el.type).forEach((x) => setProp(x, sg.dataset.k, b.dataset.v)); afterChange(); return; }
     if (b.dataset.z && el) { zorder(b.dataset.z); return; }
-    if (b.dataset.alg && el) { alignSel(b.dataset.alg); return; }  // 여럿 고름 - 맞춤(위치 조정 메뉴와 같은 함수)
+    if (b.dataset.alg && el) { alignDo(b.dataset.alg); return; }  // 맞춤 줄(공용 alignRow) - 여럿 고름 맞춤은 위치 조정 메뉴의 alignSel 과 같은 결과(토글을 켜면 슬라이드 기준)
     if (b.dataset.nxs === "natural" && el) { imageNatural(el); return; }  // 크기 묶음의 [원래 크기] = 메뉴의 '원래 크기'(배율 100%)
     if (b.dataset.fit === "code" && el) { snapshot(); el.h = Math.round(24 + Render.codeLines(el).length * (el.size || 15) * (el.lineHeight || 1.6)); afterChange(); return; }
     if (b.dataset.conv && el) { snapshot(); convertEl(el, b.dataset.conv); afterChange(); return; }
@@ -2712,15 +2739,14 @@
     }
     if (drag.mode === "move") {  // 잡은 요소 기준으로 격자에 맞춘 이동량을 고른 요소 모두에 - 그 뒤 스마트 가이드(다른 요소·슬라이드 가운데)에 붙인다
       // 이동량 계산은 공용(NexaObjects.moveBy - 페이지 · 시트 개체와 같은 함수): Shift = 더 많이 움직인 축만 → 잡은 요소를 격자에(Ctrl = 1px) → 묶음 상자를 안내선에
-      let box = null, targets = null;
-      if (!free) {
+      // 목표 = 공용 배선과 같은 함수(slideTargets) · 끌기 시작 때 한 번 모은다 · 옵션 '맞춤 안내선'을 끄면 격자만
+      let box = null, targets = null; const gfree = free || !NexaObjects.guidesOn();
+      if (!gfree) {
         box = NexaObjects.bounds(drag.origs.map(boxOf)); box = { x: box.x1, y: box.y1, w: box.x2 - box.x1, h: box.y2 - box.y1 };
-        const moving = new Set(drag.els.map((x) => x.id)), others = slide().elements.filter((x) => !moving.has(x.id)).map(boxOf);
-        const tx = [[0, "edge"], [SW / 2, "center"], [SW, "edge"]].concat(others.flatMap((b) => [[b.x, "edge"], [b.x + b.w / 2, "center"], [b.x + b.w, "edge"]]));
-        const ty = [[0, "edge"], [SH / 2, "center"], [SH, "edge"]].concat(others.flatMap((b) => [[b.y, "edge"], [b.y + b.h / 2, "center"], [b.y + b.h, "edge"]]));
-        targets = { x: tx.map(([t]) => t), y: ty.map(([t]) => t) };
+        if (!drag.gt) drag.gt = NexaObjects.nearTargets(slideTargets(drag.els.map((x) => x.id)), box, 40);
+        targets = drag.gt;
       }
-      const mv = NexaObjects.moveBy(dx, dy, { shift: e.shiftKey, free, place: (v) => snap(v, free), anchor: boxOf(o), box, targets, tol: 6 / scale + 2 });
+      const mv = NexaObjects.moveBy(dx, dy, { shift: e.shiftKey, free: gfree, place: (v) => snap(v, free), anchor: boxOf(o), box, targets, tol: 6 / scale + 2, eps: 0.5 / scale });
       const mx = mv.dx, my = mv.dy;
       drag.guides = mv.lines || [];
       drag.els.forEach((x, i) => {
@@ -3669,6 +3695,7 @@
       { id: "memo", label: "이 슬라이드에 요청 메모", kw: "memo request 요청 메모 ai", run: () => openMemo({ element: null }) },
       { id: "selAll", label: "모두 고르기", key: "Ctrl+A", kw: "select all 전체 선택", disabled: !edit, why: WHY_EDIT, run: () => { if (slide()) setSelection(slide().elements.filter((x) => !x.locked).map((x) => x.id)); } },
       { id: "fwd", label: "앞으로", key: "Ctrl+]", kw: "z order forward 순서", disabled: !el, why: WHY_EL, run: () => zorder("fwd") },
+      ...NexaShape.alignCommands(slideAlign()),  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 고른 것이 조건에 안 맞으면 흐리게 + 까닭)
       { id: "bwd", label: "뒤로", key: "Ctrl+[", kw: "z order backward 순서", disabled: !el, why: WHY_EL, run: () => zorder("bwd") },
       { id: "modeEdit", label: "편집 모드", key: "E", kw: "edit mode 편집", run: () => setMode("edit") },
       { id: "modePick", label: "선택 모드 (요청 메모)", key: "M", kw: "pick mode 선택 메모", run: () => setMode("pick") },
@@ -4430,12 +4457,10 @@
       el: (id) => $(`#host .rs-el[data-id="${CSS.escape(id)}"]`),
       rect: (id) => { const b = boxOf(elById(id)); return { x: b.x, y: b.y, w: b.w, h: b.h }; },  // 사본 - boxOf 는 요소 자체를 돌려준다(끌기 시작 값이 함께 바뀌면 안 된다)
       scale: () => scale,
-      rules: (id) => ({ locked: !!(elById(id) || {}).locked }),
+      // 규칙 - 잠금 + 크기 조절 안내선(0.26.57)이 보는 비율 · 최소 · 돌림 · 선(resizeRect 의 규칙과 같다: 그림 = 모서리에서 비율 · 도형 = Shift · 최소 4)
+      rules: (id) => { const x = elById(id) || {}; return { locked: !!x.locked, ratio: x.type === "image" || x.type === "icon" ? "keep" : "shift", min: 4, line: isLine(x), rot: ROTATABLE(x) ? +x.rot || 0 : 0 }; },
       place: (v, free) => snap(v, free), snapTol: (k) => 6 / k + 2,
-      guides: (ids) => {  // 슬라이드 테두리 · 가운데 + 움직이지 않는 요소의 세 선
-        const moving = new Set(ids), others = slide().elements.filter((x) => !moving.has(x.id)).map(boxOf);
-        return { x: [0, SW / 2, SW].concat(others.flatMap((b) => [b.x, b.x + b.w / 2, b.x + b.w])), y: [0, SH / 2, SH].concat(others.flatMap((b) => [b.y, b.y + b.h / 2, b.y + b.h])) };
-      },
+      guides: (ids) => slideTargets(ids),  // 슬라이드 테두리 · 가운데 · 안전 여백 + 움직이지 않는 요소(표 끌기 옛 길과 같은 함수)
       onPress: (id, e) => { OBJ.select(selIds(), true); before = deckJson(); orig = new Map(); add = !(e.target.closest && e.target.closest(".hd")) && (e.shiftKey || e.ctrlKey || e.metaKey); if (add) e.preventDefault(); },  // 손잡이 위의 Shift = 비율(고르기 아님)
       onSelect: (ids) => { if (add) setSelection(ids); else if (ids.length === 1) select(ids[0]); else if (ids.length) setSelection(ids); else select(null); },
       // 크기 계산 = 전과 같은 식(NexaObjects.resizeEdges): 끈 변을 격자에(Ctrl = 1px) · 그림 = 모서리에서 비율 유지(Shift 로 풀기) · 도형 = Shift 로 비율 유지 · 돌린 요소 = 요소의 축으로 · 최소 4

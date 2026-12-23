@@ -719,6 +719,12 @@
     "가로 (px)": "Width (px)", "세로 (px)": "Height (px)", "가로 (mm)": "Width (mm)", "세로 (mm)": "Height (mm)", "맞춤": "Align", "글과의 관계": "Relation to text", "글 세로 정렬": "Text vertical alignment", "기울기": "Slope", "뒤집기(↗)": "Flip (↗)",
     "그림 파일의 픽셀 크기 - 문단처럼 놓인 그림은 너비만 고치고 높이는 비율대로": "Pixel size of the image file - for a picture placed like a paragraph, change only the width and the height follows the ratio",
     "가로 배율(원본 대비 %)": "Horizontal scale (% of original)", "세로 배율(원본 대비 %)": "Vertical scale (% of original)",
+    // ---- 0.26.57 맞춤 줄 · 메뉴 '맞춤 ›'(nexa-shape.js alignRow · alignMenu - 세 편집기 같은 꼴) · 끄는 중 알림
+    "가로 가운데 맞춤": "Align center", "세로 가운데 맞춤": "Align middle", "가로 간격 같게": "Distribute horizontally", "세로 간격 같게": "Distribute vertically",
+    "슬라이드에 맞춤": "Align to slide", "쪽에 맞춤": "Align to page", "맞출 개체를 고른 뒤 쓸 수 있습니다": "Select objects to align first",
+    "둘 이상 고른 뒤 쓸 수 있습니다": "Select two or more first", "셋 이상 고른 뒤 쓸 수 있습니다": "Select three or more first",
+    "켜면 둘 이상 고른 것도 슬라이드(쪽 본문)를 기준으로 맞추고, 간격은 양 끝까지 고르게 놓습니다": "When on, two or more objects are also aligned to the slide (page body), and distribution spreads them to both edges",
+    "개체 자리를 아직 재지 못했습니다 - 잠시 뒤 다시 하세요": "Object positions are not measured yet - try again in a moment",
     "그림 파일의 픽셀 크기 - 자르기가 있으면 남은 부분이 배율 100%": "Pixel size of the image file - with cropping, the remaining part is 100%",
     "켜면 가로 · 세로를 같은 비율로(배율은 두 칸이 같은 값) · 끄면 따로": "On = width and height keep the same ratio (both scale boxes share one value) · off = separately",
     // ---- 시트 화면 배율(탭마다 - 오른쪽 아래 배율 표시 메뉴 · sheet.js zoomMenu)

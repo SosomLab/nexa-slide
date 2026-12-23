@@ -8,6 +8,9 @@
     "옵션…": "Options…", "옵션": "Options", "성능": "Performance", "공통": "Common", "변경 표시": "Show changes",  // 닫기 · 슬라이드 · 페이지 · 시트는 en.js 에 있다(같은 키를 두 파일에 두지 않는다)
     "끄면 그 기능을 쓰지 않아 화면이 가벼워집니다. 문서 내용 · 저장 · 내보내기 결과는 바뀌지 않습니다.": "Turning an item off skips that feature so the screen gets lighter. Document content, saving and export results do not change.",
     "모두 켜기(기본값)": "Turn all on (default)",
+    // ---- 편집 탭(0.26.57)
+    "맞춤 안내선": "Smart guides",
+    "끄면 개체를 옮기거나 크기를 바꿀 때 이웃 개체 · 같은 간격 · 같은 크기에 달라붙지 않고 안내선도 뜨지 않습니다. 격자 맞춤은 그대로입니다(Ctrl 을 누른 채 끌면 늘 자유)": "Off: moving or resizing an object no longer snaps to neighboring objects, equal spacing or equal size, and no guides appear. Grid snapping stays (dragging with Ctrl is always free)",
     "다시 열면 적용": "Applies when reopened",
     "시트 · 고급(문제가 있을 때만 끄세요)": "Sheet · Advanced (turn off only if something is wrong)",
     // ---- 공통

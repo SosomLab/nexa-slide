@@ -104,7 +104,8 @@
   function drawPropsHtml() {
     const x = X(), list = selDraws(), S = N().S;
     // 순서 = 공용 그림 단추 4개(NexaShape.orderRow - 세 편집기 같은 그림 · 풍선말 · 단축키 · 이미 맨 앞 · 맨 뒤면 끔). 선택자는 그대로 data-z
-    const ord = NexaShape.orderRow({ bare: true, attr: (h) => `data-z="${h}"`, can: NexaShape.orderCan((x.sheet().drawings || []).map((d, i) => !!(S.drawSel && S.drawSel.has(x.drawId(d, i))))) });
+    // 그 바로 아래 맞춤 줄(NexaShape.alignRow · 0.26.57) - 순서를 넣는 자리(<label>순서</label>${ord})가 그대로 맞춤 이름표와 단추 줄까지 받는다. 실행 = x.drawAlign(단추 data-nal)
+    const ord = NexaShape.orderRow({ bare: true, attr: (h) => `data-z="${h}"`, can: NexaShape.orderCan((x.sheet().drawings || []).map((d, i) => !!(S.drawSel && S.drawSel.has(x.drawId(d, i))))) }) + NexaShape.alignRow(x.sheetAlignOpt());
     if (list.length > 1) {
       const same = (k) => (list.every(([, d]) => d[k] === list[0][1][k]) ? list[0][1][k] : "");
       const kw = (d) => ({ shape: "도형", chart: "차트" }[d.type] || "그림"), ws = new Set(list.map(([, d]) => kw(d))), word = ws.size > 1 ? "개체" : [...ws][0];
@@ -214,6 +215,7 @@
       return NexaColor.open(b, { value: inp.value, groups: N().colorGroups ? N().colorGroups() : {}, lastKey: { color: "text", fill: "cell" }[inp.dataset.p], noneLabel: inp.dataset.p === "color" ? "색 없음(기본)" : "없음", onPick: (v) => { if (!inp.isConnected) return; if (!v) return setPatch({ [inp.dataset.p]: undefined }); inp.value = v; inp.dispatchEvent(new Event("change", { bubbles: true })); inp.dispatchEvent(new Event("input", { bubbles: true })); } });
     }
     if (b.dataset.z) return drawOrder(b.dataset.z);
+    if (b.dataset.nal) return x.drawAlign(b.dataset.nal);  // 맞춤 줄 - 메뉴 '맞춤 ›' · 기능 찾기와 같은 함수
     if (b.dataset.da) return drawAct(b.dataset.da);
   }
   // ---------------------------------------------------------------- 그림 고치기
@@ -318,7 +320,7 @@
     x.openMenu({ x: e.clientX, y: e.clientY }, NexaShape.menu(anyChart ? { shape: "chart" } : d0, {  // 차트가 섞이면 채움 · 선 · 테두리 · 그림자 항목 없이(차트 모양은 속성 패널) - 공용 메뉴는 shape 가 있으면 그림 테두리를 넣지 않는다
       kind: allShape ? "shape" : "image", rotate: allShape, shadow: !anyChart, title: one ? `${word} ${list[0][0]}` : `${word} ${list.length}개`,
       set: (fn) => drawEdit((d) => { if (d.type !== "shape" && !NexaShape.canBorder(d)) return; const n = fn(d); if (n === d) return; for (const k of Object.keys(d)) delete d[k]; Object.assign(d, n); }),  // 고른 도형 모두에 · 그림은 테두리 · 그림자 항목만(회전은 없다 - 공용 apply 가 못 고치는 값은 그대로 돌려준다)
-      dup: () => drawAct("dup"), del: () => drawAct("del"), delLabel: one ? "지우기" : `지우기 (${list.length}개)`, order: drawOrder, extra,
+      dup: () => drawAct("dup"), del: () => drawAct("del"), delLabel: one ? "지우기" : `지우기 (${list.length}개)`, order: drawOrder, align: NexaShape.alignMenu(x.sheetAlignOpt()), extra,
       props: () => { document.body.classList.remove("noside"); showTab("props"); },
     }));
   }

@@ -1401,6 +1401,16 @@
     if (why.length) toast(`PowerPoint 도형을 붙였습니다 - 바꾸지 못한 것: ${why.join(" · ")}`, 5000);
     return made;
   }
+  /** 맞춤 · 간격 같게(0.26.57 - 속성 패널 맞춤 줄 · 메뉴 '맞춤 ›' · 기능 찾기). 대상 = 고른 그림 · 도형 · 차트(선은 뺀다) · 시트는 틀이 없어 하나는 못 한다 ·
+   *  둘 이상 = 둘레 상자 기준 · 간격 = 셋 이상. 자리 = 격자 px(o.rect 와 같은 offsetLeft · Top) → 끌어 옮긴 뒤와 같은 commit(고정 칸 at + 칸 안 dx · dy · 실행 취소 한 단계) */
+  const alignDrawIds = () => [...(S.drawSel || [])].filter((id) => { const d = drawOf(id); return !!d && !(d.type === "shape" && SHAPE_LINES.includes(d.shape)) && !!drawEl(id); });
+  const sheetAlignOpt = () => ({ n: alignDrawIds().length, frame: false, ed: "sheet", run: (how) => drawAlign(how) });
+  function drawAlign(how) {
+    const ids = alignDrawIds(), rs = ids.map((id) => { const im = drawEl(id); return { x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight }; });
+    const ps = NexaObjects.alignPlan(rs, how, {});
+    if (!ps) { toast(NexaObjects.alignWhy(ids.length, how, {})); return false; }
+    return !!DRW && DRW.apply(ids.map((id, i) => ({ id, rect: { x: ps[i].x, y: ps[i].y, w: rs[i].w, h: rs[i].h } })));
+  }
   function attachDrawings() {
     const at = (px, axis) => { const A = axis === "c" ? G.colX : G.rowY; let i = 0; while (i + 1 < A.length - 1 && A[i + 1] <= px) i++; return [i, px - A[i]]; };
     let gShift = [0, 0];  // 안내선을 그리는 층의 이동량(틀 고정 - guides 가 정한다)
@@ -1415,12 +1425,12 @@
       guides: (ids) => {
         gShift = drawShift(drawEl(ids[0]));  // 틀 고정 - 목표선 · 안내선은 끄는 그림의 층 좌표로(다른 사분면의 그림은 화면에 보이는 자리로 바꿔 넣는다 · 틀 고정이 없으면 0)
         const others = [...document.querySelectorAll("#draws .drw")].filter((im) => !ids.includes(im.dataset.did)).map((im) => { const [ox, oy] = drawShift(im); return { x: im.offsetLeft + ox - gShift[0], y: im.offsetTop + oy - gShift[1], w: im.offsetWidth, h: im.offsetHeight }; });
-        return { x: others.flatMap((r) => [r.x, r.x + r.w / 2, r.x + r.w]), y: others.flatMap((r) => [r.y, r.y + r.h / 2, r.y + r.h]) };
+        return NexaObjects.targetsOf(others);  // 칸 경계는 넣지 않는다(격자 8px 가 맡는다) · 같은 간격 · 같은 크기 후보도 이 상자들(0.26.57)
       },
       showGuides: (lines) => {
-        for (const x of document.querySelectorAll("#gridIn > .nx-guide")) x.remove();
+        for (const x of document.querySelectorAll("#gridIn > .nx-guide, #gridIn > .nx-gmarks")) x.remove();
         const host = $("#gridIn"); if (!lines || !host) return;
-        host.insertAdjacentHTML("beforeend", lines.map(([d, v]) => (d === "v" ? `<div class="nx-guide" style="left:${v + gShift[0]}px;top:0;width:0;height:100%"></div>` : `<div class="nx-guide" style="top:${v + gShift[1]}px;left:0;height:0;width:100%"></div>`)).join(""));
+        host.insertAdjacentHTML("beforeend", NexaObjects.guideHtml(lines, { unit: "px", dx: gShift[0], dy: gShift[1] }));  // 그리기 = 공용(선은 #gridIn > .nx-guide 그대로 · 간격 · 크기 표시는 .nx-gmarks)
       },
       keys: (e) => !S.edit && !S.shapeEd && !e.isComposing && (document.activeElement === $("#editor") || document.activeElement === document.body),
       keepOn: () => true,  // 칸·머리를 누르면 풀린다(onGridDown) - 속성 탭·메뉴를 누를 때는 그대로 둔다
@@ -3572,7 +3582,7 @@
       { id: "resetLayout", group: "보기", label: "편집기 화면 배치 초기화", kw: "reset layout 배치 초기화", run: () => resetSheetLayout() },
       { id: "help", group: "도움말", label: "단축키 도움말", key: "F1", kw: "help shortcuts 단축키", run: () => NexaKeys.show() },
     ];
-    return [...ins, ...cmds];
+    return [...ins, ...cmds, ...NexaShape.alignCommands({ ...sheetAlignOpt(), group: "개체" })];  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 하나만 고르면 흐리게)
   }
   /** 화면 배치 초기화 - ⋯ 더보기 · 기능 찾기가 같이 쓴다(키를 지워 기본값으로 - 빈 값은 기본이 아니라 그 값으로 읽힌다) */
   function resetSheetLayout() { try { ["nexa-sheetNoSide", "nexa-sheetSideW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); }
@@ -4421,7 +4431,7 @@
     x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, splitTab, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
       endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, growDraws, viewDims, drawNeed, clone, ED, esc,
       // 패널 속성·기록·변경 탭(sheetside.js)
-      api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, placeParts, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };
+      api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, placeParts, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, drawAlign, sheetAlignOpt, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };
   // 뒤에 실리는 모듈(sheetx.js · sheetside.js)까지 다 실린 뒤에 시작한다 - 응답이 스크립트보다 먼저 오면 초기화가 중간에 죽었다
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();
