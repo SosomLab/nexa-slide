@@ -1423,7 +1423,7 @@
   // ---------------------------------------------------------------- 연결
   // ---------------------------------------------------------------- 서식 복사(엑셀 서식 복사 붓) - 누르면 고른 칸의 서식을 잡고, 다음에 고른 칸(범위)에 바둑판처럼 붙인다. 두 번 누르면 계속(Esc 끝)
   const PAINT = { grid: null, keep: false };
-  const CONTENT = ["v", "f", "sp", "da", "note", "cm"];  // 서식 복사가 옮기지 않는 내용(값 · 수식 · 메모 · 댓글)
+  const CONTENT = ["v", "f", "sp", "da", "farRef", "note", "cm"];  // 서식 복사가 옮기지 않는 내용(값 · 수식 · 메모 · 댓글)
   function paintArm(keep) {
     const S = N().S, x = X(), sh = x.sheet(), g = x.clampRange(S.sel);
     if (PAINT.grid && !keep) { paintOff(); return; }

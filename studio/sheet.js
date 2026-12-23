@@ -92,6 +92,7 @@
   const cellObj = (sh, k) => { const v = sh.cells[k]; return v == null ? {} : typeof v === "object" ? v : { v }; };
   function putCell(sh, k, o) {
     const x = {}; for (const [kk, vv] of Object.entries(o)) if (vv !== undefined && vv !== null && vv !== "" && (vv !== false || kk === "v" || o.s)) x[kk] = vv;  // 서식 끔(false)은 키를 지운다 - 값 FALSE·스타일(s)을 덮는 false 는 남긴다
+    if (x.farRef !== undefined && x.farRef !== x.f) delete x.farRef;  // 한도 밖 참조 표지(PG-232)는 가져온 수식 글 그대로일 때만 - 글이 바뀌었으면 지운다
     const ks = Object.keys(x);
     if (!ks.length) delete sh.cells[k]; else if (ks.length === 1 && ks[0] === "v") sh.cells[k] = x.v; else sh.cells[k] = x;
   }
@@ -130,6 +131,7 @@
   // ---------------------------------------------------------------- 수식 - 토큰 → 구문 트리 → 계산. 사칙연산·^·&·비교·%, 셀·범위 참조(다른 탭: 이름!A1), 함수
   const ERR = ["#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#NULL!", "#SPILL!", "#CALC!"];
   // 오류 칸 뜻 - 칸에 마우스를 올리면 한 줄로(메모가 있으면 메모)
+  const FAR_TIP = () => { const s = "한도 밖 칸을 참조 - 가져온 값 표시 중 · 제한 없이 다시 가져오면 풀림"; return window.I18N ? I18N.t(s) : s; };  // 표지 farRef 칸의 풍선말(PG-232 - 격자는 번역 범위 밖이라 직접)
   const ERR_WHY = { "#DIV/0!": "0 으로 나눴습니다", "#VALUE!": "값의 종류가 맞지 않습니다(글을 숫자로 계산하는 등)", "#REF!": "가리키는 칸이 없어졌거나 순환 참조입니다",
     "#NAME?": "모르는 함수나 이름입니다", "#NUM!": "숫자가 계산할 수 있는 범위를 벗어났습니다", "#N/A": "찾는 값이 없습니다", "#NULL!": "두 범위가 겹치지 않습니다",
     "#SPILL!": "넘칠 자리에 다른 값이 있습니다", "#CALC!": "결과가 비었거나 계산할 수 없는 배열입니다" };
@@ -468,7 +470,7 @@
   }
   /** 셀에 글을 넣는다(서식은 남긴다) */
   function setInput(sh, k, text) {
-    const o = { ...cellObj(sh, k) }; delete o.f; delete o.v; delete o.sp;  // 넘친 칸(sp)에 쓰면 내 값 - 동적 배열은 #SPILL! 이 된다
+    const o = { ...cellObj(sh, k) }; delete o.f; delete o.v; delete o.sp; delete o.farRef;  // 넘친 칸(sp)에 쓰면 내 값 - 동적 배열은 #SPILL! 이 된다 · 직접 고치면 한도 밖 참조 표지(PG-232)도 푼다(같은 글을 다시 넣어도)
     if (text === "" || text == null) { /* 값 지움 */ }
     else if (text[0] === "=" && text.length > 1) o.f = text;
     else if (text[0] === "'") o.v = text.slice(1);
@@ -1194,6 +1196,8 @@
         if (fz.r && r === fz.r - 1) cls.push("fzr"); if (fz.c && c === fz.c - 1) cls.push("fzc");
         if (err) cls.push("err");
         if (o.note) cls.push("nt");  // 메모 - 오른쪽 위 빨간 삼각형(엑셀과 같다)
+        const far = window.NexaCalc && NexaCalc.farKept && NexaCalc.farKept(raw);  // 가져오기 한도 밖 칸을 참조 - 가져온 값 그대로(PG-232) · 왼쪽 위 주황 삼각형
+        if (far) cls.push("far");
         const cmt = SC.cmOf(raw);  // 댓글(스레드 - 공용 nexa-comments.js) - 오른쪽 위 보라 표지(메모와 구분 · 해결된 것은 '해결된 댓글 보기' 때만)
         if (cmt) cls.push(cmt.resolved ? "cm cmd" : "cm");
         const hl = o.link || (o.f && !err && HL_RE.test(o.f));
@@ -1211,7 +1215,7 @@
         { const shs = [cf && cf.cfBd ? `inset 0 0 0 1px ${cf.cfBd}` : "", tbs && tbs.tbB ? `inset 0 -1px 0 ${tbs.tbB}` : "", tbs && tbs.tbT ? `inset 0 1px 0 ${tbs.tbT}` : ""].filter(Boolean); if (shs.length) extra.push(`box-shadow:${shs.join(",")}`); }  // 조건부 서식 테두리 · 표 머리 아래 선 · 요약 위 선
         if (cf && cf.cfBar) { const B = cf.cfBar, a = (B.a * 100).toFixed(2), b = (B.b * 100).toFixed(2), end = B.solid ? B.c : `${B.c}22`; cfBar = `;background-image:linear-gradient(90deg,transparent ${a}%,${B.c} ${a}%,${end} ${b}%,transparent ${b}%);background-repeat:no-repeat;background-size:100% 76%;background-position:center`; }
         if (cf && cf.cfIcon && window.NexaSheetX && NexaSheetX.cfIcon) { const [gl, gc] = NexaSheetX.cfIcon(cf.cfIcon); cfIco = `<i class="cfi" style="color:${gc};margin-right:${kind === "num" || o.align === "right" ? "auto" : "3px"}">${gl}</i>`; if (cf.cfIcon.only) txt3 = ""; }
-        h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : cmt ? ` title="${esc("댓글 · " + SC.tip(cmt))}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ` title="${esc(o.link ? (o.linkTip || o.link) + " - Ctrl+클릭 = 링크로 이동" : "Ctrl+클릭 = 링크로 이동")}"` : ""}>`
+        h.push(`<td data-r="${r}" data-c="${c}"${span}${cls.length ? ` class="${cls.join(" ")}"` : ""} style="${[tdS, ...extra.filter(Boolean)].filter(Boolean).join(";")}"${o.note ? ` title="${esc(o.note)}"` : cmt ? ` title="${esc("댓글 · " + SC.tip(cmt))}"` : far ? ` title="${esc(FAR_TIP())}"` : err && ERR_WHY[o.v] ? ` title="${esc(o.v + " - " + ERR_WHY[o.v])}"` : hl ? ` title="${esc(o.link ? (o.linkTip || o.link) + " - Ctrl+클릭 = 링크로 이동" : "Ctrl+클릭 = 링크로 이동")}"` : ""}>`
           + `<div class="cv${o.wrap || o.align === "justify" || o.align === "distributed" ? " wrap" : ""}" style="height:${hh - 1}px;${cvS2}${ovS}${lhS}${cfBar}">${cfIco}<span${spS && !(slc != null && slc !== c) ? ` style="${spS}"` : ""}>${runsHtml(o, txt3, slc != null)}</span></div></td>`);
       }
       h.push("</tr>");
@@ -4223,7 +4227,7 @@
       { label: "붙여넣기", key: "Ctrl+V", act: menuPaste },  // Ctrl+V 와 같은 길(PG-178 - 전에는 readText 로 글만)
       { label: "내용 지우기", key: "Delete", act: () => clearRange(g) },
       { label: "셀 서식…", key: "Ctrl+1", act: formatDialog },
-      { label: "서식 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = cellObj(sh, k); putCell(sh, k, { v: o.v, f: o.f, cm: o.cm, link: o.link, linkTip: o.linkTip }); }); }) },  // 댓글 · 링크는 남긴다(엑셀과 같다)
+      { label: "서식 지우기", act: () => mutate(() => { const sh = sheet(); eachCell(g, (r, c, k) => { const o = cellObj(sh, k); putCell(sh, k, { v: o.v, f: o.f, farRef: o.farRef, cm: o.cm, link: o.link, linkTip: o.linkTip }); }); }) },  // 댓글 · 링크 · 한도 밖 참조 표지는 남긴다(엑셀과 같다)
       { label: cellObj(sheet(), key(S.cur.r, S.cur.c)).link ? "링크 고치기…" : "링크…", key: "Ctrl+K", act: insertLink },
       "-",
       ...(CMT ? [CMT.menuItem()] : []),  // 새 댓글(공용 nexa-comments.js - 세 화면 같은 항목 · 댓글이 있는 칸이면 그 스레드로)

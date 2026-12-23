@@ -9,7 +9,7 @@
   "use strict";
   const DAY0 = Date.UTC(1899, 11, 30), DAY = 864e5;
   const mod = (a, n) => ((a % n) + n) % n;
-  const CONTENT = ["v", "f", "sp", "da", "note", "cm"];  // 서식이 아닌 것(값 · 수식 · 넘침 · 메모 · 댓글) - sheetx.js 서식 복사와 같은 목록
+  const CONTENT = ["v", "f", "sp", "da", "farRef", "note", "cm"];  // 서식이 아닌 것(값 · 수식 · 넘침 · 메모 · 댓글) - sheetx.js 서식 복사와 같은 목록
   /** 셀 객체를 내용 · 서식으로 나눈다 */
   function split(o) {
     const c = {}, f = {};

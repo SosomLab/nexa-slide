@@ -147,6 +147,8 @@ def validate(deck):
                     e = check_bd(c["bd"])
                     if e:
                         return f"탭 {t.get('name') or t.get('id') or i + 1} 칸 {ref}: {e}"
+                if isinstance(c, dict) and "farRef" in c and not isinstance(c["farRef"], str):  # 한도 밖 참조 표지(PG-232) = 가져온 수식 글
+                    return f"탭 {t.get('name') or t.get('id') or i + 1} 칸 {ref}: farRef 는 수식 글"
         if not isinstance(t, dict) or "drawings" not in t:
             continue
         where = f"탭 {t.get('name') or t.get('id') or i + 1}"

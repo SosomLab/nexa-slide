@@ -1087,4 +1087,6 @@
     [/^그런 슬라이드가 없습니다: (.+)$/, "No such slide: $1", "whole"],
     [/^그런 탭 · 칸이 없습니다: (.+)$/, "No such tab or cell: $1", "whole"],
   );
+  // ---- PG-232 가져오기 한도 밖 칸을 참조하는 수식 칸의 풍선말(sheet.js FAR_TIP)
+  Object.assign(en.dict, { "한도 밖 칸을 참조 - 가져온 값 표시 중 · 제한 없이 다시 가져오면 풀림": "Refers to cells beyond the import limit - showing the imported value · re-import without the limit to recalculate" });
 })();
