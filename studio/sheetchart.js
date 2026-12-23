@@ -157,7 +157,7 @@
     const legend = d.legend || (data.series.length > 1 || pie ? "bottom" : "none");
     const n = pie ? data.categories.length : data.series.length, names = pie ? data.categories : data.series.map((s) => s.name);
     const colors = Array.from({ length: Math.min(n, 12) }, (_, i) => { const c = (Array.isArray(d.colors) && d.colors[i]) || PALETTE[i % PALETTE.length]; return `<input type="color" data-d="c-color" data-i="${i}" value="${esc(/^#[0-9a-fA-F]{6}$/.test(c) ? c : PALETTE[i % PALETTE.length])}" title="${esc(names[i] || "")}">`; }).join("");
-    return `<div class="sec"><h3>차트 <span class="hint">${esc(id)} · XLSX 는 엑셀 차트(편집 가능)</span></h3><div class="pp">
+    return `<div class="sec" data-dsec="1"><h3>차트 <span class="hint">${esc(id)} · XLSX 는 엑셀 차트(편집 가능)</span>${root.NexaShape && root.NexaShape.lockBtn ? root.NexaShape.lockBtn(!!d.locked) : ""}</h3><div class="pp">
         <label>이름(id)</label><input type="text" data-d="id" value="${esc(id)}" spellcheck="false" title="요청 대상 id - 탭 안에서 겹치지 않게">
         <label>종류</label>${sel("c-chart", kinds().map(([k, , l]) => [k, l]), kind)}
         <label>데이터 범위</label><div class="two">${txt("c-range", d.range || "", "A1:D6", "첫 행 = 계열 이름 · 첫 열 = 범주(행/열 바꾸기로 반대) - 다른 탭은 '탭'!A1:D6")}<button class="chip sm" data-da="c-sel" title="지금 고른 칸 범위를 데이터 범위로">고른 범위</button></div>

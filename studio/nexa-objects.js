@@ -447,7 +447,8 @@
     let sel = [], drag = null;
     const multi = o.multi !== false, rules = (id) => (o.rules ? o.rules(id) || {} : {});
     const selClass = o.selClass || "sel";
-    const mark = () => { for (const L of o.layers) for (const el of L.querySelectorAll(".nx-sel")) el.classList.remove("nx-sel", selClass); for (const id of sel) { const el = o.el(id); if (el) el.classList.add("nx-sel", selClass); } };
+    // 고른 표시 - 잠긴 개체(rules(id).locked)는 nx-locked 도(손잡이를 감추고 점선 - nexa-shell.css · 0.26.58)
+    const mark = () => { for (const L of o.layers) for (const el of L.querySelectorAll(".nx-sel")) el.classList.remove("nx-sel", "nx-locked", selClass); for (const id of sel) { const el = o.el(id); if (el) { el.classList.add("nx-sel", selClass); if (rules(id).locked) el.classList.add("nx-locked"); } } };
     function select(ids, quiet) {
       const next = [...new Set((ids || []).filter((id) => id != null))];
       const same = next.length === sel.length && next.every((id, i) => id === sel[i]);

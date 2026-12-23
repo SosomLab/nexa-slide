@@ -941,17 +941,17 @@
     if (t === "code") h += `${vsep}<button class="ib" data-f="lang" title="코드 언어 - ${el.lang ? esc(langLabel(Render.langOf(el))) : "지정 안 함(SQL 색)"}">${el.lang ? esc(langLabel(Render.langOf(el))) : "언어"} ▾</button><button class="ib${el.lineNo === false ? "" : " on"}" data-f="lineno" title="줄 번호">#</button><button class="ib" data-f="copy" title="코드를 클립보드에 복사">📋</button>`;
     // 공통 - 링크(선 제외) · 그림자(면이 있는 것·그림) · 회전·뒤집기
     if (!isLine(el) || hasShadow(el) || ROTATABLE(el)) h += vsep;
-    h += `<button class="ib${S.fmt ? " on" : ""}" data-f="fmtcopy" title="서식 복사 - 누른 뒤 적용할 요소를 클릭 (Ctrl+Shift+C 복사 · Ctrl+Shift+V 적용 · 두 번 클릭 = 여러 요소에 계속)">🖌</button>`;
+    h += `<button class="ib${S.fmt ? " on" : ""}" data-f="fmtcopy" data-nx-keep="1" title="서식 복사 - 누른 뒤 적용할 요소를 클릭 (Ctrl+Shift+C 복사 · Ctrl+Shift+V 적용 · 두 번 클릭 = 여러 요소에 계속)">🖌</button>`;
     if (!isLine(el)) h += `<button class="ib${el.link ? " on" : ""}" data-f="link" title="링크 - ${esc(el.link || "없음")} (발표 화면에서 누르면 이동 · PPTX 도 같음)">🔗</button>`;
     if (hasShadow(el)) h += `<button class="ib${el.shadow ? " on" : ""}" data-f="shadow" title="그림자">◱</button>`;
     if (ROTATABLE(el)) h += `<button class="ib${el.rot || el.flipH || el.flipV ? " on" : ""}" data-f="rot" title="회전·뒤집기 - 지금 ${el.rot || 0}°${el.flipH ? " · 좌우" : ""}${el.flipV ? " · 상하" : ""}">↻ ▾</button>`;
-    h += `${vsep}<button class="ib" data-f="dup" title="복제 (Ctrl+D)">⧉</button>
+    h += `${vsep}<button class="ib" data-f="dup" data-nx-keep="1" title="복제 (Ctrl+D)">⧉</button>
       <button class="ib" data-f="del" title="삭제 (Delete)" ${lk ? "disabled" : ""}>🗑</button>
-      <button class="ib${lk ? " on" : ""}" data-f="lock" title="잠금 - 끌기·삭제 막기">🔒</button>
+      <button class="ib${lk ? " on" : ""}" data-f="lock" data-nx-keep="1" title="${esc(NexaShape.LOCK_TIP)}" aria-pressed="${lk ? "true" : "false"}">${NexaShape.lockIcon(lk)}</button>
       <button class="ib" data-f="pos" title="위치 조정 - 정렬·순서·크기·좌표">✥ ▾</button>
-      <span class="vsep"></span><button class="ib" data-f="memo" title="${isMulti() ? `이 요소 ${selIds().length}개에 요청 메모(세션에 보냄)` : "이 요소에 요청 메모(세션에 보냄)"}">💬</button>`;
+      <span class="vsep"></span><button class="ib" data-f="memo" data-nx-keep="1" title="${isMulti() ? `이 요소 ${selIds().length}개에 요청 메모(세션에 보냄)` : "이 요소에 요청 메모(세션에 보냄)"}">💬</button>`;
     if (isMulti()) h = `<span class="multi-n" title="Shift/Ctrl+클릭으로 더하거나 빼기 · 빈 곳을 끌어 범위 선택 · Esc 해제. 서식은 그 속성이 있는 요소에만 적용">${selIds().length}개 선택</span><span class="vsep"></span>` + h;
-    F.innerHTML = h; ftbPrio(F); F.classList.add("show");
+    F.innerHTML = h; ftbPrio(F); NexaShape.lockPanel(F, selEls().every((x) => x.locked)); F.classList.add("show");  // 모두 잠김 - 바꾸는 단추를 끈다(속성 패널 · 메뉴와 같은 규칙 · 0.26.58)
   }
   // 선택한 요소 모두에 같은 변경 - ok(요소)가 거짓인 요소는 건너뛴다(그 속성이 없는 종류). 서식 줄·위치 조정·속성 탭이 쓴다
   // 글꼴 고르기 - 역할 3개(세트의 본문 · 제목 · 고정폭) + 구분 + 글꼴 이름(공용 NexaFormat.fontNames · fontOptions - 시트 · 페이지와 같은 목록).
@@ -1202,11 +1202,17 @@
     if (f === "lang") langMenu(t);
     if (f === "dup") dupEl();
     if (f === "del") delEl();
-    if (f === "lock") { const on = !el.locked; mutate((x) => { if (on) x.locked = true; else delete x.locked; }); }
+    if (f === "lock") toggleLock();
     if (f === "pos") posMenu(t);
     if (f === "memo") openMemo({ element: el.id, elements: selIds() });
   }
 
+  /** 잠금 켜고 끄기 - 고른 요소 모두 · 주 선택의 반대로(서식 줄 🔒 · 속성 패널 자물쇠 · 메뉴 · 기능 찾기가 같이 쓴다 · 실행 취소 한 단계) */
+  function toggleLock() {
+    const el = selEl(); if (!el) return;
+    const on = !el.locked; mutate((x) => { if (on) x.locked = true; else delete x.locked; });
+    toast(on ? "잠갔습니다 - 옮기기·크기·지우기를 막습니다" : "잠금을 풀었습니다");
+  }
   // ---------------------------------------------------------------- 오른쪽 클릭 메뉴
   function ctxMenu(e) {
     if (S.mode !== "edit") return;
@@ -1251,7 +1257,7 @@
     const objItems = NexaShape.menu(toShape(el), {
       title: isMulti() ? `요소 ${n}개` : `${word} ${el.id}`, kind: selEls().every(shaped) ? "shape" : "image", rotate: selEls().every(ROTATABLE), unit: "px",
       set: (fn) => mutate((x) => fromShape(x, fn(toShape(x))), (x) => !x.locked),  // 고른 요소 모두에(잠긴 것은 빼고)
-      dup: () => dupEl(), del: lk ? null : () => delEl(), order: zorder, align: NexaShape.alignMenu(slideAlign()), extra, locked: lk,
+      dup: () => dupEl(), del: lk ? null : () => delEl(), order: zorder, align: NexaShape.alignMenu(slideAlign()), extra, locked: lk, lock: () => toggleLock(),  // 잠금 / 잠금 풀기(0.26.58 - 페이지 · 시트와 같은 자리)
       props: () => switchTab("props"),  // 속성… = 옆 패널 속성 탭(페이지 · 시트 개체 메뉴와 같은 끝 항목 · 패널을 접었으면 편다)
     });
     // 표 칸 메뉴(DR-P29) - 처음 화면은 표 항목(넣기 · 지우기 · 합치기 · 글)과 묶음(고르기 › · 칸 › · 모양 ›)뿐, 개체 공용 항목(복제 · 순서 · 채움 · 선 · 복사 · 서식 …)은 '표 ›' 묶음으로.
@@ -1548,7 +1554,7 @@
         <div class="hint">요소를 누르면 위 서식 줄과 여기서 고칠 수 있다. 색은 토큰 이름으로 고른다(색의 의미 유지).</div></div>${list}`;
       return;
     }
-    let h = `<div class="sec"><div class="elhead"><span class="ty">${esc(TYPE_KO[el.type] || el.type)}</span><span class="id">${esc(el.id)}</span><label class="switch" title="잠금 - 끌기·삭제 막기"><input type="checkbox" data-k="locked" ${el.locked ? "checked" : ""}><span class="track"></span>잠금</label></div>`;
+    let h = `<div class="sec"><div class="elhead"><span class="ty">${esc(TYPE_KO[el.type] || el.type)}</span><span class="id">${esc(el.id)}</span>${NexaShape.lockBtn(!!el.locked)}</div>`;  // 잠금 = 공용 자물쇠 단추(0.26.58 - 세 편집기 같은 자리 · 꼴 · 전의 스위치 data-k="locked" 대신)
     if (isMulti()) { const n = selIds().length, same = selEls().filter((x) => x.type === el.type).length;
       h += `<div class="hint multi-hint"><b>${n}개 선택</b> - 아래 값은 주 선택(${esc(el.id)}) 기준(같은 종류끼리 값이 다른 칸은 '섞임'). 고치면 같은 종류 ${same}개에 함께 적용(위치·크기는 선이 아닌 모든 요소, 잠금은 전체, 글자 내용은 주 선택만).</div>`; }
     // 위치·크기의 '섞임' - 이 칸이 함께 고치는 대상끼리(x y w h = 선이 아닌 모든 고른 요소 · 선의 x1… = 같은 종류) 값이 다르면 빈 칸(placeholder 섞임 - 빈 값은 저장하지 않는다)
@@ -1662,6 +1668,7 @@
       <details class="sec" style="padding:8px 12px"><summary class="hint" style="cursor:pointer;margin:0">요소 JSON (고급)</summary><textarea id="elJson" style="min-height:120px;margin-top:8px">${esc(JSON.stringify(el, null, 1))}</textarea>
       <div class="row"><button class="chip sm" id="applyJson">JSON 적용</button></div></details>`;
     P.innerHTML = h + list;
+    NexaShape.lockPanel(P, selEls().every((x) => x.locked));  // 모두 잠겼으면 칸을 끈다 - 자물쇠 단추 · 복사만(0.26.58 · 요소 목록은 그대로 고를 수 있다)
   }
   // 코드 언어 목록(code_langs.json) - 이름 · 별칭으로 찾는다
   const langLabel = (k) => (S.langs && S.langs[k] ? S.langs[k].label : k);
@@ -2420,6 +2427,7 @@
   function onPropClick(e) {
     const b = e.target.closest("button, [data-sel]"); if (!b) return;
     const el = selEl(), s = slide();
+    if (b.dataset.nxLockb && el) { toggleLock(); return; }  // 자물쇠 단추(패널 머리 오른쪽)
     if (b.dataset.bgimg) { slideBgImage(); return; }
     if (b.dataset.bgkind) {  // 배경 종류 - 단색 ← 그라데이션의 첫 색(그림이면 기본) · 그라데이션 ← 지금 단색에서 primary 로 · 그림 = 파일 고르기
       const k = b.dataset.bgkind, cur = Render.bgSpec(s.bg).kind, kind = cur === "image" || cur === "gradient" ? cur : "solid";
@@ -3695,7 +3703,8 @@
       { id: "memo", label: "이 슬라이드에 요청 메모", kw: "memo request 요청 메모 ai", run: () => openMemo({ element: null }) },
       { id: "selAll", label: "모두 고르기", key: "Ctrl+A", kw: "select all 전체 선택", disabled: !edit, why: WHY_EDIT, run: () => { if (slide()) setSelection(slide().elements.filter((x) => !x.locked).map((x) => x.id)); } },
       { id: "fwd", label: "앞으로", key: "Ctrl+]", kw: "z order forward 순서", disabled: !el, why: WHY_EL, run: () => zorder("fwd") },
-      ...NexaShape.alignCommands(slideAlign()),  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 고른 것이 조건에 안 맞으면 흐리게 + 까닭)
+      ...NexaShape.alignCommands(slideAlign()),
+      NexaShape.lockCommand({ n: edit ? sel : 0, on: sel > 0 && selEls().every((x) => x.locked), run: () => toggleLock() }),  // 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 고른 것이 조건에 안 맞으면 흐리게 + 까닭)
       { id: "bwd", label: "뒤로", key: "Ctrl+[", kw: "z order backward 순서", disabled: !el, why: WHY_EL, run: () => zorder("bwd") },
       { id: "modeEdit", label: "편집 모드", key: "E", kw: "edit mode 편집", run: () => setMode("edit") },
       { id: "modePick", label: "선택 모드 (요청 메모)", key: "M", kw: "pick mode 선택 메모", run: () => setMode("pick") },

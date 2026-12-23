@@ -1267,6 +1267,7 @@
       const rt = document.createElement("i"); rt.className = "drw-rot"; rt.title = "끌어서 회전(Shift = 15° 단위)"; box.appendChild(rt);  // 도형만(그림은 숨긴다)
     }
     box.hidden = !one; if (!one) return;
+    box.classList.toggle("nx-locked", drawLocked(one.dataset.did));  // 잠긴 개체 - 손잡이를 감춘다(nexa-shell.css · 슬라이드와 같은 표시)
     const l = one.offsetLeft, t = one.offsetTop, w = one.offsetWidth, h = one.offsetHeight, rot = +one.dataset.rot || 0;
     box.style.transformOrigin = `${l + w / 2}px ${t + h / 2}px`; box.style.transform = rot ? `rotate(${rot}deg)` : "";  // 돌린 도형 - 손잡이도 같이 돈다
     const lined = one.classList.contains("lined"), flip = lined && one.classList.contains("nx-flip");  // 선·화살표 - 손잡이는 양 끝(p1 = 시작 · p2 = 끝 = #drawHandle) · 회전 손잡이 없음
@@ -1403,7 +1404,16 @@
   }
   /** 맞춤 · 간격 같게(0.26.57 - 속성 패널 맞춤 줄 · 메뉴 '맞춤 ›' · 기능 찾기). 대상 = 고른 그림 · 도형 · 차트(선은 뺀다) · 시트는 틀이 없어 하나는 못 한다 ·
    *  둘 이상 = 둘레 상자 기준 · 간격 = 셋 이상. 자리 = 격자 px(o.rect 와 같은 offsetLeft · Top) → 끌어 옮긴 뒤와 같은 commit(고정 칸 at + 칸 안 dx · dy · 실행 취소 한 단계) */
-  const alignDrawIds = () => [...(S.drawSel || [])].filter((id) => { const d = drawOf(id); return !!d && !(d.type === "shape" && SHAPE_LINES.includes(d.shape)) && !!drawEl(id); });
+  const alignDrawIds = () => [...(S.drawSel || [])].filter((id) => { const d = drawOf(id); return !!d && !d.locked && !(d.type === "shape" && SHAPE_LINES.includes(d.shape)) && !!drawEl(id); });  // 잠긴 개체는 빼고(슬라이드 · 페이지와 같다)
+  /** 잠긴 그림 · 도형 · 차트(locked: true - 슬라이드 el.locked 와 같은 필드 · 시트 칸 보호의 unlock 과는 다른 것 · 0.26.58) */
+  const drawLocked = (id) => !!(drawOf(id) || {}).locked, LOCK_SAY = "잠긴 개체입니다 - 잠금을 풀어야 고칠 수 있습니다";
+  /** 잠금 켜고 끄기 - 고른 것 모두 · on 이 없으면 첫 개체의 반대 · 실행 취소 한 단계(mutate 한 번) */
+  function drawLock(on) {
+    const ids = [...(S.drawSel || [])]; if (!ids.length) return;
+    const v = on === undefined ? !ids.every(drawLocked) : !!on, sh = sheet();  // 모두 잠겼으면 풀고 아니면 잠근다
+    mutate(() => { (sh.drawings || []).forEach((d, i) => { const id = drawId(d, i); if (!ids.includes(id)) return; if (!d.id) d.id = id; if (v) d.locked = true; else delete d.locked; }); });
+    markDrawings(); toast(v ? "잠갔습니다 - 옮기기·크기·지우기를 막습니다" : "잠금을 풀었습니다");
+  }
   const sheetAlignOpt = () => ({ n: alignDrawIds().length, frame: false, ed: "sheet", run: (how) => drawAlign(how) });
   function drawAlign(how) {
     const ids = alignDrawIds(), rs = ids.map((id) => { const im = drawEl(id); return { x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight }; });
@@ -1419,7 +1429,7 @@
       place: (v, free) => (free ? v : Math.round(v / 8) * 8),  // 격자 8px - 떠 있는 개체(그림 · 도형)에만: 옮기기 · 크기 조절의 끈 변 · Ctrl = 풀기(슬라이드와 같다)
       hit: (t) => { if (!t.closest) return null; const im = t.closest("#draws .drw"); if (im) return im.dataset.did; return t.closest("#drawHandles .nx-h") && S.drawSel && S.drawSel.size === 1 ? [...S.drawSel][0] : null; },
       el: drawEl, rect: (id) => { const im = drawEl(id); return im ? { x: im.offsetLeft, y: im.offsetTop, w: im.offsetWidth, h: im.offsetHeight } : { x: HW, y: HH, w: 8, h: 8 }; },
-      scale: () => Z, rules: (id) => { const d = drawOf(id); if (d && d.type === "chart") return { ratio: "shift", min: 40 }; return d && d.type === "shape" ? (SHAPE_LINES.includes(d.shape) ? { ratio: "shift", min: 0, line: true, flip: !!d.flip } : { ratio: "shift", min: 8, rot: +d.rot || 0 }) : { ratio: "keep", min: 8 }; },  // 도형 = Shift 로 비율 · 그림 = 늘 비율(Shift 로 풀기) - 페이지와 같은 기준
+      scale: () => Z, rules: (id) => { const d = drawOf(id), lk = !!(d && d.locked); if (d && d.type === "chart") return { ratio: "shift", min: 40, locked: lk }; return d && d.type === "shape" ? (SHAPE_LINES.includes(d.shape) ? { ratio: "shift", min: 0, line: true, flip: !!d.flip, locked: lk } : { ratio: "shift", min: 8, rot: +d.rot || 0, locked: lk }) : { ratio: "keep", min: 8, locked: lk }; },  // locked = 끌기 · 크기 · 키 · 잘라내기를 공용 모듈이 막는다  // 도형 = Shift 로 비율 · 그림 = 늘 비율(Shift 로 풀기) - 페이지와 같은 기준
       onPress: () => { if (S.edit) endEdit(true); focusGrid(); },
       // 안내선·붙음(공용) - 목표선 = 다른 그림·도형의 왼쪽·가운데·오른쪽(위·가운데·아래) · 좌표는 격자 px(rect 와 같다)
       guides: (ids) => {
@@ -1509,7 +1519,7 @@
   function bindDrawRotate() {
     NexaObjects.rotator({
       find: (e) => (e.target.closest ? e.target.closest("#drawHandles .drw-rot") : null),
-      target: () => { if (!S.drawSel || S.drawSel.size !== 1) return null; const id = [...S.drawSel][0], el = drawEl(id), o = drawOf(id); return el && o && o.type === "shape" ? { id, el, rot: +o.rot || 0 } : null; },
+      target: () => { if (!S.drawSel || S.drawSel.size !== 1) return null; const id = [...S.drawSel][0], el = drawEl(id), o = drawOf(id); return el && o && o.type === "shape" && !o.locked ? { id, el, rot: +o.rot || 0 } : null; },  // 잠긴 도형은 돌리지 않는다
       show: (t, a) => { t.el.style.transform = a ? `rotate(${a}deg)` : ""; const box = $("#drawHandles"); if (box) box.style.transform = a ? `rotate(${a}deg)` : ""; },
       commit: (t, a) => mutate(() => { const o = drawOf(t.id); if (!o) return; if (!o.id) o.id = t.id; if (a) o.rot = a; else delete o.rot; }),
       cancel: (t) => { S.drawSel = new Set([t.id]); markDrawings(); renderReqTarget(); },  // Esc - 회전만 그만두고 고르기는 남긴다
@@ -1533,7 +1543,7 @@
   function startShapeEdit(id) {
     if (S.shapeEd) endShapeEdit(true);
     const d = drawOf(id), el = drawEl(id);
-    if (!d || d.type !== "shape" || SHAPE_LINES.includes(d.shape) || !el) return false;
+    if (!d || d.type !== "shape" || SHAPE_LINES.includes(d.shape) || !el || d.locked) return false;  // 잠긴 도형 - 글을 고치지 않는다(슬라이드 startEdit 과 같다)
     if (S.edit) endEdit(true);
     S.drawSel = new Set([String(id)]); markDrawings(); renderReqTarget();
     const box = document.createElement("div"), ta = document.createElement("textarea"), shown = el.querySelector(".drw-text"), cs = getComputedStyle(shown || el);
@@ -1571,7 +1581,7 @@
     if (refocus) focusGrid();
   }
   function drawDelete() {
-    const ids = new Set(S.drawSel || []); if (!ids.size) return;
+    const all = [...(S.drawSel || [])], ids = new Set(all.filter((id) => !drawLocked(id))); if (!ids.size) { if (all.length) toast(LOCK_SAY); return; }  // 잠긴 것은 지우지 않는다(패널 · 메뉴 · 키 어느 길로 와도)
     const kindWord = drawWord([...ids]);
     mutate(() => { const sh = sheet(); sh.drawings = (sh.drawings || []).filter((d, i) => !ids.has(drawId(d, i))); if (!sh.drawings.length) delete sh.drawings; });
     S.drawSel = null; markDrawings(); renderReqTarget(); toast(`${kindWord} ${ids.size}개를 지웠습니다 (Ctrl+Z 로 되돌리기)`);
@@ -3582,7 +3592,9 @@
       { id: "resetLayout", group: "보기", label: "편집기 화면 배치 초기화", kw: "reset layout 배치 초기화", run: () => resetSheetLayout() },
       { id: "help", group: "도움말", label: "단축키 도움말", key: "F1", kw: "help shortcuts 단축키", run: () => NexaKeys.show() },
     ];
-    return [...ins, ...cmds, ...NexaShape.alignCommands({ ...sheetAlignOpt(), group: "개체" })];  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 하나만 고르면 흐리게)
+    const lkIds = [...(S.drawSel || [])];
+    return [...ins, ...cmds, ...NexaShape.alignCommands({ ...sheetAlignOpt(), group: "개체" }),
+      NexaShape.lockCommand({ n: lkIds.length, on: lkIds.length > 0 && lkIds.every(drawLocked), run: () => drawLock() })];  // 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 하나만 고르면 흐리게)
   }
   /** 화면 배치 초기화 - ⋯ 더보기 · 기능 찾기가 같이 쓴다(키를 지워 기본값으로 - 빈 값은 기본이 아니라 그 값으로 읽힌다) */
   function resetSheetLayout() { try { ["nexa-sheetNoSide", "nexa-sheetSideW"].forEach((k) => localStorage.removeItem(k)); } catch (err) { /* 저장소 없음 */ } location.reload(); }
@@ -4431,7 +4443,7 @@
     x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, splitTab, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
       endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, growDraws, viewDims, drawNeed, clone, ED, esc,
       // 패널 속성·기록·변경 탭(sheetside.js)
-      api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, placeParts, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, drawAlign, sheetAlignOpt, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };
+      api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, placeParts, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, drawAlign, sheetAlignOpt, drawLock, drawLocked, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };
   // 뒤에 실리는 모듈(sheetx.js · sheetside.js)까지 다 실린 뒤에 시작한다 - 응답이 스크립트보다 먼저 오면 초기화가 중간에 죽었다
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

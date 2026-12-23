@@ -141,6 +141,18 @@ header .sp { flex: 1; }
 .nx-ord-b:hover:not(:disabled) { background: var(--tone); border-color: var(--ink2); }
 .nx-ord-b:disabled { opacity: .35; cursor: default; }
 .nx-ord-b > svg, .nx-ord-i { flex: none; pointer-events: none; vertical-align: -3px; }
+/* 개체 잠금(NexaShape.lockBtn - 속성 패널 머리 오른쪽 자물쇠 · 눌림 = 잠김 · 0.26.58) · 잠긴 개체를 고르면 손잡이를 감추고 고른 테두리는 점선(슬라이드 .selbox.locked 와 같은 표시) */
+.nx-lockb { float: right; margin-left: auto; width: 28px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 6px; background: var(--card, #fff); color: var(--ink2); cursor: pointer; }
+.nx-lockb:hover { background: var(--tone); border-color: var(--ink2); color: var(--ink); }
+.nx-lockb.on { background: var(--tone); border-color: var(--ink); color: var(--ink); }
+.nx-lockb > svg { pointer-events: none; }
+.nx-lockedp :disabled:not(.nx-lockb) { opacity: .55; cursor: not-allowed; }
+.nx-sel.nx-locked .nx-h, .nx-sel.nx-locked .pg-rot, #drawHandles.nx-locked { display: none !important; }
+.pg-obj.sel.nx-locked, #draws .drw.on.nx-locked { outline-style: dashed; }
+/* 차트 계열 색(NexaShape.seriesRow - 슬라이드 · 시트 같은 꼴) */
+.nx-ser { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.nx-ser-b { width: 26px; height: 22px; padding: 2px; border: 1px solid var(--line); border-radius: 4px; background: var(--card, #fff); cursor: pointer; }
+.nx-ser-b > i { display: block; width: 100%; height: 100%; border-radius: 2px; pointer-events: none; }
 /* 맞춤 6 + 간격 같게 2(NexaShape.alignRow - 순서 줄 바로 아래 · 단추 모양은 순서 단추와 같다 · 좁으면 두 줄) · 토글 '슬라이드에 맞춤'(둘 이상 고름 · 틀이 있는 화면) */
 .nx-al { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .nx-al-i { flex: none; pointer-events: none; vertical-align: -3px; }
