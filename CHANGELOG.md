@@ -1,5 +1,17 @@
 # 변경 이력
 
+## 0.26.61 - 2026-12-23 · 개체 링크를 세 편집기에 같게 - 페이지 · 시트 그림 · 도형 · 글 상자에도 링크 · 없는 #대상은 저장 전에 거절
+
+- 세 편집기: **개체 링크**(65b7f9d · 속성 통일 2단계 · PG-230) - 슬라이드 요소에만 있던 링크를 페이지 · 시트의 그림 · 도형 · 글 상자에(선 · 화살표 · 페이지 · 시트 차트 제외 - `canLink`). 저장 필드 `link`(글 · 슬라이드와 같은 필드) - 페이지 `objects[]` · 시트 `drawings[]` · 없으면 전과 같다(문서 JSON · 내보내기 글 같음). 공용 `nexa-shape.js` - `linkSafe`(거르기) · `linkWhy`(받지 않는 까닭) · `setLink` · `linkRow`(칸 `input[data-nx-link]` + **[열기]** `button[data-nx-linkopen]`) · `bindLink` · `linkOpen` · `linkClick` · `linkCommand`.
+- **걸 수 있는 값**: `http(s)://` · `mailto:` · 문서 안 `#대상`(그 화면의 글자 · 칸 링크와 같은 표기 - 페이지 `#책갈피` · `#블록 id`(제목 아닌 문단 id 도) / 시트 `#탭!A1` · `#A1` · `#이름 정의` / 슬라이드 `#번호` · `#슬라이드 id`) · `www.…` 은 `https://` 를 붙인다 · `javascript:` · `data:` · `file:` · 파일 경로는 거절("http(s):// · mailto: 로 시작하는 주소나 #대상만 걸 수 있습니다").
+- **없는 #대상은 저장 전 거절**(3931576 · 세 편집기 같은 길 - 공용 `linkWhy` + `bindLink` 의 `check`): 페이지 "그런 책갈피 · 제목이 없습니다: …" · 슬라이드 "그런 슬라이드가 없습니다: #99"(`slideLinkWhy` - followLink 와 같은 해석 · 속성 칸 · 서식 줄 메뉴) · 시트 "그런 탭 · 칸이 없습니다: …"(`hrefCell` → `drawLinkWhy`) - 알림 뒤 칸은 원래 값. 이미 저장된 낡은 링크 · 가져오기 · 붙여넣기 값은 그대로 두고 열 때 알린다("열 수 없는 링크: …").
+- **열기**: 편집 중 그냥 누르기 = 고르기 · **Ctrl+누르기** = 열기(주소 = 새 창 `noopener` · `#대상` = 문서 안 이동 - 페이지 goRef · 시트 followHref · Shift · Alt 와 같이 누르면 전처럼 여럿 고르기) · 칸의 [열기]도 같은 길 · 풍선말 "Ctrl+클릭 = … 로 이동 / 열기". 잠긴 개체는 칸이 꺼지고 [열기]만 남는다(`lockPanel` · `data-nx-keep`). 기능 찾기 **objLink "개체 링크…"**(세 편집기 같은 id · 속성 탭 링크 칸으로 · 시트는 하나 고를 때만). 슬라이드 차트는 전처럼 링크 칸이 있다(페이지 · 시트 차트는 없음 · DP-P203).
+- 내보내기 · 가져오기: DOCX `wp:docPr` 안 `a:hlinkClick` + 관계(주소 = External · `#책갈피` = 그 책갈피 이름) · `import_docx` 가 되읽음(javascript: 버림) / XLSX `xdr:cNvPr` 안 `a:hlinkClick`(XlsxWriter `url` · 주소 = External · `#탭!A1` 은 TargetMode 없음 - 칸 링크와 같은 꼴) · 가져오기는 Excel 없는 그림 길 `_pic_link` 만(Excel 로 PNG 가 되는 도형 링크는 아직 못 읽음 - PG-234). 슬라이드 PPTX 는 그대로.
+- 고침: 영어 화면에서 슬라이드 링크 풍선말이 'go to 슬라이드 #3' 으로 나오던 것(832a0d0 - 새 일반 개체 링크 패턴이 whole 이라 슬라이드 전용 패턴보다 먼저 잡음 → whole 아님 + `(?!슬라이드 )` · full 에서 pageui 가 잡음).
+- 렌더 규칙 그대로(render.js · common.py · export_pptx.py 안 건드림).
+- 시험: 새 단위 `objlink`(obj_link_test 14 - 거르기 · 검사 · DOCX 왕복) · 새 `xlsxobjlink`(xlsx_obj_link_test) · nexa_props_check 14 · 15 · 16절(111) · i18n_check 8문구 · sheet_tab_rename_check 배선(hrefCell) · 새 시나리오 objlink 43단계(62e0af6 · d647f3f - 세 편집기 칸 입력 → link · www. → https · javascript:/data:/file: 거절 · 없는 #대상 거절 · [열기] · Ctrl+누르기 noopener/문서 안 이동 · 잠금 · objLink · 선/차트 · 슬라이드 회귀 · 실행 취소 · 다시 열기).
+- 검증(feat/objlink-collab): 배치 b2663 - regress same 36 · parity 같음 · units 14 통과 · 시나리오 47 OK · quick 51/51(out/verify/20261223-210319) · full 157/158(20261223-210701 · 실패 pageui = 영어 풍선말 결함 → 832a0d0 고침) / 보완 확인 b2664 - units 통과 · objlink 단독 OK · pageui 단독 통과 · quick 51/51(20261223-235400).
+
 ## 0.26.60 - 2026-12-23 · 엑셀 가져오기 '큰 파일도 전부 가져오기' - 5,000행 · 200열 한도 풀기 · 잘린 시트는 제한 없이 다시 가져오기
 
 - 시트 가져오기: 새 문서 창 · 시트 '자세히' 창 · 시작 페이지에 체크 **큰 파일도 전부 가져오기**(켜면 5,000행 · 200열을 넘는 칸까지 · 고른 값은 `nexa-import-nolimit` 에 기억 · 세 창 같은 키). 끄면 전과 같다(문서 JSON 같음). 서버 `import` 의 `noLimit` · 응답 `cut` · `stats.tabs[{name, rows, cols, cells, dropped, srcRows, srcCols}]` · CLI `sheet_import --no-limit` · 허브 `init_workspace --sheet-import-no-limit`.

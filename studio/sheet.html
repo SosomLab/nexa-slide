@@ -147,6 +147,8 @@
   #grid td.ovs .cv { box-sizing: border-box; }  /* 틀 고정 칸의 넘침 조각 - 이어지는 칸마다 같은 글 상자(이어진 폭 · 여백 포함)를 밀어 넣고 칸(td)이 자른다(sticky 라 글을 밖으로 내보낼 수 없다) */
   #grid td.nt:not(.fz) { position: relative; }  /* 고정 칸(sticky)은 그대로 */
   #grid td.nt::after { content: ""; position: absolute; top: 0; right: 0; border-top: 6px solid #E5484D; border-left: 6px solid transparent; pointer-events: none; }  /* 메모 */
+  #grid td.far:not(.fz) { position: relative; }
+  #grid td.far > .cv::before { content: ""; position: absolute; top: 0; left: 0; width: 0; height: 0; border-top: 6px solid #F59E0B; border-right: 6px solid transparent; pointer-events: none; }  /* 가져오기 한도 밖 칸을 참조 - 가져온 값 그대로(PG-232 · 엑셀 수식 경고 자리 = 왼쪽 위 · 목록 밖 값 dvx 와 겹치면 dvx 빨강) */
   #grid td.cm:not(.fz) { position: relative; }
   #grid td.cm::before { content: ""; position: absolute; top: 0; right: 0; border-top: 8px solid var(--cmt); border-left: 8px solid transparent; pointer-events: none; z-index: 1; }  /* 댓글(스레드 - 공용 nexa-comments.js) - 보라 표지(메모의 빨간 삼각형보다 조금 크게) */
   #grid td.cm.cmd::before { opacity: .4; }  /* 해결된 댓글 - '해결된 댓글 보기' 때만 옅게 */
