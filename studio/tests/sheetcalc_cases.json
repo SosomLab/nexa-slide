@@ -114,6 +114,8 @@
   ["=ROWS(CHOOSE(1,조회!A1:A3,조회!A1:A6))", 3], ["=SUM(CHOOSE(1,조회!C1:C6))", 0], ["=SUM(조회!A1:CHOOSE(2,조회!A2,조회!A4))", 80],
   ["=SUM(OFFSET(조회!A1,1,0,3,1))", 70], ["=OFFSET(조회!A1,-1,0)", "#REF!"], ["=SUM(OFFSET(조회!A1:A2,2,1))", 50], ["=ROWS(OFFSET(조회!A1,0,0,4,2))", 4], ["=OFFSET(조회!A1,0,0,0,1)", "#REF!"],
   ["=SUM(OFFSET(조회!C1,0,0,6,1))", 0],
+  ["=OFFSET(조회!A1,0,40000)", "#REF!"], ["=OFFSET(조회!A1,20000000,0)", "#REF!"], ["=OFFSET(조회!A1,0,16383)", 0], ["=OFFSET(조회!A1,1048575,0)", 0], ["=SUM(OFFSET(조회!A1,1048575,0,2,1))", "#REF!"], ["=SUM(OFFSET(조회!A1,0,16383,1,2))", "#REF!"], ["=IFERROR(OFFSET(조회!A1,0,40000),7)", 7],
+  ["=INDIRECT(\"R1C40000\",FALSE)", "#REF!"], ["=INDIRECT(\"R20000000C1\",FALSE)", "#REF!"], ["=INDIRECT(\"A20000000\")", "#REF!"], ["=INDIRECT(\"XFE1\")", "#REF!"], ["=INDIRECT(\"XFD1048576\")", 0], ["=SUM(INDIRECT(\"A1:A20000000\"))", "#REF!"], ["=INDIRECT(\"R1C16384\",FALSE)", 0],
   ["=INDIRECT(\"조회!A4\")", 30], ["=SUM(INDIRECT(\"조회!A1:A3\"))", 50], ["=INDIRECT(\"R4C1\",FALSE)", "대구"], ["=INDIRECT(\"조회!R4C1\",FALSE)", 30], ["=INDIRECT(\"R[-8]C[-6]\",FALSE)", 1200],
   ["=SUM(INDIRECT(\"조회!R1C1:R3C1\",FALSE))", 50], ["=SUM(INDIRECT(\"매출1분기\"))", 2800], ["=INDIRECT(\"없는곳\")", "#REF!"], ["=INDIRECT(\"'조회'!A2\")", 20], ["=INDIRECT(\"R0C1\",FALSE)", "#REF!"],
   ["=ROW(조회!A5)", 5], ["=COLUMN(조회!E1)", 5], ["=ROWS(조회!A1:B6)", 6], ["=COLUMNS(조회!A1:B6)", 2], ["=ROWS(조회!A:A)", 1048576], ["=COLUMNS(조회!1:1)", 16384],
