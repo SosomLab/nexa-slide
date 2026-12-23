@@ -384,7 +384,7 @@
     const m = /^([^'!]+)!(.+)$/.exec(t); return m ? { sheet: m[1], ref: m[2] } : t.includes("!") || t.includes("'") || !t ? null : { sheet: null, ref: t };
   }
   /** 탭 이름 바꾸기 - 문서 deck 안의 '옛 이름!' 참조를 새 이름으로 · 순수(deck 만 고친다).
-   *  자리 = 칸 수식(f) · 칸 링크(link #탭!A1) · 조건부 서식 수식(type formula 의 value) · 유효성(source · v1 · v2) · 이름 정의(문서 names · 탭 names) · 차트 데이터 범위(range).
+   *  자리 = 칸 수식(f) · 칸 링크(link #탭!A1) · 그림 · 도형의 개체 링크(drawings[].link #탭!A1 - 0.26.61) · 조건부 서식 수식(type formula 의 value) · 유효성(source · v1 · v2) · 이름 정의(문서 names · 탭 names) · 차트 데이터 범위(range).
    *  새 이름이 글자·숫자·_·. 만이면 그대로, 아니면 '…'(안의 ' 는 '') - 읽지 못하는 수식은 그대로(rewriteFormula 와 같다) */
   function renameRefs(deck, old, nw) {
     const lo = String(old).toLowerCase(), q = /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(nw) ? nw : `'${nw.replace(/'/g, "''")}'`;
@@ -415,6 +415,7 @@
       for (const dv of Array.isArray(s2.validations) ? s2.validations : []) if (dv && typeof dv === "object") for (const k of ["source", "v1", "v2"]) if (typeof dv[k] === "string") dv[k] = rv(dv[k]);
       rnames(s2.names);
       for (const d of s2.drawings || []) if (d && d.type === "chart" && typeof d.range === "string" && d.range) d.range = rv(d.range);
+      for (const d of s2.drawings || []) if (d && typeof d.link === "string" && d.link) d.link = rl(d.link);  // 그림 · 도형의 개체 링크(#탭!A1 - 0.26.61) - 칸 링크와 같은 규칙(rl)
     }
   }
 
