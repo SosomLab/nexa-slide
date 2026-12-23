@@ -276,6 +276,18 @@ r.ok=[/<f>IP6000<\/f><v>6000250(\.0)?<\/v>/.test(r.a2||''),/<f>A2\+1<\/f><v>6000
 r.noFar=!/farRef/.test(xml); r.dirty=!!S.dirty; r.fr=(raw('A2')||{}).farRef;
 return (r.ext&&r.get===200&&J(r.ok)===J([true,true,true])&&r.noFar&&!r.dirty&&r.fr==='='+__FAR__)||J(r);""", FAR=FAR))
 
+S_KEEP = sheet_js("e", sub(r"""const r={}; await sel('A2'); X.startEdit('enter','=IP6000'); await w(120); r.ed=!!S.edit;
+r.txt=ED().value; ED().blur(); await w(300); if(S.edit) X.endEdit(true); await w(300);
+r.left=!S.edit; r.f=(raw('A2')||{}).f; r.fr=(raw('A2')||{}).farRef; r.far=isFar('A2'); r.v=[V('A2'),V('A3')]; r.dirty=!!S.dirty;
+return (r.ed&&r.txt==='='+__FAR__&&r.left&&r.f==='='+__FAR__&&r.fr==='='+__FAR__&&r.far&&J(r.v)===J([6000250,6000251]))||J(r);""", FAR=FAR))
+
+S_FXB = sheet_js("e", sub(r"""const r={}; await sel('A2'); const fx=q('#fxIn'); fx.focus(); fx.value='=IP6000'; fx.dispatchEvent(new Event('input',{bubbles:true})); await w(120);
+r.u0=S.undo.length; KD(fx,'Enter'); await w(500); r.u1=S.undo.length;
+r.fr=(raw('A2')||{}).farRef===undefined; r.far=isFar('A2'); r.v=[V('A2'),V('A3')];
+X.focusGrid(); await w(100); KD(document.activeElement,'z',{ctrlKey:true,code:'KeyZ'}); await w(600);
+r.u2=S.undo.length; r.ae=(document.activeElement||{}).id||(document.activeElement||{}).tagName; r.ufr=(raw('A2')||{}).farRef; r.ufar=isFar('A2'); r.uv=[V('A2'),V('A3')];
+return (r.fr&&!r.far&&J(r.v)===J([0,1])&&r.ufr==='='+__FAR__&&r.ufar&&J(r.uv)===J([6000250,6000251]))||J(r);""", FAR=FAR))
+
 S_E2 = sheet_js("e", sub(r"""const r={}; await put('A2','=IP6000'); await w(300);
 r.f=(raw('A2')||{}).f; r.fr=(raw('A2')||{}).farRef===undefined; r.far=isFar('A2'); r.tt=TD('A2')&&TD('A2').getAttribute('title'); r.n=qa('#grid td.far').length;
 r.v=[V('A2'),V('A3'),V('B2')]; r.txt=(TD('A2')&&TD('A2').querySelector('.cv')||{}).textContent;
@@ -296,7 +308,9 @@ P1 = [
     nav("e", True),
     step("①-2 ⓒ 같은 잘린 파일(e) - A2 표지 · A2 6000250 · A3(=A2+1) 6000251 / 빈 칸 B2 에 새 수식 =A2+1 → 6000251(가져온 값을 씀 · B2 는 표지 없음) · A2 표지 그대로 → 저장 → 서버 A2 farRef · B2 6000251", S_E1, timeout=60000),
     step("①-2 ⓕ XLSX 내보내기(POST /api/export/<id> → /out/<id>.xlsx) - xl/worksheets/sheet1.xml 에 A2 <f>IP6000</f><v>6000250</v> · A3 · B2 <f>A2+1</f><v>6000251</v> · farRef 글 없음 · 문서 그대로", S_EX, timeout=150000),
-    step("①-2 ⓑ A2 를 직접 고침(같은 글 =IP6000 다시 입력 - setInput 은 같은 글이어도 표지를 푼다) → farRef 없음 · td.far · 풍선말 없음 · 다시 계산 A2 0 · A3 1 · B2 1 → 저장 → 서버도 표지 없음", S_E2, timeout=60000),
+    step("①-2 ⓗ 표지 칸 A2 편집을 열고(같은 글) 확정 없이 나감(초점 잃음 · endEdit 확정 아님 - 수식 편집 중 다른 칸 누르기는 참조 넣기라 뺐다) → 표지 · 값 유지(farRef 그대로 · td.far · A2 6000250 · A3 6000251 - 607abc8 Enter · Tab 확정 때만 푼다)", S_KEEP, timeout=60000),
+    step("①-2 ⓘ 입력줄(#fxIn)에서 같은 글 =IP6000 Enter → 표지 풀림 · 다시 계산 A2 0 · A3 1 → Ctrl+Z 한 번 = 표지 · 값 돌아옴(실행 취소 한 단계)", S_FXB, timeout=60000),
+    step("①-2 ⓑ A2 를 직접 고침(칸 편집기에서 같은 글 =IP6000 다시 입력 → Enter 확정 - 607abc8 같은 글이어도 Enter · Tab 이면 표지를 푼다) → farRef 없음 · td.far · 풍선말 없음 · 다시 계산 A2 0 · A3 1 · B2 1 → 저장 → 서버도 표지 없음", S_E2, timeout=60000),
 ]
 
 # ---------------------------------------------------------------- P2 - ③ 시트 띠 · ② 새 문서 창
