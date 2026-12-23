@@ -1085,5 +1085,7 @@
     [/^Ctrl\+클릭 = (.+) 로 이동$/, "Ctrl+click = go to $1", "whole"],
     [/^Ctrl\+클릭 = (.+) 열기$/, "Ctrl+click = open $1", "whole"],
     [/^열 수 없는 링크: (.+)$/, "Cannot open link: $1", "whole"],
+    [/^그런 슬라이드가 없습니다: (.+)$/, "No such slide: $1", "whole"],
+    [/^그런 탭 · 칸이 없습니다: (.+)$/, "No such tab or cell: $1", "whole"],
   );
 })();

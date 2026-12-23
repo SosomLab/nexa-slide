@@ -3843,19 +3843,26 @@
     return true;
   }
   const tabIndex = (name) => S.deck.sheets.findIndex((s) => s.id === name || String(s.name).toLowerCase() === name.toLowerCase());  // name = splitTab 이 '' 를 이미 푼 이름
+  /** 문서 안 위치 "탭!A1" · "'탭 이름'!A1:B2" · "A1"(이 탭) · "이름"(이름 정의) → { ti, g } | null(없는 탭 · 칸 주소가 아님) - 따라가기 · 개체 링크 검사가 같이 쓴다 */
+  function hrefCell(ref) {
+    const m = splitTab(String(ref)); if (!m) return null;
+    let name = m.sheet, g = parseRange(m.ref.replace(/\$/g, ""));
+    if (!g && name == null) {  // 이름 정의 - 탭 것이 먼저(계산기 named 와 같다)
+      const nm = m.ref.toUpperCase(), def = [sheet().names, S.deck.names].map((b) => b || {}).map((b) => b[Object.keys(b).find((x) => x.toUpperCase() === nm)]).find((x) => x != null);
+      const d = def != null ? splitTab(String(def).trim().replace(/^=/, "")) : null;
+      if (d && /^\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?$/.test(d.ref)) { name = d.sheet; g = parseRange(d.ref.replace(/\$/g, "")); }
+    }
+    const ti = name != null ? tabIndex(name) : S.ti;
+    return ti < 0 || !g ? null : { ti, g };
+  }
+  /** 개체 링크 칸에 넣는 값 검사(NexaShape.bindLink 의 check - 0.26.61) - 문서 안 위치가 없는 탭 · 칸 주소가 아니면 까닭 · 주소는 "" */
+  const drawLinkWhy = (v) => (v[0] === "#" && !hrefCell(v.slice(1)) ? `그런 탭 · 칸이 없습니다: ${v}` : "");
   function followHref(u) {
     u = String(u).trim();
     if (u.startsWith("#")) {
-      const m = splitTab(u.slice(1)); if (!m) { toast(`찾을 수 없는 링크 대상: ${u}`); return; }
-      let name = m.sheet, g = parseRange(m.ref.replace(/\$/g, ""));
-      if (!g && name == null) {  // 이름 정의 - 탭 것이 먼저(계산기 named 와 같다)
-        const nm = m.ref.toUpperCase(), def = [sheet().names, S.deck.names].map((b) => b || {}).map((b) => b[Object.keys(b).find((x) => x.toUpperCase() === nm)]).find((x) => x != null);
-        const d = def != null ? splitTab(String(def).trim().replace(/^=/, "")) : null;
-        if (d && /^\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?$/.test(d.ref)) { name = d.sheet; g = parseRange(d.ref.replace(/\$/g, "")); }
-      }
-      const ti = name != null ? tabIndex(name) : S.ti;
-      if (ti < 0 || !g) { toast(`찾을 수 없는 링크 대상: ${u}`); return; }
-      switchTab(ti); selectRange(g); focusGrid(); return;
+      const at = hrefCell(u.slice(1));
+      if (!at) { toast(`찾을 수 없는 링크 대상: ${u}`); return; }
+      switchTab(at.ti); selectRange(at.g); focusGrid(); return;
     }
     if (/^(https?:|mailto:|ftp:)/i.test(u)) { window.open(u, "_blank", "noopener"); return; }
     if (/^www\./i.test(u)) { window.open("https://" + u, "_blank", "noopener"); return; }
@@ -4513,7 +4520,7 @@
     x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, splitTab, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
       endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, growDraws, viewDims, drawNeed, clone, ED, esc,
       // 패널 속성·기록·변경 탭(sheetside.js)
-      api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, placeParts, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, drawAlign, sheetAlignOpt, drawLock, drawLocked, openDrawLink, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };
+      api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, placeParts, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, drawAlign, sheetAlignOpt, drawLock, drawLocked, openDrawLink, drawLinkWhy, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };
   // 뒤에 실리는 모듈(sheetx.js · sheetside.js)까지 다 실린 뒤에 시작한다 - 응답이 스크립트보다 먼저 오면 초기화가 중간에 죽었다
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

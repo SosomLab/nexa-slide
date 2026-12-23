@@ -453,7 +453,7 @@
       target: () => { const l = selDraws(); return l.length === 1 && NexaShape.canLink(l[0][1]) ? l[0][0] : null; },
       get: () => { const l = selDraws(); return l.length === 1 ? l[0][1] : null; }, locked: (id) => X().drawLocked(id), toast: (m, ms) => X().toast(m, ms),
       set: (id, v) => drawEdit((d) => { const n = NexaShape.setLink(d, v); if (!n || n === d) return; if (n.link) d.link = n.link; else delete d.link; }),
-      open: (v) => X().openDrawLink(v),
+      open: (v) => X().openDrawLink(v), check: (v) => X().drawLinkWhy(v),  // 없는 탭 · 칸 주소가 아닌 #… 는 저장하지 않는다(세 편집기 같은 check 길)
     });
     pp.addEventListener("click", onPropsClick);
     pp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); e.target.blur(); } if (e.key === "Escape") { e.target.blur(); renderProps(true); x.focusGrid(); } });

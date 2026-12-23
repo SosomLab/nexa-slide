@@ -1166,7 +1166,7 @@
     // ---- 공통
     if (f === "shadow") { const v = el.shadow ? "off" : "on"; mutate((x) => setProp(x, "shadow", v), hasShadow); }
     if (f === "link") openMenu(t, [{ h: "링크 - https://… · #3(슬라이드 번호) · #s07(슬라이드 id)" }, { html: `<div style="display:flex;gap:6px;padding:4px 10px"><input type="text" data-lk="1" value="${esc(el.link || "")}" placeholder="https://… · #3 · #s07" style="width:240px;border:1px solid var(--line);border-radius:6px;padding:4px 6px"><button class="chip sm primary" data-lapply="1">적용</button></div>`,
-      bind: (n) => { const i = n.querySelector("[data-lk]"); n.querySelector("[data-lapply]").onclick = () => { const v = i.value; if (v.trim() && !NexaShape.linkSafe(v)) { toast(NexaShape.LINK_BAD, 4000); return; } closeMenu(); mutate((x) => setProp(x, "link", v), (x) => !isLine(x)); }; i.addEventListener("keydown", (ev) => { if (ev.key === "Enter") n.querySelector("[data-lapply]").click(); ev.stopPropagation(); }); setTimeout(() => i.focus(), 20); } },
+      bind: (n) => { const i = n.querySelector("[data-lk]"); n.querySelector("[data-lapply]").onclick = () => { const v = i.value; const why = NexaShape.linkWhy(v, slideLinkWhy); if (why) { toast(why, 4000); return; } closeMenu(); mutate((x) => setProp(x, "link", v), (x) => !isLine(x)); }; i.addEventListener("keydown", (ev) => { if (ev.key === "Enter") n.querySelector("[data-lapply]").click(); ev.stopPropagation(); }); setTimeout(() => i.focus(), 20); } },
       "-", { label: "링크 지우기", disabled: !el.link, act: () => mutate((x) => { delete x.link; }, (x) => !isLine(x)) }]);
     if (f === "rot") openMenu(t, [  // 회전 · 뒤집기 항목 = 공용(NexaShape.rotItems - 개체 오른쪽 메뉴 · 페이지 · 시트와 같은 문구 · 차례 · 그림) · 뒤집기 = 고른 요소마다 제자리에서
       ...NexaShape.rotItems(+el.rot || 0, (v) => mutate((x) => setProp(x, "rot", v), TURNABLE), (d) => mutate((x) => setProp(x, "rot", (((+x.rot || 0) + d) % 360 + 360) % 360), TURNABLE),
@@ -2640,6 +2640,10 @@
     do { i += d; } while (i >= 0 && i < n && S.deck.slides[i].hidden);
     if (i >= 0 && i < n) S.pIdx = i; else S.pIdx = Math.max(0, Math.min(n - 1, S.pIdx));
   }
+  /** 문서 안 링크(#번호 · #슬라이드 id - followLink · followEdit 가 이해하는 표기)의 장 번호(1부터) | 0(없는 장) */
+  const slideLinkN = (key) => { const n = /^\d+$/.test(key) ? +key : S.deck.slides.findIndex((s) => s.id === key) + 1; return n >= 1 && n <= S.deck.slides.length ? n : 0; };
+  /** 링크 칸 · 서식 줄 메뉴에 넣는 값 검사(NexaShape.bindLink · linkWhy 의 check - 0.26.61) - 없는 장이면 까닭 · 주소는 "" */
+  const slideLinkWhy = (v) => (v[0] === "#" && !slideLinkN(v.slice(1)) ? `그런 슬라이드가 없습니다: ${v}` : "");
   /** 편집 화면에서 링크 따라가기(Ctrl+클릭) - #번호 · #슬라이드 id 는 그 장으로, 웹 주소 · 메일은 새 탭. 그 밖의 주소(javascript: 등)는 열지 않는다 */
   function followEdit(v) {
     if (v.startsWith("#")) {
@@ -4575,7 +4579,7 @@
     // 오른쪽 패널
     $$(".tabs .chip").forEach((b) => (b.onclick = () => switchTab(b.dataset.tab)));
     const P = $("#tab-props"); P.addEventListener("change", onPropChange); P.addEventListener("search", (e) => { if (e.target.dataset.lang && !e.target.value) onPropChange(e); });  // ✕ 로 지우면 바로 반영
-    NexaShape.bindLink(P, { open: (v) => followEdit(v), toast });  // 링크 칸의 [열기](공용 칸 · 0.26.61) - 저장은 위 data-k="link"(onPropChange → setProp)
+    NexaShape.bindLink(P, { open: (v) => followEdit(v), toast, check: slideLinkWhy });  // 링크 칸의 [열기](공용 칸 · 0.26.61) - 저장은 위 data-k="link"(onPropChange → setProp)
     P.addEventListener("click", onPropClick);
     NexaShape.bindSize(P);  // 크기 묶음(공용) - 🔗 비율 고정 기억(편집기 · 종류별) · 치는 동안 다른 쪽 · 배율 칸을 따라 보인다(저장은 onPropChange)
     P.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches && e.target.matches("input[type=number]")) { e.preventDefault(); e.stopPropagation(); e.target.blur(); } });  // stopPropagation - blur 뒤 초점이 body 라 문서의 Enter 단축키(글자 편집 시작)가 이 Enter 를 받아 편집 상자를 열었다(다음 누름이 그 상자를 닫는 데 쓰임)  // 숫자 칸 - Enter 로 바로 반영(페이지·시트 속성 탭과 같다 · 전에는 다른 곳을 눌러야 반영돼 그 누름이 한 번 먹혔다)

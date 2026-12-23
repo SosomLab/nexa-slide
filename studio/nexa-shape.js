@@ -562,6 +562,13 @@
     if (/^www\.\S/i.test(t)) t = "https://" + t;
     return /^(https?:|mailto:)\S/i.test(t) ? t : "";
   }
+  /** 입력한 링크를 받지 않는 까닭 | ""(받음 · 빈 값 = 지우기) - 못 쓰는 꼴 = LINK_BAD · 거른 값을 화면의 check(값) 에 넘겨 없는 대상이면 그 까닭(세 편집기 같은 길 - bindLink · 슬라이드 서식 줄 메뉴) */
+  function linkWhy(v, check) {
+    const raw = typeof v === "string" ? v.trim() : "", t = linkSafe(raw);
+    if (!raw) return "";
+    if (!t) return LINK_BAD;
+    return check ? check(t) || "" : "";
+  }
   /** 링크 종류 - "url"(주소) | "inner"(문서 안 #…) | ""(없음 · 못 쓰는 값) */
   const linkKind = (v) => { const t = linkSafe(v); return !t ? "" : t[0] === "#" ? "inner" : "url"; };
   /** 링크를 걸 수 있는 개체인가 - 선 · 화살표(페이지 · 시트 shape · 슬라이드 type) · 차트가 아닌 것(잠긴 것은 칸이 꺼진다 - lockPanel) */
@@ -595,18 +602,22 @@
     return true;
   }
   /** host 안의 링크 칸 연결 - 글 칸은 바뀔 때(change) 거른 뒤 a.set(id, 값 | ""), [열기]는 a.open(값). 먼저 받는다(화면의 패널 처리기보다).
-   *  a = { target(el) → id | null · set(id, v)(없으면 저장은 화면 몫 - 슬라이드 data-k) · get(id) → 개체(못 쓰는 값이면 칸을 되돌린다) · open(v) · locked(id) · check(v) → 까닭 | "" · toast } */
+   *  a = { target(el) → id | null · set(id, v)(없으면 저장은 화면 몫 - 슬라이드 data-k · 그래도 못 쓰는 값 · 없는 대상은 여기서 막는다) · get(id) → 개체(못 쓰는 값이면 칸을 되돌린다) · open(v) ·
+   *        locked(id) · check(v) → 까닭 | ""(거른 값 - 없는 대상이면 그 까닭 · 화면마다: 슬라이드 없는 장 · 페이지 없는 책갈피 · 제목 · 시트 없는 탭 · 칸 주소 아님) · toast } */
   function bindLink(host, a) {
     const say = (m) => { if (a.toast) a.toast(m, 4000); };
     const back = (i, id) => { const o = a.get && a.get(id); i.value = o && typeof o.link === "string" ? o.link : ""; };
     host.addEventListener("change", (e) => {
-      const i = e.target; if (!a.set || !i || !i.dataset || !i.dataset.nxLink || !host.contains(i)) return;
+      const i = e.target; if (!i || !i.dataset || !i.dataset.nxLink || !host.contains(i)) return;
+      const why = linkWhy(i.value, a.check), t = linkSafe(i.value);
+      if (!a.set) {  // 저장은 화면 몫(슬라이드 data-k) - 못 쓰는 값 · 없는 대상만 여기서 막고 칸을 되돌린다(화면 처리기로 가지 않게)
+        if (why) { e.stopPropagation(); say(why); i.value = i.defaultValue; }
+        return;
+      }
       e.stopPropagation();
       const id = a.target(i); if (id == null) return;
       if (a.locked && a.locked(id)) { back(i, id); return; }  // 잠긴 개체 - 칸은 꺼 두지만 다른 길로 와도(0.26.58 규칙)
-      const raw = i.value.trim(), t = linkSafe(raw);
-      if (raw && !t) { say(LINK_BAD); back(i, id); return; }
-      const why = t && a.check ? a.check(t) : ""; if (why) { say(why); back(i, id); return; }
+      if (why) { say(why); back(i, id); return; }
       a.set(id, t);
     }, true);
     host.addEventListener("click", (e) => {
@@ -827,5 +838,5 @@
 
   root.NexaShape = { KINDS, PRESET_CATS, presetCats, kindList, kindGroups, kindName, LINES, CLOSED, SWAP_GROUPS, HEADS, EFFECT_LIST, orderItems, rotItems, FLIPS, flipIcon, flipItems, flipCommands, rotRow, canTurn, swapShape,
     ORDERS, orderIcon, orderRow, orderCan, ALIGNS, alignIcon, alignRow, alignItems, alignMenu, alignCommands, alignTo, setAlignTo, ALIGN_TO_LS, LOCK_TIP, lockIcon, lockBtn, lockItem, lockPanel, lockExtra, lockCommand,
-    LINK_TIP, LINK_BAD, linkSafe, linkKind, canLink, setLink, linkTip, linkRow, linkOpen, bindLink, linkFocus, linkClick, linkCommand, lwPt, lwPx, seriesRow, seriesColors, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
+    LINK_TIP, LINK_BAD, linkSafe, linkWhy, linkKind, canLink, setLink, linkTip, linkRow, linkOpen, bindLink, linkFocus, linkClick, linkCommand, lwPt, lwPx, seriesRow, seriesColors, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);
