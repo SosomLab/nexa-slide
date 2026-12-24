@@ -768,8 +768,6 @@ def share_filter_deck(lid, data: bytes) -> bytes:
 # 응답 압축 - 글자 종류 · 1KB 이상만. 파일은 (경로 · mtime · 크기)로 결과를 기억한다
 GZ_MIN, GZ_KEEP = 1024, 96
 GZ_TYPES = ("application/json", "application/javascript", "image/svg+xml", "application/xml")
-# 압축하지 않은 글꼴(otf · ttf - woff · woff2 는 이미 압축)은 결과를 기억할 수 있을 때(key = 파일)만 - 수 MB 를 요청마다 다시 압축하지 않게(0.26.74)
-GZ_FONT_TYPES = ("font/otf", "font/ttf", "font/sfnt", "application/x-font-otf", "application/x-font-ttf", "application/font-sfnt")
 GZ_CACHE, GZ_LOCK = OrderedDict(), threading.Lock()
 
 
@@ -800,12 +798,11 @@ class H(BaseHTTPRequestHandler):
     # ---------- 응답 도우미 ----------
     def _gz(self, data, ctype, key=None):
         """압축한 본문 또는 None - 브라우저가 gzip 을 받고(Accept-Encoding) 글자 종류이며 1KB 이상일 때만.
-        key(파일 경로 · mtime · 크기)를 주면 결과를 기억한다(엔진 스크립트는 바뀌기 전까지 같은 것 - 편집기를 열 때 1MB 를 300KB 로).
-        otf · ttf 글꼴은 key 가 있을 때만(GZ_FONT_TYPES - 처음 한 번 압축 · 다음부터 기억한 것)."""
+        key(파일 경로 · mtime · 크기)를 주면 결과를 기억한다(엔진 스크립트는 바뀌기 전까지 같은 것 - 편집기를 열 때 1MB 를 300KB 로)."""
         if len(data) < GZ_MIN or "gzip" not in (self.headers.get("Accept-Encoding") or "").lower():
             return None
         c = (ctype or "").split(";")[0].strip().lower()
-        if not (c.startswith("text/") or c in GZ_TYPES or key is not None and c in GZ_FONT_TYPES):
+        if not (c.startswith("text/") or c in GZ_TYPES):
             return None
         if key is not None:
             with GZ_LOCK:
@@ -3692,15 +3689,8 @@ class H(BaseHTTPRequestHandler):
             p = d / fn
             if p.is_file():
                 data = p.read_bytes()
-                st = p.stat()
-                ctype = "font/otf" if fn.endswith(".otf") else "font/ttf"
-                z = self._gz(data, ctype, (str(p), st.st_mtime_ns, st.st_size))  # 정적 글꼴(/wsfonts)과 같은 압축 · 기억(0.26.74)
                 self.send_response(200)
-                self.send_header("Content-Type", ctype)
-                if z is not None:
-                    data = z
-                    self.send_header("Content-Encoding", "gzip")
-                    self.send_header("Vary", "Accept-Encoding")
+                self.send_header("Content-Type", "font/otf" if fn.endswith(".otf") else "font/ttf")
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Cache-Control", "max-age=86400")
                 self.end_headers()

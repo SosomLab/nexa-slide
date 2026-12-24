@@ -159,7 +159,6 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("mermaidreuse", [sys.executable, "mermaid_reuse_test.py"], "다이어그램 PNG 다시 쓰기(0.26.74) - /api/mermaid 가 임시 폴더에 그린 뒤 같은 바이트 PNG + 같은 코드 .mmd 면 그 파일 · 다른 코드 · 짝 없는 그림은 새 파일 · 실패면 그림 폴더에 남기지 않음(가짜 npx - mermaid-cli · Chrome 안 띄움 · 함수만 떼어 · 임시 폴더 tmpfiles)", False),
     ("docxmediadedup", [sys.executable, "docx_media_dedup_test.py"], "DOCX 내보내기 그림 중복 제거(0.26.74) - 같은 바이트 · 같은 확장자 그림은 media 파트 · 관계 하나(블록 · 떠 있는 개체 · 줄 안 그림) · docPr id 그대로 · 겹침 없는 문서는 전과 같다(메모리 · 파일 없음)", False),
     ("samebytes", [sys.executable, "same_bytes_test.py"], "같은 바이트 그림 다시 쓰기(0.26.74) - same_bytes.same_bytes_path(크기 먼저 · 해시 기억 · 바이트 직접 견줌 · 확장자 · 숨김 · accept) · /api/image 같은 그림 두 번 → 파일 하나 · 응답 꼴 그대로(함수만 떼어 · 임시 폴더 tmpfiles)", False),
-    ("fontgzip", [sys.executable, "font_gzip_test.py"], "글꼴 응답 압축(0.26.74) - otf · ttf 는 key(파일)가 있을 때만 gzip · 두 번째는 기억한 결과 · key 없음 · woff · woff2 · 그림은 압축 안 함 · /api/fontfile 도 같은 길(server.py 에서 함수만 떼어 · 서버 · 파일 없음)", False),
     ("deckgzip", [sys.executable, "deck_gzip_test.py"], "덱 읽기 응답 압축(0.26.74) - GET /api/deck 이 _gz 를 거친다(1KB 이상 · gzip 받음) · 풀면 파일 바이트 그대로 · X-Deck-Version · no-store 유지 · 작은 덱 · gzip 안 받음은 전과 같다(server.py 에서 함수만 떼어 · 서버 · 파일 없음)", False),
     ("pagewordimp", [sys.executable, "page_word_import_test.py"], "Word(COM)가 만든 .docx 가져오기 - 스타일·서식·목록·표 병합·그림·머리말·경고(Word 없으면 SKIP)", False),
     ("pageui", [sys.executable, "page_ui_test.py"], "페이지 문서 화면(헤드리스 Chrome) - 숨김 스위치·만들기·저장 검사·종류별 이동·page.html 편집·두 창 관찰", False),
