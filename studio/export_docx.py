@@ -12,6 +12,7 @@
 build(doc, …) 는 파일을 읽지 않는 순수 함수다(그림 바이트는 images 로 받는다) - 시험이 구조를 본다(tests/page_docx_test.py).
 """
 import argparse
+import hashlib
 import io
 import math
 import re
@@ -66,6 +67,7 @@ class Ctx:
         self.images = images or {}     # src → (bytes, 너비 px, 높이 px)
         self.rels = []                 # (rId, type, target, external)
         self.media = {}                # 파일 이름 → bytes
+        self.media_rid = {}            # (그림 바이트 sha256, 확장자) → 관계 id - 같은 그림은 media 파트 하나를 같이 쓴다(media_rel · 0.26.74)
         self.nums = []                 # numbering 인스턴스 [(numId, abstractId, 단계별 시작 값 9개)]
         self.abs = {}                  # 번호 꼴이 기본과 다른 목록 - 단계 꼴 9개(튜플) → abstractNum id(10 부터) · 글머리 글자 → (abstractNum id, numId)
         self.last_num = None           # 마지막 번호 목록 인스턴스(numId) - 앞 목록에 이어 매기기(list.cont)가 다시 쓴다
@@ -115,6 +117,16 @@ class Ctx:
     def rel(self, typ, target, external=False):
         rid = f"rId{len(self.rels) + 10}"
         self.rels.append((rid, typ, target, external))
+        return rid
+
+    def media_rel(self, raw, name):
+        """그림 media 파트 + 관계 id - 바이트가 같은 그림(같은 확장자)은 처음 넣은 파트와 관계 id 를 다시 쓴다(0.26.74 - 같은 그림을 여러 번 놓아도 파일에 한 번).
+        새 그림이면 전처럼 word/media/<name> 을 넣고 관계를 더한다 - 겹치는 그림이 없는 문서는 전과 바이트까지 같다."""
+        key = (hashlib.sha256(raw).digest(), name.rsplit(".", 1)[-1])
+        rid = self.media_rid.get(key)
+        if rid is None:
+            self.media[name] = raw
+            rid = self.media_rid[key] = self.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", f"media/{name}")
         return rid
 
 
@@ -625,8 +637,7 @@ def _object_image(o, ctx):
     ext = ext if ext in IMG_TYPES else "png"
     ctx.pic += 1
     name = f"image{ctx.pic}.{ext}"
-    ctx.media[name] = data[0]
-    rid = ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", f"media/{name}")
+    rid = ctx.media_rel(data[0], name)
     cx, cy = int(o["w"] * EMU), int(o["h"] * EMU)
     para = o.get("rel") == "para"
     square = para and o.get("wrap") == "square"  # 옆으로 흐름 - 단의 왼쪽/오른쪽 끝에 붙이고 글이 옆으로(정사각형 둘러싸기)
@@ -745,8 +756,7 @@ def _pic_run(src, w, h, alt, ctx, width_mm):
     ext = ext if ext in IMG_TYPES else "png"
     ctx.pic += 1
     name = f"image{ctx.pic}.{ext}"
-    ctx.media[name] = raw
-    rid = ctx.rel("http://schemas.openxmlformats.org/officeDocument/2006/relationships/image", f"media/{name}")
+    rid = ctx.media_rel(raw, name)
     ww = min(float(w or (pw * 25.4 / 96)), width_mm)       # 본문 너비를 넘지 않게
     hh = float(h) if h and w and float(w) <= width_mm else ww * (ph / pw if pw else 1)
     cx, cy = int(ww * EMU), int(hh * EMU)

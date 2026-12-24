@@ -1118,4 +1118,26 @@
   // ---- 0.26.65 내보내기 알림 - 흐림 톤 그림(DOCX · XLSX 에 톤 없이 · shape_style.export_notes → 응답 warnings → nexa-export.js 가 끝 알림 뒤에 ' - ' 로)
   en.patterns.push([/^내보냈습니다: (.+) - 흐림 톤 그림 (\d+)개는 톤 없이 내보냈습니다$/, "Exported: $1 - $2 picture(s) with the blur tone were exported without the tone", "whole"]);  // 파일 이름(사용자 글)이 든 끝 알림 - 조각 번역보다 먼저
   en.patterns.push([/^흐림 톤 그림 (\d+)개는 톤 없이 내보냈습니다$/, "$1 picture(s) with the blur tone were exported without the tone"]);
+  // ---- 0.26.71 영어 화면에 남던 UI 문구(i18n_scan) - 사전에 없던 글 · 변하는 부분이 든 글. 패턴은 낱말을 못박아 다른 문구의 번역을 가리지 않는다
+  Object.assign(en.dict, {
+    "커밋": "Commit",  // 엔진 세션 시작 창의 할 수 있는 것(agents ENGINE_PROFILE_INFO caps) · 배포 계획 머리
+    "적용 글꼴 · 본문 ·": "Applied font · Body ·", "적용 글꼴 · 제목 ·": "Applied font · Title ·", "적용 글꼴 · 코드 ·": "Applied font · Code ·",  // 속성 패널 적용 글꼴 줄(studio.js ROLE)
+    "시트 문서의 템플릿입니다 - 색·셀 스타일·글꼴과 표지·이력·개요·요약·상세목록 페이지. 새 시트를 만들 때 고릅니다.": "Templates for sheet documents - colors, cell styles and fonts plus cover, history, outline, summary and detail-list pages. Pick one when creating a new sheet.",
+    "테마의 색·셀 스타일과 표지·이력·개요·요약·상세목록 페이지로 첫 시트를 만듭니다. 다른 작업 공간의 회사 테마(로고 포함)는 새 작업 공간으로 복사합니다.": "Creates the first sheet with the theme's colors and cell styles and its cover, history, outline, summary and detail-list pages. A company theme (logo included) from another workspace is copied into the new workspace.",
+  });
+  {
+    // 변경 탭 최근 수정 대상 풍선말 '제목 - 종류·종류'(studio.js recentRow · deckdiff kinds · extra) - 제목은 사용자 글이라 그대로('(레이아웃)' 꼴만 번역)
+    const CK = "위치·크기|글자|그림|모양|추가|삭제|이동|요소 순서|노트|레이아웃|바탕|부|댓글(?:\\([^()]*\\))?";
+    const CKX = { "요소 순서": "Element order", "레이아웃": "Layout", "부": "Part" };
+    const ck = (k) => { const c = /^댓글\((.+)\)$/.exec(k); return c ? `${t("댓글")} (${c[1].split(" · ").map((x) => t(x)).join(" · ")})` : CKX[k] || t(k); };
+    en.patterns.push(
+      [/^(왼쪽 맞춤|가로 가운데 맞춤|오른쪽 맞춤|위쪽 맞춤|세로 가운데 맞춤|아래쪽 맞춤|가로 간격 같게|세로 간격 같게) - (맞출 개체를 고른 뒤 쓸 수 있습니다|둘 이상 고른 뒤 쓸 수 있습니다|셋 이상 고른 뒤 쓸 수 있습니다)$/, (m, a, b) => `${t(a)} - ${t(b)}`],  // 맞춤 단추 풍선말(nexa-shape.js alignRow · 이름 - 까닭)
+      [new RegExp(`^(.+) - ((?:${CK})(?:·(?:${CK}))*)$`), (m, a, b) => `${/^\([^()]+\)$/.test(a) ? t(a) : a} - ${b.match(new RegExp(`${CK}`, "g")).map(ck).join(" · ")}`, "whole"],
+      [/^(.+) - 누르면 새 탭에서 열립니다\(Shift\+누름 = 이 탭에서\)$/, "$1 - click to open in a new tab (Shift+click = this tab)", "whole"],  // 시작 페이지 작업 공간 행(home.html - 앞은 경로)
+      [/^\(기본:? ([A-Za-z0-9][\w.\-/[\]]*)\)$/, "(default $1)"],  // 세션 시작 창 모델 칸(home.html · wsession.js - 모델 이름은 그대로)
+      [/^기본 모델 출처: (기본|전역|작업 공간)$/, (m, a) => `Default model source: ${["default", "global", "workspace"][["기본", "전역", "작업 공간"].indexOf(a)]}`],  // agents.effective sources.model(사전 꼴 '키: 값' 을 쓰면 i18n_check 중복 키로 잡힌다)
+      [/^(글자|칩|상자|원|그림|선|화살표|표|실행계획 표|코드|실행계획|글머리|곡선|도형|묶음|차트|아이콘|표 객체) ([A-Za-z][\w-]*)$/, (m, a, b) => `${t(a)} ${b}`],  // 오른쪽 클릭 메뉴 제목 '종류 id'(studio.js TYPE_KO)
+      [/^요소 (\d+)개$/, "$1 elements"],  // 여럿 고른 오른쪽 클릭 메뉴 제목
+    );
+  }
 })();

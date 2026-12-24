@@ -1446,8 +1446,10 @@ def _pic_style(sh, item, theme):
             item["opacity"] = round(int(am.get("amt")) / 100000, 3)
         except ValueError:
             pass
+    import shape_style
+    fr = shape_style.frame_from(sp_pr)  # 액자(0.26.73) - 내보내기(apply_effect frame)가 쓰는 흰 실선 + 액자 기본 그림자와 정확히 같으면 테두리 · 그림자 대신 effect frame
     ln = sp_pr.find(f"{_A}ln") if sp_pr is not None else None
-    v = _ln(ln, theme) if ln is not None else None
+    v = _ln(ln, theme) if ln is not None and not fr else None
     if isinstance(v, list):
         w = round(int(ln.get("w") or 12700) / 12700, 2)
         b = {"c": v[0], "w": int(w) if w == int(w) else w}
@@ -1478,6 +1480,9 @@ def _pic_style(sh, item, theme):
     elif prst != "rect":
         lost += 1  # 그 밖의 모양 자르기(별 · 육각형 …)
     fx, n = _effects(sp_pr, theme)
+    if fr:  # 액자의 그림자는 액자 기본 그림자(내보내기가 다시 넣는다) - shadow 로 따로 남기지 않는다
+        fx = {k: v for k, v in fx.items() if k != "shadow"}
+        item.update(fr)
     if "effect" in fx and "effect" in item:
         n += 1
         fx = {k: v for k, v in fx.items() if k == "shadow"}
@@ -3111,7 +3116,7 @@ def to_deck(doc, deck_id, out_dir, title=None, img_dir=None):
                     if not dst.exists():
                         shutil.copy2(src, dst)
                     el = {"id": nid(), "type": "image", "x": x, "y": y, "w": w, "h": h, "src": dst.resolve().relative_to(REPO.resolve()).as_posix()}
-                    for key in ("crop", "opacity", "border", "alt", "tone"):  # 자르기 · 투명도 · 테두리 · 대체 텍스트 · 톤(_pic_style)
+                    for key in ("crop", "opacity", "border", "alt", "tone", "frameColor", "frameWidth"):  # 자르기 · 투명도 · 테두리 · 대체 텍스트 · 톤 · 액자 색 · 두께(_pic_style)
                         if it.get(key) is not None:
                             el[key] = it[key]
                     _apply_shape(el, it)

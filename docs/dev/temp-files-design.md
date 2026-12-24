@@ -78,3 +78,9 @@
   - 확인(협업 세션): 단계 3초·시나리오 5초·두 번 넘김을 임시 시나리오로 돌렸다. 모두 종료 코드 1이었고 Chrome 프로세스와 `nx-smoke-*` 프로필은 0개 남았다. 기본 묶음 43/43.
   - `run_all` 은 끝 12줄 밖의 `FAIL` 줄도 요약에 보인다 - 실패 뒤에 OK 가 길게 이어지면 "실패 2" 만 남고 어느 단계인지 안 보이던 것.
 - 남아 있는 `nexa-autostart-*` 1개(이번 점검 중 생긴 것)는 하루가 지나면 허브 시작·`run_all` 때 쓸어낸다.
+
+## 7. 그 뒤 더한 곳 - 다이어그램 렌더 · zip 핸들 (2026-12-25 · 0.26.72 ~ 74)
+
+- **다이어그램(`/api/mermaid` · a6e09d4 · 0.26.74)**: mermaid-cli 입력 `.mmd` 와 출력 PNG 를 `tmpfiles.temp_dir("mermaid")`(= `<임시 폴더>/nexa-slide-tmp-mermaid-xxxx`)에 쓰고 그린 뒤, PNG 바이트를 읽어 블록 안에서 끝낸다 - 블록이 끝나면(렌더 실패 · 시간 초과 · 예외여도) 지운다. 그림 폴더(`assets/images`)에는 그다음에 쓴다: 바이트가 같은 PNG 가 있고 짝 `.mmd` 코드도 같으면 그 파일을 다시 쓰고(새 파일 없음), 아니면 `<이름>-<날짜-시각>.png` + `.mmd` 를 새로 쓴다. 전에는 그림 폴더에 바로 그려 렌더가 실패하면 `.mmd` 가 남았다. 그림 폴더의 `_mermaid-config.json` 은 전처럼 렌더 전에 쓴다(설정 - 임시 파일 아님).
+- **XLSX 가져오기 zip 핸들(a277e99 · 0.26.72)**: 흘려 읽기(`_stream_cells` · `_stream_si` 생성기)가 `z.open` 핸들을 쥔 채 끝나면 Windows 에서 xlsx 파일이 잠겨 시험 임시 폴더를 지우지 못했다(검증 중 협업 세션이 누수 시험으로 찾음 - 3절 `sheet_roundtrip_test` 의 닫지 않은 ZipFile 과 같은 종류). `import_xlsx` 가 `with zipfile.ZipFile(...)` + `contextlib.ExitStack` 으로 열고 생성기를 `contextlib.closing` 으로 등록해 생성기 → zip 차례로 닫는다(예외 · 중간에 끝나도 GC 를 기다리지 않음).
+- 지금 운영 코드의 `temp_dir` 접두사: `vba`(export_xlsx) · `shapes`(sheet_import Excel 도형 PNG) · `mermaid` · `clip` · `clipn` · `tocpg`(server.py).

@@ -12,6 +12,7 @@
 내보내면 .xlsm 으로 매크로가 그대로 들어간다(통합 문서·시트 codeName 도 옮겨 매크로가 시트를 찾게). 매크로 단추·양식 컨트롤은 아직 옮기지 않는다.
 """
 import argparse
+import contextlib
 import json
 import re
 import sys
@@ -156,14 +157,77 @@ def _theme_rgb(th):
     return shape_style.theme_colors(th)
 
 
+def _stream_cells(z, part, box):
+    """시트 파트의 칸(c)을 문서 차례(ET.iter 와 같은 차례)로 하나씩 내준다 - 시트 XML 을 통째로 트리로 올리지 않는다(0.26.72 · PG-233 - 큰 XLSX 0.9GB).
+    행(row)이 끝나면 그 행의 c 를 트리에서 뗀다(받는 쪽이 c 를 다 쓴 뒤) · 끝난 행이 4096개 쌓일 때마다 남길 것이 없는 행(자식 · 높이 · 숨김 · 윤곽 속성이 없음)도 뗀다.
+    아래 코드가 보는 행(높이 · 숨김 · 윤곽 - _ROW_KEEP)과 sheetData 밖의 요소는 그대로 남는다.
+    c 안에 주 이름공간이 아닌 요소(확장 - x14 등)가 있으면 떼지 않는다(시트 전체를 훑는 sheet_warnings · cf_ext 가 전과 같은 것을 보게).
+    다 돌면 box 에 칸을 뗀 시트 트리의 뿌리를 넣는다 - 아래 코드는 전처럼 그 트리를 읽는다."""
+    C, ROW, SD = N + "c", N + "row", N + "sheetData"
+    with z.open(part) as fh:
+        it = ET.iterparse(fh, events=("start", "end"))
+        sd, base, pend = None, 0, 0  # sheetData · 앞에서 이미 추려 둔 자식 수 · 추린 뒤 끝난 행 수
+        for ev, e in it:
+            if ev == "start":
+                if sd is None and e.tag == SD:
+                    sd = e
+                continue
+            if e.tag == C:
+                yield e
+            elif e.tag == ROW:
+                if any(ch.tag != C for ch in e) or any(not d.tag.startswith(N) for d in e.iter()):  # 드물게 - 행 안 확장(extLst) · 칸 안 다른 이름공간 요소
+                    e[:] = [ch for ch in e if ch.tag != C or any(not d.tag.startswith(N) for d in ch.iter())]
+                else:
+                    del e[:]
+                pend += 1
+                if sd is not None and pend >= 4096:  # 끝난 행 가운데 남길 것이 없는 행(자식 없음 · 아래 코드가 보는 높이 · 숨김 · 윤곽 속성 없음)을 sheetData 에서 뗀다
+                    pend = 0
+                    k = next((j for j in range(base, len(sd)) if sd[j] is e), None)  # 파서가 앞서 읽어 둔 뒤 행(아직 안 끝남)은 건드리지 않는다 - e 까지만
+                    if k is not None:
+                        kept = [r for r in sd[base:k + 1] if len(r) or r.tag != ROW or any(a in r.attrib for a in _ROW_KEEP)]
+                        sd[base:k + 1] = kept
+                        base += len(kept)
+        box.append(it.root)
+
+
+_ROW_KEEP = ("ht", "hidden", "outlineLevel", "collapsed")  # 시트 트리에 남길 행 - import_xlsx(rows · hiddenRows · _rowsAll) · outline_of 가 보는 속성
+
+
+def _stream_si(z, part):
+    """sharedStrings 의 si 를 문서 차례(ET.iter 와 같은 차례)로 하나씩 내준다 - 뿌리(sst)의 자식 하나를 다 읽으면 그 안의 si 를 내주고 뿌리에서 뗀다(0.26.72).
+    받는 쪽이 쥔 si(서식 있는 글 - rich_runs)만 남는다. 뿌리가 si 인 이상한 파일은 다 읽은 뒤 전처럼 훑는다."""
+    SI = N + "si"
+    with z.open(part) as fh:
+        it = ET.iterparse(fh, events=("start", "end"))
+        root, depth, live = None, 0, True
+        for ev, e in it:
+            if ev == "start":
+                if root is None:
+                    root, live = e, e.tag != SI
+                depth += 1
+                continue
+            depth -= 1
+            if live and depth == 1:  # 뿌리의 자식 하나가 끝났다
+                yield from e.iter(SI)
+                del root[:]
+        if not live:
+            yield from root.iter(SI)
+
+
 def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=None):
-    """xlsx → (시트 문서 dict 의 sheets 목록, warnings).
+    """_import_xlsx 를 zip 을 열고 닫는 틀 안에서 부른다 - 흘려 읽기 생성기(_stream_si · _stream_cells)가 물고 있는 z.open 핸들을 먼저 닫고(ExitStack)
+    그다음 zip 을 닫는다. 예외 · 중간에 끝나도 Windows 에서 xlsx 핸들이 남지 않게(GC 를 기다리지 않는다 - 임시 폴더가 지워지도록)."""
+    with zipfile.ZipFile(src) as z, contextlib.ExitStack() as es:
+        return _import_xlsx(z, es, title, max_rows, max_cols, stats)
+
+
+def _import_xlsx(z, es, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=None):
+    """xlsx → (시트 문서 dict 의 sheets 목록, warnings). z = 열린 ZipFile · es = 생성기를 닫을 ExitStack(import_xlsx 가 연다).
     max_rows · max_cols = 옮길 칸의 한도(기본 5000 × 200 - 넘는 칸은 버리고 경고 · FULL_LIMITS = 전부).
     stats(목록)를 주면 탭마다 {name, rows, cols, cells, cut, dropped, srcRows, srcCols} 를 더한다(가져온 크기 · 잘렸으면 원본 크기 - 서버 응답용)."""
     default_lim = (max_rows, max_cols) == (MAX_ROWS, MAX_COLS)
     hidden_cap = HIDDEN_ROWS_CAP if default_lim else None
     link_cap = LINK_CELLS_CAP if default_lim else FULL_LINK_CAP
-    z = zipfile.ZipFile(src)
     names = z.namelist()
     if "xl/workbook.xml" not in names:
         raise ValueError("xl/workbook.xml 이 없다 - Excel 통합 문서가 아니다")
@@ -186,7 +250,7 @@ def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=Non
         return None
     ss, ss_si = [], []
     if "xl/sharedStrings.xml" in names:
-        for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iter(N + "si"):
+        for si in es.enter_context(contextlib.closing(_stream_si(z, "xl/sharedStrings.xml"))):  # 흘려 읽기(0.26.72 - 큰 공유 문자열 표를 통째로 올리지 않는다 · 차례 · 값은 전과 같다)
             ss.append("".join(t.text or "" for t in si.iter(N + "t")))
             ss_si.append(si if si.find(N + "r") is not None else None)  # 칸 안 일부 글자 서식(rich text) - 칸에서 runs 로(rich_runs)
     st = ET.fromstring(z.read("xl/styles.xml")) if "xl/styles.xml" in names else None
@@ -330,13 +394,13 @@ def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=Non
         part = rels.get(sh.get(R + "id"))
         if not part or part not in names:
             continue
-        x = ET.fromstring(z.read(part))
+        x_box = []  # 흘려 읽기가 끝나면 칸(c)을 뺀 시트 트리 - 아래(열 · 행 · 병합 · 조건부 서식 · 링크 …)는 전처럼 x 를 읽는다
         cells, shared, arrays, spills = {}, {}, 0, []
         maxr = maxc = 0
         cut = False
         dropped = src_r = src_c = 0  # 한도 밖이라 버린 칸 수 · 원본의 실제 크기(버린 칸까지)
         far, far_all = 0, True  # 한도 밖을 가리키는 수식 수 · 모든 수식을 다 세어 봤는가(REF_SCAN_CAP)
-        for c in x.iter(N + "c"):
+        for c in es.enter_context(contextlib.closing(_stream_cells(z, part, x_box))):  # 칸을 문서 차례로 하나씩(0.26.72 - 시트 XML 을 통째로 올리지 않는다 · PG-233)
             r0, c0 = split_ref(c.get("r"))
             if r0 is None:
                 continue
@@ -402,6 +466,7 @@ def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=Non
                 continue
             cells[c.get("r")] = o["v"] if list(o) == ["v"] else o
             maxr, maxc = max(maxr, r0 + 1), max(maxc, c0 + 1)
+        x = x_box[0]
         for ref, anchor in spills:  # 넘친 칸 = 엑셀이 저장한 값 + 기준 칸(sp) - 계산기가 다시 채운다
             a, _, b = ref.partition(":")
             (r1, c1), (r2, c2) = split_ref(a), split_ref(b or a)
@@ -1017,7 +1082,10 @@ def _pic_props(pic, d, A, scheme=None, lost=None):
     if crop:
         d["crop"] = crop
     d.update(shape_style.fx_of_pic(pic, d["w"], d["h"]))  # 효과(모양 · 부드러운 가장자리 · 빛 - 0.26.63) · 톤(a:blip 의 a:grayscl · a:lum · a:duotone)
-    bd = shape_style.border_from_ln(pic.find("{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}spPr/" + A + "ln"), scheme, lost)
+    fr = shape_style.frame_from(pic.find("{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}spPr")) if "effect" not in d else None
+    if fr:  # 액자(0.26.73 - 내보내기가 액자에 쓰는 흰 실선 + 액자 기본 그림자와 정확히 같으면 테두리 대신 effect frame · shape_style.frame_from)
+        d.update(fr)
+    bd = None if fr else shape_style.border_from_ln(pic.find("{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}spPr/" + A + "ln"), scheme, lost)
     if bd:  # 테두리(0.26.66 - {c, w pt, dash} · 없거나 noFill · 굵기 0 이면 키 없음)
         d["border"] = bd
     rot = _xfrm_rot(pic, A)
@@ -1519,7 +1587,9 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
     도형(xdr:sp) · 연결선(xdr:cxnSp)은 벡터 도형(type shape)으로(0.26.68 - _sp_drawing · 못 바꾸는 모양 · 대체 내용 등은 전처럼 건너뛴다).
     묶음(xdr:grpSp)은 풀어 안의 도형 · 연결선 · 그림 · 안쪽 묶음을 하나씩(0.26.69 - 좌표 = _GrpXf · 돌리거나 뒤집은 묶음 = 통째 건너뜀 1 ·
     못 옮긴 자식은 하나씩 세고 하나도 못 옮기면 1) · 절대 자리 앵커(absoluteAnchor)도 옮긴다(_anchor_box).
-    그림 파일 이름 = 전처럼 dNN-MM(앵커 칸 그림만 센다) · 묶음 안 그림 = dNN-gMM · 절대 자리 그림 = dNN-aMM(묶음 밖 그림 번호가 전과 같게)"""
+    그림 파일 이름 = 전처럼 dNN-MM(앵커 칸 그림만 센다) · 묶음 안 그림 = dNN-gMM · 절대 자리 그림 = dNN-aMM(묶음 밖 그림 번호가 전과 같게)
+    같은 media 파트를 여러 그림이 가리키면 파일은 처음 한 번만 쓰고 뒤 그림은 그 src 를 쓴다(0.26.74 - 번호는 전처럼 세므로 그 자리 번호는 비고, 다른 그림 이름은 전과 같다).
+    그때 뒤 그림에는 id = 원래 이름(dNN-MM · dNN-gMM · dNN-aMM)을 넣는다 - 화면 · deckdiff 의 그림 정체(id 또는 src 파일 이름)가 겹치지 않게. 중복이 없으면 id 를 넣지 않는다(전과 같은 결과)"""
     XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
     A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     moved = skipped = 0
@@ -1528,6 +1598,7 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
     lost = []  # 못 옮긴 그림 테두리(_pic_props - 색 변형 있는 테마 색 · 그라데이션 선)
     ctx = _sp_ctx(th)  # 도형의 테마 색 · 스타일(fillRef · lnRef) 표(0.26.68)
     near_n, shapes_in, extra_in = 0, {}, {}  # 비슷하게 옮긴 도형 수 · 탭마다 옮긴 벡터 도형 수 · 새 이름(g · a)으로 옮긴 그림 수(그림 파일 번호를 전과 같게)
+    written = {}  # media 파트 → 처음 쓴 파일 이름 - 같은 파트를 여러 앵커가 가리키면 파일은 한 번만 쓰고 같은 src(0.26.74 · 번호는 전처럼 세어 건너뛴다)
 
     def put_shape(ti, tab, node, get_box, hrels, unrot):
         """도형 · 연결선 하나 → 탭 drawings(id = "shape"+n · 탭 안에서 겹치지 않게) · 옮겼으면 True. 못 바꾸면(None · 예외) False"""
@@ -1565,8 +1636,13 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
         else:
             more = sum(v for (t, _), v in extra_in.items() if t == ti)
             name = f"d{ti + 1:02d}-{len(tab.get('drawings') or []) + 1 - shapes_in.get(ti, 0) - more:02d}{Path(media).suffix.lower()}"  # 번호 = 전처럼(옮긴 벡터 도형 · 새 이름 그림은 세지 않는다)
-        (dest / name).write_bytes(z.read(media))
-        d = {"type": "image", "src": f"{dest_rel}/{name}", "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": max(w, 1), "h": max(h, 1)}
+        own = name  # 중복이 없었다면 썼을 이름 - 화면 · deckdiff 의 그림 정체(drawId = id 또는 src 파일 이름)
+        if media in written:
+            name = written[media]
+        else:
+            (dest / name).write_bytes(z.read(media))
+            written[media] = name
+        d = {"type": "image", **({"id": Path(own).stem} if own != name else {}), "src": f"{dest_rel}/{name}", "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": max(w, 1), "h": max(h, 1)}
         _pic_props(pic, d, A, scheme, lost)
         _pic_link(pic, d, hrels)  # 개체 링크(0.26.61)
         tab.setdefault("drawings", []).append(d)
@@ -1915,47 +1991,50 @@ def to_doc(i, title, src, asset_root=None, limits=None, stats=None):
         raise ValueError("시트가 없다")
     doc = {"id": i, "title": title, "kind": "sheet", "version": "0.1", "updated": dt.datetime.now().isoformat(timespec="seconds"), "slides": [], "sheets": tabs,
            "source": Path(src).name}
-    z = zipfile.ZipFile(src)
-    if asset_root is not None:
-        try:
-            import_drawings(src, z, tabs, Path(asset_root), i, warnings)
-        except Exception as e:  # noqa: BLE001 - 그림은 덤 - 실패해도 값·수식은 가져온다
-            warnings.append(f"그림·도형을 옮기지 못했다: {e}")
-    else:
-        left = drawings_left(z, tabs)
-        if left:
-            warnings.append(f"그림 · 도형 {left}개는 둘 곳(작업 공간)이 없어 옮기지 않았다 - 작업 공간에서 가져오면 옮긴다(차트는 옮겼다)")
-    import_names(z, doc, warnings)
-    cp = ET.fromstring(z.read("xl/workbook.xml")).find(N + "calcPr")
-    if cp is not None and cp.get("calcMode") in ("manual", "autoNoTable"):  # 계산 옵션 - 수동(F9 로 계산) · 데이터 표만 수동. 자동이면 키를 두지 않는다
-        doc["calc"] = {"mode": cp.get("calcMode")}
-    for t in tabs:
-        for k in ("_defW", "_defH", "_part", "_rowsAll", "_chartNames", "_chartAt"):
-            t.pop(k, None)
-    if "xl/vbaProject.bin" in z.namelist():
-        if asset_root is None:
-            warnings.append("매크로(VBA)가 있지만 둘 곳(작업 공간)이 없어 옮기지 않았다")
+    z = zipfile.ZipFile(src)  # 끝에 닫는다(finally) - 열어 둔 채 두면 Windows 에서 xlsx 핸들이 남아 임시 폴더가 지워지지 않는다
+    try:
+        if asset_root is not None:
+            try:
+                import_drawings(src, z, tabs, Path(asset_root), i, warnings)
+            except Exception as e:  # noqa: BLE001 - 그림은 덤 - 실패해도 값·수식은 가져온다
+                warnings.append(f"그림·도형을 옮기지 못했다: {e}")
         else:
-            rel = f"assets/sheets/{i}/vbaProject.bin"
-            (Path(asset_root) / rel).parent.mkdir(parents=True, exist_ok=True)
-            (Path(asset_root) / rel).write_bytes(z.read("xl/vbaProject.bin"))
-            wbx = ET.fromstring(z.read("xl/workbook.xml"))
-            pr = wbx.find(N + "workbookPr")
-            doc["macros"] = {"vba": rel, "codeName": (pr.get("codeName") if pr is not None else None) or "ThisWorkbook"}
-            try:  # 모듈 소스 - 화면 VBA 실행기(vba.js)·코드 창이 쓴다. 내보낼 때 바뀌었으면 vbaProject.bin 을 고쳐 쓴다(vba_project.py)
-                import vba_project
-                doc["macros"]["modules"] = vba_project.read_modules(z.read("xl/vbaProject.bin"))
-                risky = vba_project.risks(doc["macros"]["modules"])
-                if risky:
-                    warnings.append(f"⛨ 엑셀에서 위험할 수 있는 매크로 {len(risky)}줄(이 편집기는 실행하지 않는다 - 내보낼 때 매크로를 뺄 수 있다): "
-                                    + ", ".join(f"{r['module']} {r['line']}행 {r['word']}" for r in risky[:6]) + (" …" if len(risky) > 6 else ""))
-            except Exception as e:  # noqa: BLE001 - 읽지 못하면 바이너리만 보관(엑셀에서는 그대로 돈다)
-                warnings.append(f"VBA 모듈 소스를 읽지 못했다(바이너리는 보관): {e}")
-            warnings.append("매크로(VBA)를 옮겼다 - 엑셀로 내보내면 .xlsm(매크로 포함). 매크로 단추·양식 컨트롤은 옮기지 않았다")
-    if font.get("name"):
-        doc["font"] = {"name": font["name"], "size": font["size"], **({"mdw": font["mdw"]} if font.get("mdw", 7) != 7 else {}),
-                       **({"rowPx": font["rowPx"]} if font.get("rowPx", 20) != 20 else {})}  # mdw·rowPx - 열 너비 px 를 잰 숫자 폭·기본 행 높이(내보낼 때 같은 값으로)
-    return doc, warnings
+            left = drawings_left(z, tabs)
+            if left:
+                warnings.append(f"그림 · 도형 {left}개는 둘 곳(작업 공간)이 없어 옮기지 않았다 - 작업 공간에서 가져오면 옮긴다(차트는 옮겼다)")
+        import_names(z, doc, warnings)
+        cp = ET.fromstring(z.read("xl/workbook.xml")).find(N + "calcPr")
+        if cp is not None and cp.get("calcMode") in ("manual", "autoNoTable"):  # 계산 옵션 - 수동(F9 로 계산) · 데이터 표만 수동. 자동이면 키를 두지 않는다
+            doc["calc"] = {"mode": cp.get("calcMode")}
+        for t in tabs:
+            for k in ("_defW", "_defH", "_part", "_rowsAll", "_chartNames", "_chartAt"):
+                t.pop(k, None)
+        if "xl/vbaProject.bin" in z.namelist():
+            if asset_root is None:
+                warnings.append("매크로(VBA)가 있지만 둘 곳(작업 공간)이 없어 옮기지 않았다")
+            else:
+                rel = f"assets/sheets/{i}/vbaProject.bin"
+                (Path(asset_root) / rel).parent.mkdir(parents=True, exist_ok=True)
+                (Path(asset_root) / rel).write_bytes(z.read("xl/vbaProject.bin"))
+                wbx = ET.fromstring(z.read("xl/workbook.xml"))
+                pr = wbx.find(N + "workbookPr")
+                doc["macros"] = {"vba": rel, "codeName": (pr.get("codeName") if pr is not None else None) or "ThisWorkbook"}
+                try:  # 모듈 소스 - 화면 VBA 실행기(vba.js)·코드 창이 쓴다. 내보낼 때 바뀌었으면 vbaProject.bin 을 고쳐 쓴다(vba_project.py)
+                    import vba_project
+                    doc["macros"]["modules"] = vba_project.read_modules(z.read("xl/vbaProject.bin"))
+                    risky = vba_project.risks(doc["macros"]["modules"])
+                    if risky:
+                        warnings.append(f"⛨ 엑셀에서 위험할 수 있는 매크로 {len(risky)}줄(이 편집기는 실행하지 않는다 - 내보낼 때 매크로를 뺄 수 있다): "
+                                        + ", ".join(f"{r['module']} {r['line']}행 {r['word']}" for r in risky[:6]) + (" …" if len(risky) > 6 else ""))
+                except Exception as e:  # noqa: BLE001 - 읽지 못하면 바이너리만 보관(엑셀에서는 그대로 돈다)
+                    warnings.append(f"VBA 모듈 소스를 읽지 못했다(바이너리는 보관): {e}")
+                warnings.append("매크로(VBA)를 옮겼다 - 엑셀로 내보내면 .xlsm(매크로 포함). 매크로 단추·양식 컨트롤은 옮기지 않았다")
+        if font.get("name"):
+            doc["font"] = {"name": font["name"], "size": font["size"], **({"mdw": font["mdw"]} if font.get("mdw", 7) != 7 else {}),
+                           **({"rowPx": font["rowPx"]} if font.get("rowPx", 20) != 20 else {})}  # mdw·rowPx - 열 너비 px 를 잰 숫자 폭·기본 행 높이(내보낼 때 같은 값으로)
+        return doc, warnings
+    finally:
+        z.close()
 
 
 def main():
