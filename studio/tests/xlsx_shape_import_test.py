@@ -2,7 +2,8 @@
 """XLSX 도형 · 선 가져오기(0.26.68) 시험 - Excel 이 없을 때(파일 안 그림 길) xdr:sp · xdr:cxnSp 를 시트 벡터 도형(type shape)으로 읽는다.
 보는 것: sheet_import._sp_drawing(모양 다섯 · roundRect adj → radius · 회전 · 돌린 상자 되돌리기 · flipH/V · 선 flip 네 조합과 양끝 맞바꿈 · 선 모양 9가지 ·
   화살촉 종류 · 채움 단색/투명도/테마 색/색 변형/style fillRef/noFill/그라데이션/무늬 · 선 noFill · 그림자 · 빛 · 부드러운 가장자리 · 링크 · 여러 문단 글 · 글 상자 ·
-  꺾인 연결선 근사 · 건너뜀(triangle · custGeom · 선 회전)) · _import_pictures(메모리 zip - 묶음 · 대체 내용 · 깨진 앵커 = 건너뜀 · id · 경고 문구) ·
+  꺾인 연결선 근사 · 건너뜀(triangle · custGeom · 선 회전)) · _import_pictures(메모리 zip - 변형 없는 묶음 · 대체 내용 · 깨진 앵커 = 건너뜀 · id · 경고 문구) ·
+  묶음 풀기(0.26.69 - 1단 · 중첩 · 배율 · chOff · 묶음 안 그림 이름 dNN-gMM · 못 옮긴 자식 수 · 돌린 묶음 통째 1) · 절대 자리 앵커(그림 · 도형 · 묶음 · 숨긴 열 · 행) ·
   export_xlsx 의 역(XlsxWriter 메모리 통합 문서 → export_xlsx._shape_fx → _import_pictures 되읽기) · 결과 문서가 sheet_doc.validate 를 통과.
 파일을 쓰지 않는다(전부 메모리) · 서버 · Office 없음 · import_drawings · to_doc 는 부르지 않는다.
   python studio/tests/xlsx_shape_import_test.py"""
@@ -357,11 +358,11 @@ tab = {"id": "t1", "name": "S", "cells": {}, "_part": "xl/worksheets/sheet1.xml"
 warns = []
 SI._import_pictures(Z, [tab], Path("never-written"), "assets/sheets/x", warns)
 got = tab["drawings"][1:]
-check("옮긴 도형 4개(사각형 · 화살표 · 꺾인 선 근사 · style 타원) · 차례 그대로", [g.get("shape") for g in got] == ["rect", "arrow", "line", "ellipse"], got)
-check("id - 탭에 있던 shape1 과 겹치지 않게 shape2~5", [g.get("id") for g in got] == ["shape2", "shape3", "shape4", "shape5"], [g.get("id") for g in got])
+check("옮긴 도형 5개(사각형 · 화살표 · 꺾인 선 근사 · style 타원 · 절대 자리 사각형 A1 100×100 - 0.26.69) · 차례 그대로", [g.get("shape") for g in got] == ["rect", "arrow", "line", "ellipse", "rect"] and (got[-1]["at"], got[-1]["w"], got[-1]["h"]) == ("A1", 100, 100), got)
+check("id - 탭에 있던 shape1 과 겹치지 않게 shape2~6", [g.get("id") for g in got] == ["shape2", "shape3", "shape4", "shape5", "shape6"], [g.get("id") for g in got])
 check("링크(drawing 관계) · style 타원 채움 · 자리 F2", got and got[0].get("link") == "https://example.com/b" and got[3].get("fill") == "#4472C4" and got[3].get("at") == "F2", got)
-check("경고 - 못 옮긴 것만(triangle · 묶음 · 대체 내용 · custGeom · 깨진 앵커 · 절대 자리 = 6) · 근사 한 줄",
-      warns == ["도형·글 상자·그 밖의 그림 6개는 옮기지 않았다(Excel 이 있는 PC 에서 가져오면 그림으로 옮긴다)",
+check("경고 - 못 옮긴 것만(triangle · 변형 없는 묶음 · 대체 내용 · custGeom · 깨진 앵커 = 5) · 근사 한 줄",
+      warns == ["도형·글 상자·그 밖의 그림 5개는 옮기지 않았다(Excel 이 있는 PC 에서 가져오면 그림으로 옮긴다)",
                 "도형 1개는 비슷한 모양 · 색으로 옮겼다(꺾인 · 굽은 연결선은 직선 · 무늬 · 그림 채움은 채움 없이 · 테마 그라데이션 채움은 단색 · 그 밖의 효과는 빼고)"], warns)
 for k in [k for k in tab if k.startswith("_")]:
     tab.pop(k)
@@ -503,6 +504,149 @@ for k in [k for k in rt2 if k.startswith("_")]:
     rt2.pop(k)
 v = SD.validate({"kind": "sheet", "id": "s", "title": "s", "sheets": [rt2]})
 check("왕복 결과가 sheet_doc.validate 를 통과", v is None, v)
+
+
+# ---- 14. 묶음(xdr:grpSp) 풀기 · 절대 자리 앵커(0.26.69) - _import_pictures(메모리 zip · FakeDest)
+def at_off(xml, x, y):
+    """도형 · 그림 글의 a:off(0, 0)를 (x, y) px 자리로(EMU)"""
+    return xml.replace('<a:off x="0" y="0"/>', f'<a:off x="{x * EMU}" y="{y * EMU}"/>', 1)
+
+
+def grp_xml(body, off=(64, 40), ext=(256, 100), choff=None, chext=None, attrs="", xfrm=True):
+    """묶음 글 - off · ext · chOff · chExt = px(EMU 로 적는다 · chOff/chExt 기본 = off/ext) · attrs = a:xfrm 의 rot · flipH 등"""
+    co, ce = choff or off, chext or ext
+    x = (f'<a:xfrm{attrs}><a:off x="{off[0] * EMU}" y="{off[1] * EMU}"/><a:ext cx="{ext[0] * EMU}" cy="{ext[1] * EMU}"/>'
+         f'<a:chOff x="{co[0] * EMU}" y="{co[1] * EMU}"/><a:chExt cx="{ce[0] * EMU}" cy="{ce[1] * EMU}"/></a:xfrm>') if xfrm else ""
+    return (f'<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="9" name="Group 1"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr>{x}</xdr:grpSpPr>'
+            f"{body}</xdr:grpSp>")
+
+
+def abs_xml(body, pos=(100, 50), ext=(128, 60)):
+    return (f'<xdr:absoluteAnchor><xdr:pos x="{pos[0] * EMU}" y="{pos[1] * EMU}"/><xdr:ext cx="{ext[0] * EMU}" cy="{ext[1] * EMU}"/>'
+            f"{body}<xdr:clientData/></xdr:absoluteAnchor>")
+
+
+GA = {"fr": (1, 0, 2, 0), "to": (5, 0, 7, 0)}  # 묶음 앵커 B3 ~ F8 = (64, 40) px · 256 × 100
+RECT = sp_xml("rect", solid("FF0000"), ln())
+ELL = sp_xml("ellipse", solid("00FF00"), ln())
+
+
+def run(*ancs, tab_extra=None):
+    """앵커 글들 → (탭, 경고) - 그림 파일은 FakeDest 에 이름 · 크기만"""
+    FakeDest.store = {}
+    t = {"id": "t1", "name": "S", "cells": {}, "_part": "xl/worksheets/sheet1.xml", "cols": {}, "_defW": 64, "_defH": 20, **(tab_extra or {})}
+    w = []
+    SI._import_pictures(mem_zip({"xl/worksheets/_rels/sheet1.xml.rels": RELS, "xl/drawings/_rels/drawing1.xml.rels": DRELS5, "xl/media/image1.png": b"\x89PNG-",
+                                 "xl/drawings/drawing1.xml": f'<xdr:wsDr {NSD}>' + "".join(ancs) + "</xdr:wsDr>", "xl/theme/theme1.xml": THEME}),
+                        [t], FakeDest(), "assets/sheets/x", w)
+    return t, w
+
+
+def boxes(t):
+    return [(o.get("type"), o.get("shape"), o["at"], o["dx"], o["dy"], o["w"], o["h"]) for o in t.get("drawings") or []]
+
+
+def skip_warn(k):
+    return f"도형·글 상자·그 밖의 그림 {k}개는 옮기지 않았다(Excel 이 있는 PC 에서 가져오면 그림으로 옮긴다)"
+
+
+def valid(t):
+    t = {k: v for k, v in t.items() if not k.startswith("_")}
+    return SD.validate({"kind": "sheet", "id": "s", "title": "s", "sheets": [t]})
+
+
+# 묶음 1단 - chOff · chExt = off · ext(배율 1) · 자식 자리 = 묶음 상자 + (자식 off - chOff)
+t, w = run(anchor_xml(grp_xml(at_off(RECT, 64, 40) + at_off(ELL, 192, 80)), **GA))
+check("묶음 1단 - 사각형 B3 · 타원 D5(128×60) · 경고 없음", boxes(t) == [("shape", "rect", "B3", 0, 0, 128, 60), ("shape", "ellipse", "D5", 0, 0, 128, 60)] and w == [], (boxes(t), w))
+check("묶음 1단 - id shape1 · shape2 · 채움 · 선 그대로(0.26.68 규칙)", [o["id"] for o in t["drawings"]] == ["shape1", "shape2"] and t["drawings"][1].get("fill") == "#00FF00"
+      and t["drawings"][0].get("line") == LN1, t.get("drawings"))
+check("묶음 1단 - sheet_doc.validate 통과", valid(t) is None, valid(t))
+
+# 중첩 2단 - 안쪽 묶음(off (64, 40) · ext 128×60 · chOff 0 · chExt 256×120 = 배율 0.5)
+inner = grp_xml(at_off(sp_xml("rect", solid("FF0000"), ln(), ext=(256, 120)), 0, 0) + at_off(sp_xml("ellipse", solid("FF0000"), ln(), ext=(64, 40)), 128, 60),
+                off=(64, 40), ext=(128, 60), choff=(0, 0), chext=(256, 120))
+t, w = run(anchor_xml(grp_xml(inner + at_off(RECT, 192, 80)), **GA))
+check("중첩 2단 - 안쪽 배율 0.5 합성(B3 128×60 · C4 dy 10 32×20) · 바깥 자식 D5 · 문서 차례",
+      boxes(t) == [("shape", "rect", "B3", 0, 0, 128, 60), ("shape", "ellipse", "C4", 0, 10, 32, 20), ("shape", "rect", "D5", 0, 0, 128, 60)] and w == [], (boxes(t), w))
+deep = grp_xml(grp_xml(at_off(sp_xml("rect", solid("FF0000"), ln(), ext=(400, 400)), 0, 0), off=(0, 0), ext=(200, 200), choff=(0, 0), chext=(400, 400)),
+               off=(64, 40), ext=(128, 60), choff=(0, 0), chext=(400, 120))
+t, w = run(anchor_xml(grp_xml(deep), **GA))
+check("중첩 3단 - 배율 곱(가로 0.5 × 0.32 = 0.16 · 세로 0.5 × 0.5 = 0.25 · 400 → 64 × 100)", boxes(t) == [("shape", "rect", "B3", 0, 0, 64, 100)], boxes(t))
+
+# 배율 - chExt(128×50) ≠ ext(256×100) = 2배
+t, w = run(anchor_xml(grp_xml(at_off(sp_xml("rect", solid("FF0000"), ln(), ext=(64, 25)), 32, 25), off=(64, 40), ext=(256, 100), choff=(0, 0), chext=(128, 50)), **GA))
+check("배율 chExt ≠ ext - 자리 C5 dy 10 · 크기 2배 128×50", boxes(t) == [("shape", "rect", "C5", 0, 10, 128, 50)], boxes(t))
+# 앵커 상자가 기준 - 상자가 a:xfrm ext 와 달라도(엑셀이 앵커를 고친 뒤) 자식은 상자에 맞춘다
+t, w = run(anchor_xml(grp_xml(at_off(sp_xml("rect", solid("FF0000"), ln(), ext=(256, 100)), 64, 40)), fr=(1, 0, 2, 0), to=(9, 0, 12, 0)))
+check("앵커 상자가 기준 - 상자 512×200 · 자식 = 묶음 전체 → 512×200", boxes(t) == [("shape", "rect", "B3", 0, 0, 512, 200)], boxes(t))
+
+# chOff ≠ 0 - 자식 좌표가 (1000, 2000) px 쪽에 있어도 묶음 상자로 옮긴다
+t, w = run(anchor_xml(grp_xml(at_off(RECT, 1010, 2005), choff=(1000, 2000)), **GA))
+check("chOff ≠ 0 - (1010, 2005) → B3 dx 10 · dy 5", boxes(t) == [("shape", "rect", "B3", 10, 5, 128, 60)], boxes(t))
+
+# 묶음 안 선 · 자식 회전 · 뒤집기는 0.26.68 규칙 그대로(자식 a:xfrm 은 돌리기 전 상자 = _pic_unrot 안 함)
+t, w = run(anchor_xml(grp_xml(at_off(sp_xml("line", "", ln(ends=TRI_T), tag="cxnSp", name="Straight Arrow Connector 2", xf=' flipV="1"'), 64, 40)
+                              + at_off(sp_xml("rect", solid("FF0000"), ln(), xf=' rot="5400000"', ext=(100, 40)), 64, 40)), **GA))
+check("묶음 안 화살표 flip · 회전 90° 사각형(돌리기 전 상자 그대로 B3 100×40 · rot 90)",
+      [(o["shape"], o.get("flip"), o.get("rot"), o["w"], o["h"]) for o in t.get("drawings") or []] == [("arrow", True, None, 128, 60), ("rect", None, 90, 100, 40)] and w == [], (t.get("drawings"), w))
+
+# 묶음 안 그림 - 그림 길과 같은 처리(_pic_props · _pic_link) · 이름 dNN-gMM · 묶음 밖 그림 번호는 전과 같다
+GPIC = at_off(PIC.replace('<xdr:cNvPr id="3" name="Picture 1"/>', '<xdr:cNvPr id="3" name="Picture 1"><a:hlinkClick r:id="rId1"/></xdr:cNvPr>')
+              .replace('<a:blip r:embed="rId5"/>', '<a:blip r:embed="rId5"><a:alphaModFix amt="50000"/></a:blip>'), 192, 80)
+t, w = run(anchor_xml(PIC), anchor_xml(grp_xml(at_off(RECT, 64, 40) + GPIC), **GA), anchor_xml(PIC, fr=(4, 2, 1, 3), to=(6, 0, 5, 0)))
+check("묶음 안 그림 - 차례(그림 · 도형 · 그림 · 그림) · 자리 D5 128×60",
+      [o["type"] for o in t.get("drawings") or []] == ["image", "shape", "image", "image"] and boxes(t)[2] == ("image", None, "D5", 0, 0, 128, 60) and w == [], (boxes(t), w))
+check("묶음 안 그림 - 파일 이름 d01-g01 · 묶음 밖 그림은 전처럼 d01-01 · d01-02",
+      [o.get("src") for o in t["drawings"] if o["type"] == "image"] == ["assets/sheets/x/d01-01.png", "assets/sheets/x/d01-g01.png", "assets/sheets/x/d01-02.png"]
+      and sorted(FakeDest.store) == ["d/d01-01.png", "d/d01-02.png", "d/d01-g01.png"], (t.get("drawings"), FakeDest.store))
+check("묶음 안 그림 - 투명도 · 링크(_pic_props · _pic_link)", t["drawings"][2].get("opacity") == 0.5 and t["drawings"][2].get("link") == "https://example.com/b", t["drawings"][2])
+check("묶음 안 그림 - validate 통과", valid(t) is None, valid(t))
+
+# 옮길 수 없는 자식 - 하나씩 센다 · 하나도 못 옮기면 1
+TRI = sp_xml("triangle", solid("FF0000"), ln())
+GF = '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="5" name="Chart 1"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm/><a:graphic/></xdr:graphicFrame>'
+t, w = run(anchor_xml(grp_xml(at_off(RECT, 64, 40) + TRI + GF + at_off(sp_xml("bentConnector3", "", ln(), tag="cxnSp"), 64, 40)), **GA))
+check("못 옮긴 자식(삼각형 · 차트) = 2 · 꺾인 연결선 근사 1 · 옮긴 것 2",
+      [o["shape"] for o in t.get("drawings") or []] == ["rect", "line"] and w == [skip_warn(2), "도형 1개는 비슷한 모양 · 색으로 옮겼다(꺾인 · 굽은 연결선은 직선 · 무늬 · 그림 채움은 채움 없이 · 테마 그라데이션 채움은 단색 · 그 밖의 효과는 빼고)"], (t.get("drawings"), w))
+t, w = run(anchor_xml(grp_xml(TRI + TRI + GF), **GA))
+check("묶음 안 어느 것도 못 옮기면 1", "drawings" not in t and w == [skip_warn(1)], (t.get("drawings"), w))
+t, w = run(anchor_xml(grp_xml(at_off(PIC.replace("rId5", "rId9"), 64, 40) + at_off(RECT, 64, 40)), **GA))
+check("묶음 안 관계 없는 그림 = 1 · 사각형은 옮김", [o["type"] for o in t.get("drawings") or []] == ["shape"] and w == [skip_warn(1)] and FakeDest.store == {}, (t.get("drawings"), w))
+t, w = run(anchor_xml(grp_xml(at_off(RECT, 64, 40).replace('<a:off x="609600"', '<a:off x="z"')), **GA), anchor_xml(grp_xml(at_off(RECT, 64, 40), xfrm=False), **GA))
+check("자식 좌표가 숫자가 아님(하나뿐인 자식) = 1 · 묶음 변형 없음 = 1", "drawings" not in t and w == [skip_warn(2)], (t.get("drawings"), w))
+
+# 돌리거나 뒤집은 묶음 = 통째 건너뜀 1(자식 수가 아니라)
+t, w = run(anchor_xml(grp_xml(at_off(RECT, 64, 40) + at_off(ELL, 192, 80), attrs=' rot="5400000"'), **GA),
+           anchor_xml(grp_xml(at_off(RECT, 64, 40) + at_off(ELL, 192, 80), attrs=' flipH="1"'), **GA))
+check("돌린 묶음 · 뒤집은 묶음 = 하나씩(2) · 자식은 옮기지 않음", "drawings" not in t and w == [skip_warn(2)], (t.get("drawings"), w))
+t, w = run(anchor_xml(grp_xml(at_off(RECT, 64, 40) + at_off(ELL, 192, 80), attrs=' rot="21600000"'), **GA))
+check("360° 묶음 = 돌리지 않은 것과 같다", len(t.get("drawings") or []) == 2 and w == [], (t.get("drawings"), w))
+t, w = run(anchor_xml(grp_xml(grp_xml(at_off(RECT, 64, 40) + at_off(ELL, 64, 40), attrs=' flipV="1"') + at_off(ELL, 192, 80)), **GA))
+check("뒤집은 안쪽 묶음 = 1 · 바깥 자식은 옮김", [o["shape"] for o in t.get("drawings") or []] == ["ellipse"] and w == [skip_warn(1)], (t.get("drawings"), w))
+
+# 절대 자리 앵커(absoluteAnchor) - pos px → _px_cell 칸 + dx · dy · ext → w · h
+t, w = run(abs_xml(PIC), abs_xml(RECT), abs_xml(grp_xml(at_off(RECT, 64, 40) + at_off(ELL, 192, 80)), pos=(64, 40), ext=(256, 100)), anchor_xml(PIC))
+check("절대 자리 그림 · 도형 = B3 dx 36 · dy 10 · 128×60 · 묶음 = 1단과 같은 자리 · 문서 차례",
+      boxes(t) == [("image", None, "B3", 36, 10, 128, 60), ("shape", "rect", "B3", 36, 10, 128, 60), ("shape", "rect", "B3", 0, 0, 128, 60), ("shape", "ellipse", "D5", 0, 0, 128, 60),
+                   ("image", None, "B3", 0, 0, 128, 60)] and w == [], (boxes(t), w))
+check("절대 자리 그림 이름 d01-a01 · 앵커 칸 그림은 전처럼 d01-01",
+      [o.get("src") for o in t["drawings"] if o["type"] == "image"] == ["assets/sheets/x/d01-a01.png", "assets/sheets/x/d01-01.png"], [o.get("src") for o in t["drawings"]])
+check("절대 자리 · 묶음 결과 validate 통과 · id 겹침 없음", valid(t) is None and len({o.get("id") for o in t["drawings"] if o["type"] == "shape"}) == 3, valid(t))
+HID = {"hiddenCols": ["A"], "hiddenRows": ["2"], "cols": {"B": 30}}
+t, w = run(abs_xml(PIC), abs_xml(RECT), tab_extra=HID)
+x0, y0 = SI._offset_px({**HID, "_defW": 64, "_defH": 20}, 3, 3)
+check("절대 자리 - 숨긴 열 A · 행 2 · 열 B 30px = 0 폭은 건너뛴다(D4 dx 6 · dy 10 · _offset_px 와 맞물림)",
+      boxes(t) == [("image", None, "D4", 6, 10, 128, 60), ("shape", "rect", "D4", 6, 10, 128, 60)] and (x0 + 6, y0 + 10) == (100, 50), (boxes(t), x0, y0))
+t, w = run(abs_xml(sp_xml("rect", solid("FF0000"), ln(), xf=' rot="5400000"', ext=(100, 40)), pos=(30, 0), ext=(40, 100)))
+check("절대 자리 돌린 도형 - 앵커 칸 도형과 같은 되돌리기(A2 dy 10 · 100×40)", boxes(t) == [("shape", "rect", "A2", 0, 10, 100, 40)], boxes(t))
+t, w = run('<xdr:absoluteAnchor><xdr:pos x="0" y="0"/>' + RECT + "<xdr:clientData/></xdr:absoluteAnchor>")
+check("절대 자리 ext 없음 = 건너뜀 1", "drawings" not in t and w == [skip_warn(1)], (t.get("drawings"), w))
+
+# 묶음 · 절대 자리가 섞인 문서 - 탭에 있던 개체와 id 가 겹치지 않는다
+t, w = run(anchor_xml(RECT), anchor_xml(grp_xml(at_off(RECT, 64, 40) + at_off(ELL, 192, 80)), **GA), abs_xml(ELL),
+           tab_extra={"drawings": [{"type": "shape", "id": "shape2", "shape": "rect", "at": "A1", "w": 10, "h": 10}]})
+check("섞인 문서 - id shape1 · shape3 · shape4 · shape5(있던 shape2 와 안 겹침) · validate", [o["id"] for o in t["drawings"]] == ["shape2", "shape1", "shape3", "shape4", "shape5"]
+      and valid(t) is None, ([o["id"] for o in t["drawings"]], valid(t)))
 
 print(f"\n{'실패 ' + str(len(fails)) if fails else '통과'} {n - len(fails)}/{n}")
 sys.exit(1 if fails else 0)

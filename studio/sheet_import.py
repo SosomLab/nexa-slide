@@ -1100,16 +1100,25 @@ def _pic_link(pic, d, hrels):
 
 
 def _anchor_box(tab, anc, node, A):
-    """앵커(twoCellAnchor · oneCellAnchor) + 개체(xdr:pic · xdr:sp · xdr:cxnSp) → (행, 열, dx, dy, w, h) px | None(from 이 없다 = absoluteAnchor · 크기를 모른다).
-    자리 = from 칸 + 오프셋(EMU ÷ 9525 내림) · 크기 = oneCellAnchor 의 ext(없으면 개체 spPr a:xfrm a:ext) 또는 to 칸 + 오프셋 - from.
-    그림(_import_pictures)과 도형(_sp_drawing - 0.26.68)이 같이 쓴다(그림 계산은 전과 같다 - 돌린 상자 되돌리기 _pic_unrot 은 부르는 쪽)"""
+    """앵커(twoCellAnchor · oneCellAnchor · absoluteAnchor) + 개체(xdr:pic · xdr:sp · xdr:cxnSp · xdr:grpSp) → (행, 열, dx, dy, w, h) px | None(자리 · 크기를 모른다).
+    자리 = from 칸 + 오프셋(EMU ÷ 9525 내림) · 크기 = oneCellAnchor 의 ext(없으면 개체 spPr · 묶음 grpSpPr 의 a:xfrm a:ext) 또는 to 칸 + 오프셋 - from.
+    absoluteAnchor(0.26.69) = pos(EMU ÷ 9525 내림) px 를 _px_cell 로 칸 + dx · dy(숨긴 열 · 행 = 0 폭 · _offset_px 의 거꾸로) · 크기 = ext.
+    그림(_import_pictures)과 도형(_sp_drawing - 0.26.68) · 묶음(0.26.69)이 같이 쓴다(그림 계산은 전과 같다 - 돌린 상자 되돌리기 _pic_unrot 은 부르는 쪽)"""
     XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
     fr = anc.find(XD + "from")
     if fr is None:
-        return None
+        pos, ext = anc.find(XD + "pos"), anc.find(XD + "ext")
+        if pos is None or ext is None or not ext.get("cx"):
+            return None
+        r0, c0, dx, dy = _px_cell(tab, int(pos.get("x") or 0) // 9525, int(pos.get("y") or 0) // 9525)
+        return r0, c0, dx, dy, int(ext.get("cx")) // 9525, int(ext.get("cy") or 0) // 9525
     c0, r0 = int(fr.find(XD + "col").text), int(fr.find(XD + "row").text)
     dx, dy = int(fr.find(XD + "colOff").text) // 9525, int(fr.find(XD + "rowOff").text) // 9525
-    ext = anc.find(XD + "ext") if anc.find(XD + "ext") is not None else node.find(f"{XD}spPr/{A}xfrm/{A}ext")  # oneCellAnchor 의 ext · 그림 변형 크기
+    ext = anc.find(XD + "ext")  # oneCellAnchor 의 ext · 없으면 그림 · 도형 변형 크기 · 묶음 변형 크기(0.26.69 - 그림 · 도형에는 grpSpPr 가 없어 전과 같다)
+    if ext is None:
+        ext = node.find(f"{XD}spPr/{A}xfrm/{A}ext")
+    if ext is None:
+        ext = node.find(f"{XD}grpSpPr/{A}xfrm/{A}ext")
     to = anc.find(XD + "to")
     if to is None and ext is not None and ext.get("cx"):
         w, h = int(ext.get("cx")) // 9525, int(ext.get("cy")) // 9525
@@ -1335,7 +1344,16 @@ def _sp_drawing(tab, anc, node, ctx, hrels, near):
     line · straightConnector1 = 선(머리가 있으면 화살표) · bent/curvedConnector = 직선 근사(near). 그 밖의 프리셋 · custGeom · 선의 회전 = None.
     닫힌 도형: 자리 · 크기(_anchor_box + 돌린 상자 _pic_unrot) · rot · flipH · flipV · fill(_sp_fill) · line(_sp_line · 없으면 null) · shadow · glow · softEdge(fx_of_shape) · link · text.
     선: line(없으면 None) · flip(xfrm flipV · flipH 는 flip + 양끝 맞바꿈 · 둘 다 = 맞바꿈만) · 화살표 head · arrowStart · arrowEnd(import_docx._shape 와 같은 규칙).
-    near(목록) = 비슷하게 옮긴 까닭(모양 · 색 · 채움 · 효과 …) - 하나라도 있으면 부르는 쪽이 근사 수에 센다"""
+    near(목록) = 비슷하게 옮긴 까닭(모양 · 색 · 채움 · 효과 …) - 하나라도 있으면 부르는 쪽이 근사 수에 센다.
+    앵커에서 상자를 얻는 부분만 여기 · 모양 · 속성은 _sp_shape(묶음 안 도형 - 0.26.69 - 도 같이 쓴다)"""
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    return _sp_shape(node, lambda: _anchor_box(tab, anc, node, A), ctx, hrels, near, tab)
+
+
+def _sp_shape(node, get_box, ctx, hrels, near, tab=None):
+    """도형 · 연결선 노드 + 상자 → 시트 벡터 도형 필드 dict | None(_sp_drawing 의 몸 - 0.26.69 에서 나눔 · 규칙은 _sp_drawing 설명 그대로).
+    get_box() = (행, 열, dx, dy, w, h) px | None - 모양을 확인한 뒤에 부른다(전과 같은 차례) ·
+    tab 을 주면 앵커 상자(돌린 닫힌 도형은 돌린 뒤 상자 - _pic_unrot 으로 되돌림) · None 이면 이미 돌리기 전 상자(묶음 자식의 a:xfrm - _GrpXf)"""
     import shape_style
     XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
     A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
@@ -1350,7 +1368,7 @@ def _sp_drawing(tab, anc, node, ctx, hrels, near):
         near.append("geom")
     if not shape:
         return None
-    box = _anchor_box(tab, anc, node, A)
+    box = get_box()
     if box is None:
         return None
     xf = sp.find(A + "xfrm")
@@ -1402,7 +1420,7 @@ def _sp_drawing(tab, anc, node, ctx, hrels, near):
         if sp.find(A + "effectLst") is not None or _sp_text(node) or (cnv is not None and cnv.find(A + "hlinkClick") is not None):
             near.append("fx")  # 선의 그림자 · 효과 · 글 · 링크는 시트 형식에 없다 - 버린다
         return d
-    r0, c0, dx, dy, w, h = _pic_unrot(tab, node, A, *box)  # 돌린 도형(45°~134° · 225°~314°) - 앵커는 돌린 뒤 상자(export_xlsx._shape_anchor)라 돌리기 전 상자로
+    r0, c0, dx, dy, w, h = _pic_unrot(tab, node, A, *box) if tab is not None else box  # 돌린 도형(45°~134° · 225°~314°) - 앵커는 돌린 뒤 상자(export_xlsx._shape_anchor)라 돌리기 전 상자로(묶음 자식은 이미 돌리기 전)
     d = {"shape": shape, "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": max(w, 1), "h": max(h, 1)}
     if shape == "round":
         gd = geom.find(f"{A}avLst/{A}gd")
@@ -1439,9 +1457,69 @@ def _sp_drawing(tab, anc, node, ctx, hrels, near):
     return d
 
 
+def _grp_xfrm(grp):
+    """묶음(xdr:grpSp)의 grpSpPr a:xfrm → (ox, oy, cx, cy, ew, eh, cw, ch) EMU(off · chOff · ext · chExt - chOff 가 없으면 off · chExt 가 없거나 0 이면 ext) |
+    None(변형 · off · ext 가 없다) | False(돌리거나 뒤집은 묶음 - 자식 좌표에 반영하지 않는다 = 통째 건너뜀 · 0.26.69). 숫자가 아니면 ValueError(부르는 쪽이 건너뜀)"""
+    XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    xf = grp.find(f"{XD}grpSpPr/{A}xfrm")
+    if xf is None:
+        return None
+    if int(xf.get("rot") or 0) % 21600000 or xf.get("flipH") in ("1", "true") or xf.get("flipV") in ("1", "true"):
+        return False
+    off, ext, cho, che = (xf.find(A + t) for t in ("off", "ext", "chOff", "chExt"))
+    if off is None or ext is None:
+        return None
+    ox, oy, ew, eh = int(off.get("x") or 0), int(off.get("y") or 0), int(ext.get("cx") or 0), int(ext.get("cy") or 0)
+    cx, cy = (int(cho.get("x") or 0), int(cho.get("y") or 0)) if cho is not None else (ox, oy)
+    cw, ch = (int(che.get("cx") or 0), int(che.get("cy") or 0)) if che is not None else (0, 0)
+    return ox, oy, cx, cy, ew, eh, cw or ew, ch or eh
+
+
+class _GrpXf:
+    """묶음 자식 좌표(EMU) → 시트 px(0.26.69): x' = ox + (x - cx) × sx(중첩 묶음 = 합성 · import_pptx._Xf 와 같은 식 - 거기는 EMU → EMU).
+    맨 위 묶음(top) = 앵커 상자(_anchor_box px)가 그 묶음의 자식 좌표 범위 chOff · chExt 에 맞는다 - ox · oy = 상자 왼쪽 위 px · sx = 상자 w ÷ chExt cx(= ext/chExt ÷ 9525 와 같은 뜻).
+    안쪽 묶음(child) = 바깥 자식 좌표에서 off · ext 자리 · 배율 ext/chExt 를 곱한다."""
+
+    def __init__(self, ox, oy, cx, cy, sx, sy):
+        self.ox, self.oy, self.cx, self.cy, self.sx, self.sy = ox, oy, cx, cy, sx, sy
+
+    def pt(self, x, y):
+        return self.ox + (x - self.cx) * self.sx, self.oy + (y - self.cy) * self.sy
+
+    @classmethod
+    def top(cls, tab, box, parts):
+        r0, c0, dx, dy, w, h = box
+        x0, y0 = _offset_px(tab, r0, c0)
+        _, _, cx, cy, _, _, cw, ch = parts
+        return cls(x0 + dx, y0 + dy, cx, cy, w / cw if cw else 1 / 9525, h / ch if ch else 1 / 9525)
+
+    def child(self, parts):
+        if not parts:  # 변형이 없는 안쪽 묶음 = 바깥과 같은 좌표(import_pptx._Xf.child 와 같다)
+            return self
+        ox, oy, cx, cy, ew, eh, cw, ch = parts
+        x, y = self.pt(ox, oy)
+        return _GrpXf(x, y, cx, cy, ew / cw * self.sx if cw else self.sx, eh / ch * self.sy if ch else self.sy)
+
+    def box(self, tab, node):
+        """자식(xdr:sp · cxnSp · pic)의 spPr a:xfrm off · ext → (행, 열, dx, dy, w, h) px | None(off · ext 가 없다) - 왼쪽 위 = _px_cell · 크기 = 반올림.
+        자식 a:xfrm 은 돌리기 전 상자라(앵커와 달리) _pic_unrot 을 하지 않는다"""
+        XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+        A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+        off, ext = node.find(f"{XD}spPr/{A}xfrm/{A}off"), node.find(f"{XD}spPr/{A}xfrm/{A}ext")
+        if off is None or ext is None:
+            return None
+        x, y = self.pt(int(off.get("x") or 0), int(off.get("y") or 0))
+        r0, c0, dx, dy = _px_cell(tab, x, y)
+        return r0, c0, dx, dy, int(round(int(ext.get("cx") or 0) * self.sx)), int(round(int(ext.get("cy") or 0) * self.sy))
+
+
 def _import_pictures(z, tabs, dest, dest_rel, warnings):
     """Excel 이 없을 때 - drawing XML 의 그림(pic), 앵커 칸 + 오프셋(EMU → px).
-    도형(xdr:sp) · 연결선(xdr:cxnSp)은 벡터 도형(type shape)으로(0.26.68 - _sp_drawing · 못 바꾸는 모양 · 묶음 · 대체 내용 등은 전처럼 건너뛴다)."""
+    도형(xdr:sp) · 연결선(xdr:cxnSp)은 벡터 도형(type shape)으로(0.26.68 - _sp_drawing · 못 바꾸는 모양 · 대체 내용 등은 전처럼 건너뛴다).
+    묶음(xdr:grpSp)은 풀어 안의 도형 · 연결선 · 그림 · 안쪽 묶음을 하나씩(0.26.69 - 좌표 = _GrpXf · 돌리거나 뒤집은 묶음 = 통째 건너뜀 1 ·
+    못 옮긴 자식은 하나씩 세고 하나도 못 옮기면 1) · 절대 자리 앵커(absoluteAnchor)도 옮긴다(_anchor_box).
+    그림 파일 이름 = 전처럼 dNN-MM(앵커 칸 그림만 센다) · 묶음 안 그림 = dNN-gMM · 절대 자리 그림 = dNN-aMM(묶음 밖 그림 번호가 전과 같게)"""
     XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
     A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     moved = skipped = 0
@@ -1449,7 +1527,96 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
     scheme = _theme_rgb(th) if th else {}  # 그림 테두리의 테마 색(0.26.66)
     lost = []  # 못 옮긴 그림 테두리(_pic_props - 색 변형 있는 테마 색 · 그라데이션 선)
     ctx = _sp_ctx(th)  # 도형의 테마 색 · 스타일(fillRef · lnRef) 표(0.26.68)
-    near_n, shapes_in = 0, {}  # 비슷하게 옮긴 도형 수 · 탭마다 옮긴 벡터 도형 수(그림 파일 번호를 전과 같게)
+    near_n, shapes_in, extra_in = 0, {}, {}  # 비슷하게 옮긴 도형 수 · 탭마다 옮긴 벡터 도형 수 · 새 이름(g · a)으로 옮긴 그림 수(그림 파일 번호를 전과 같게)
+
+    def put_shape(ti, tab, node, get_box, hrels, unrot):
+        """도형 · 연결선 하나 → 탭 drawings(id = "shape"+n · 탭 안에서 겹치지 않게) · 옮겼으면 True. 못 바꾸면(None · 예외) False"""
+        nonlocal near_n
+        near = []
+        try:
+            d = _sp_shape(node, get_box, ctx, hrels, near, tab if unrot else None)
+        except Exception:  # noqa: BLE001 - 예상 밖 구조 - 이 도형만 건너뛰고 나머지는 계속
+            d = None
+        if d is None:
+            return False
+        have, k = {str(o.get("id")) for o in tab.get("drawings") or []}, 1
+        while f"shape{k}" in have:  # id = 도형 넣기(sheet.js insertShape)와 같은 "shape"+n
+            k += 1
+        tab.setdefault("drawings", []).append({"type": "shape", "id": f"shape{k}", **d})
+        shapes_in[ti] = shapes_in.get(ti, 0) + 1
+        near_n += bool(near)
+        return True
+
+    def put_pic(ti, tab, pic, get_box, rels, hrels, tag, unrot):
+        """그림 하나 → 자산 파일 + 탭 drawings · 옮겼으면 True. tag = "" (전과 같은 번호) · "g"(묶음 안) · "a"(절대 자리) - 새 이름은 따로 센다"""
+        nonlocal moved
+        blip = pic.find(f".//{A}blip")
+        media = rels.get(blip.get(R + "embed")) if blip is not None else None
+        if not media or not media.lower().endswith((".png", ".jpg", ".jpeg", ".gif")) or media not in z.namelist():
+            return False
+        box = get_box()  # 앵커 칸 + 오프셋 + 크기(_anchor_box - 도형과 같은 함수) · 묶음 자식 = _GrpXf.box
+        if box is None:
+            return False
+        r0, c0, dx, dy, w, h = _pic_unrot(tab, pic, A, *box) if unrot else box  # 돌린 그림(45°~134° · 225°~314°) - 앵커는 돌린 뒤 상자라 돌리기 전 상자로(0.26.59)
+        dest.mkdir(parents=True, exist_ok=True)
+        if tag:
+            extra_in[(ti, tag)] = extra_in.get((ti, tag), 0) + 1
+            name = f"d{ti + 1:02d}-{tag}{extra_in[(ti, tag)]:02d}{Path(media).suffix.lower()}"
+        else:
+            more = sum(v for (t, _), v in extra_in.items() if t == ti)
+            name = f"d{ti + 1:02d}-{len(tab.get('drawings') or []) + 1 - shapes_in.get(ti, 0) - more:02d}{Path(media).suffix.lower()}"  # 번호 = 전처럼(옮긴 벡터 도형 · 새 이름 그림은 세지 않는다)
+        (dest / name).write_bytes(z.read(media))
+        d = {"type": "image", "src": f"{dest_rel}/{name}", "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": max(w, 1), "h": max(h, 1)}
+        _pic_props(pic, d, A, scheme, lost)
+        _pic_link(pic, d, hrels)  # 개체 링크(0.26.61)
+        tab.setdefault("drawings", []).append(d)
+        moved += 1
+        return True
+
+    def put_group(ti, tab, anc, grp, rels, hrels):
+        """묶음 하나를 풀어 옮긴다 → 건너뜀 수(못 옮긴 자식 수 · 하나도 못 옮겼거나 묶음을 풀 수 없으면 1). 겹침 차례 = 문서 차례"""
+        try:
+            parts = _grp_xfrm(grp)
+            gbox = _anchor_box(tab, anc, grp, A) if parts else None
+        except (ValueError, TypeError, AttributeError):
+            return 1
+        if not parts or gbox is None:  # 변형이 없다(자식 좌표를 칸에 맞출 수 없다) · 돌리거나 뒤집은 묶음 · 앵커 상자를 모른다
+            return 1
+        units = []  # (자식 노드 | None = 못 옮김, 변환)
+
+        def walk(g, xf):
+            for ch in g:
+                tag = ch.tag.split("}")[-1]
+                if tag in ("nvGrpSpPr", "grpSpPr"):
+                    continue
+                if tag != "grpSp":
+                    units.append((ch, xf))
+                    continue
+                try:
+                    p = _grp_xfrm(ch)
+                except ValueError:
+                    p = False
+                if p is False:  # 돌리거나 뒤집은 안쪽 묶음 = 하나로 건너뜀
+                    units.append((None, None))
+                else:
+                    walk(ch, xf.child(p))
+        walk(grp, _GrpXf.top(tab, gbox, parts))
+        ok = bad = 0
+        for ch, xf in units:
+            tag = ch.tag.split("}")[-1] if ch is not None else ""
+            try:
+                if tag in ("sp", "cxnSp"):
+                    done = put_shape(ti, tab, ch, lambda ch=ch, xf=xf: xf.box(tab, ch), hrels, False)
+                elif tag == "pic":
+                    done = put_pic(ti, tab, ch, lambda ch=ch, xf=xf: xf.box(tab, ch), rels, hrels, "g", False)
+                else:  # 차트 · 대체 내용 · 잉크 등
+                    done = False
+            except Exception:  # noqa: BLE001 - 예상 밖 구조 - 이 자식만 건너뛴다
+                done = False
+            ok += done
+            bad += not done
+        return bad if ok else 1
+
     for ti, tab in enumerate(tabs):
         part = tab.get("_part")
         drw = next((("xl/" + r.get("Target").replace("../", "")) for r in _rels_of(z, part) if r.get("Type", "").endswith("/drawing")), None) if part else None
@@ -1461,21 +1628,12 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
         for anc in ET.fromstring(z.read(drw)):
             pic = anc.find(XD + "pic")
             node = anc.find(XD + "sp") if anc.find(XD + "sp") is not None else anc.find(XD + "cxnSp")
+            grp = anc.find(XD + "grpSp")
             if pic is None and node is not None:  # 도형 · 연결선 → 벡터 도형(0.26.68) · 못 바꾸면(None · 예외) 그 도형만 건너뜀으로 센다
-                near = []
-                try:
-                    d = _sp_drawing(tab, anc, node, ctx, hrels, near)
-                except Exception:  # noqa: BLE001 - 예상 밖 구조 - 이 도형만 건너뛰고 나머지는 계속
-                    d = None
-                if d is None:
-                    skipped += 1
-                    continue
-                have, k = {str(o.get("id")) for o in tab.get("drawings") or []}, 1
-                while f"shape{k}" in have:  # id = 도형 넣기(sheet.js insertShape)와 같은 "shape"+n · 탭 안에서 겹치지 않게
-                    k += 1
-                tab.setdefault("drawings", []).append({"type": "shape", "id": f"shape{k}", **d})
-                shapes_in[ti] = shapes_in.get(ti, 0) + 1
-                near_n += bool(near)
+                skipped += not put_shape(ti, tab, node, lambda anc=anc, node=node: _anchor_box(tab, anc, node, A), hrels, True)
+                continue
+            if pic is None and grp is not None:  # 묶음 → 풀어서(0.26.69)
+                skipped += put_group(ti, tab, anc, grp, rels, hrels)
                 continue
             if pic is None:
                 nm, fr = anc.find(f"{XD}graphicFrame/{XD}nvGraphicFramePr/{XD}cNvPr"), anc.find(XD + "from")
@@ -1483,24 +1641,8 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
                 if anc.find(XD + "graphicFrame") is None or not chart_done(tab, nm.get("name") if nm is not None else "", cell, used):  # 차트 개체로 읽은 차트는 세지 않는다
                     skipped += 1
                 continue
-            blip = pic.find(f".//{A}blip")
-            media = rels.get(blip.get(R + "embed")) if blip is not None else None
-            if not media or not media.lower().endswith((".png", ".jpg", ".jpeg", ".gif")) or media not in z.namelist():
-                skipped += 1
-                continue
-            box = _anchor_box(tab, anc, pic, A)  # 앵커 칸 + 오프셋 + 크기(0.26.68 - 도형 _sp_drawing 과 같은 함수로 뽑음 · 계산은 전과 같다)
-            if box is None:
-                skipped += 1
-                continue
-            r0, c0, dx, dy, w, h = _pic_unrot(tab, pic, A, *box)  # 돌린 그림(45°~134° · 225°~314°) - 앵커는 돌린 뒤 상자라 돌리기 전 상자로(0.26.59)
-            dest.mkdir(parents=True, exist_ok=True)
-            name = f"d{ti + 1:02d}-{len(tab.get('drawings') or []) + 1 - shapes_in.get(ti, 0):02d}{Path(media).suffix.lower()}"  # 번호 = 전처럼(옮긴 벡터 도형은 세지 않는다)
-            (dest / name).write_bytes(z.read(media))
-            d = {"type": "image", "src": f"{dest_rel}/{name}", "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": max(w, 1), "h": max(h, 1)}
-            _pic_props(pic, d, A, scheme, lost)
-            _pic_link(pic, d, hrels)  # 개체 링크(0.26.61)
-            tab.setdefault("drawings", []).append(d)
-            moved += 1
+            absolute = anc.tag.split("}")[-1] == "absoluteAnchor"
+            skipped += not put_pic(ti, tab, pic, lambda anc=anc, pic=pic: _anchor_box(tab, anc, pic, A), rels, hrels, "a" if absolute else "", True)
     if skipped:
         warnings.append(f"도형·글 상자·그 밖의 그림 {skipped}개는 옮기지 않았다(Excel 이 있는 PC 에서 가져오면 그림으로 옮긴다)")
     if near_n:
