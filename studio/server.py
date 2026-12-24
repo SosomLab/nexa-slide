@@ -117,6 +117,7 @@ import sheet_struct  # noqa: E402
 import ledger  # noqa: E402
 import hub  # noqa: E402
 import share  # noqa: E402
+import same_bytes  # noqa: E402 - 같은 바이트의 그림 파일 다시 쓰기(0.26.74)
 import agents  # noqa: E402 - 세션 권한 목록(SESSION_GRANTS · GRANT_SWITCHES)
 sys.path.insert(0, str(STUDIO.parent / "docs" / "research" / "review"))
 try:  # 템플릿 검토(검토 등록부) — 시작 페이지 메뉴 "템플릿 검토"(/review)
@@ -3245,12 +3246,14 @@ class H(BaseHTTPRequestHandler):
             if m and m in r["media"]:
                 if m not in saved:
                     d.mkdir(parents=True, exist_ok=True)
-                    p = d / f"{stamp}-clip-{len(saved) + 1}{Path(m).suffix}"
-                    n = 1
-                    while p.exists():
-                        n += 1
-                        p = d / f"{stamp}-clip-{len(saved) + 1}-{n}{Path(m).suffix}"
-                    p.write_bytes(r["media"][m])
+                    p = same_bytes.same_bytes_path(d, r["media"][m], Path(m).suffix)  # 바이트가 같은 그림이 이미 있으면 그 파일(0.26.74)
+                    if p is None:
+                        p = d / f"{stamp}-clip-{len(saved) + 1}{Path(m).suffix}"
+                        n = 1
+                        while p.exists():
+                            n += 1
+                            p = d / f"{stamp}-clip-{len(saved) + 1}-{n}{Path(m).suffix}"
+                        p.write_bytes(r["media"][m])
                     saved[m] = p.resolve().relative_to(ASSET_ROOT.resolve()).as_posix()
                     srcs.append(saved[m])
                 el["src"] = saved[m]
@@ -3393,12 +3396,14 @@ class H(BaseHTTPRequestHandler):
                 continue
             data, ext = got
             d.mkdir(parents=True, exist_ok=True)
-            p = d / f"{stamp}-word-{len(out) + 1}{ext}"
-            n = 1
-            while p.exists():
-                n += 1
-                p = d / f"{stamp}-word-{len(out) + 1}-{n}{ext}"
-            p.write_bytes(data)
+            p = same_bytes.same_bytes_path(d, data, ext)  # 바이트가 같은 그림이 이미 있으면 그 파일(0.26.74)
+            if p is None:
+                p = d / f"{stamp}-word-{len(out) + 1}{ext}"
+                n = 1
+                while p.exists():
+                    n += 1
+                    p = d / f"{stamp}-word-{len(out) + 1}-{n}{ext}"
+                p.write_bytes(data)
             out[u] = p.resolve().relative_to(ASSET_ROOT.resolve()).as_posix()
         self._event = f"clip-file:{len(out)}"
         return self.send_json({"ok": True, "srcs": out})
@@ -3425,13 +3430,17 @@ class H(BaseHTTPRequestHandler):
         stem = re.sub(r"[^\w가-힣.-]+", "_", Path(name).stem)[:40].strip("._") or "image"
         d = ASSET_ROOT / "assets" / "images"
         d.mkdir(parents=True, exist_ok=True)
-        p = d / f"{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}-{stem}{ext}"
-        n = 1
-        while p.exists():
-            n += 1
-            p = d / f"{p.stem.rsplit('-', 1)[0] if n > 2 else p.stem}-{n}{ext}"
-        p.write_bytes(data)
-        self._event = f"image:{p.name}"
+        same = same_bytes.same_bytes_path(d, data, ext)  # 바이트가 같은 그림이 이미 있으면 새로 쓰지 않고 그 경로(0.26.74 - 같은 그림을 여러 번 넣어도 파일 하나)
+        if same is not None:
+            p = same
+        else:
+            p = d / f"{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}-{stem}{ext}"
+            n = 1
+            while p.exists():
+                n += 1
+                p = d / f"{p.stem.rsplit('-', 1)[0] if n > 2 else p.stem}-{n}{ext}"
+            p.write_bytes(data)
+        self._event = f"image:{p.name}" + (":same" if same is not None else "")
         self.send_json({"ok": True, "src": p.resolve().relative_to(ASSET_ROOT.resolve()).as_posix(), "name": p.name, "size": len(data)})
 
     def api_post_attach(self, i, q):
