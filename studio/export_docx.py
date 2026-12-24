@@ -1388,6 +1388,8 @@ def main():
             toc_pages = None  # 못 읽으면 쪽 번호 없이(updateFields) - 내보내기는 그대로
     out = export(doc, Path(a.out) if a.out else OUT / f"{a.id}.docx", fonts, colors, update_fields=not a.for_pdf, toc_pages=toc_pages)
     print(out)
+    for m in shape_style.export_notes(doc.get("objects")):  # 그대로 옮기지 못한 것(흐림 톤 그림 - 0.26.65) - 서버가 응답 warnings 로
+        print(shape_style.NOTICE + m)
 
 
 if __name__ == "__main__":

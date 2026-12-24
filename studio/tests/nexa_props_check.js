@@ -688,5 +688,52 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
       /colorRow\("액자 색", "frameColor", el, true\)\}<div class="row"><label>액자 굵기\(pt\)<\/label><input type="number"[^\n]*data-k="frameWidth"/.test(st), !/colorRow\("테두리 색", "frameColor"/.test(st)],
     [true, true, true, true]);
 }
+// ---- 21. 0.26.65 개체 오른쪽 메뉴 '링크…' · '링크 열기' · '링크 지우기'(공용 linkItems · menu 의 a.link · 세 편집기 같은 문구 · 차례 · 잠기면 열기만)
+{
+  const log = [], L = (v) => ({ v, focus: () => log.push("focus"), open: (x) => log.push("open:" + x), clear: () => log.push("clear") });
+  const lab = (it) => it.map((x) => x.label);
+  eq("linkItems - 링크 있음 = 링크… · 링크 열기 · 링크 지우기 / 없음 · 못 쓰는 값 · 시트 연결 객체 = 링크… 만 / 잠김 = 링크 열기 만(없으면 없음) / l 없음 = []",
+    [lab(S.linkItems(L("https://a.b"), false)), lab(S.linkItems(L(""), false)), lab(S.linkItems(L("javascript:x"), false)), lab(S.linkItems(L({ deck: "d" }), false)), lab(S.linkItems(L("#t"), true)), lab(S.linkItems(L(""), true)), S.linkItems(null, false)],
+    [["링크…", "링크 열기", "링크 지우기"], ["링크…"], ["링크…"], ["링크…"], ["링크 열기"], [], []]);
+  const it = S.linkItems(L(" www.a.b "), false); for (const x of it) x.act();
+  eq("linkItems - 누르면 focus · open(거른 값 - www 는 https:// 붙임) · clear", log, ["focus", "open:https://www.a.b", "clear"]);
+  const tail = (m, k) => m.filter((x) => x === "-" || (x && x.label)).map((x) => (x === "-" ? "-" : x.label + (x.disabled ? "(끔)" : ""))).slice(-k);
+  const m1 = S.menu({ type: "image", w: 10, h: 10, link: "#t" }, { title: "그림", kind: "image", dup: () => 0, lock: () => 0, extra: [{ label: "원래 크기", act: () => 0 }], props: () => 0, link: L("#t") });
+  const m2 = S.menu({ type: "image", w: 10, h: 10, link: "#t" }, { title: "그림", kind: "image", dup: () => 0, lock: () => 0, locked: true, extra: S.lockExtra([{ label: "원래 크기", act: () => 0 }], true), props: () => 0, link: L("#t") });
+  const m3 = S.menu({ type: "image", w: 10, h: 10 }, { title: "그림", kind: "image", props: () => 0 });
+  eq("menu - 링크 묶음 = 고유 항목(extra) 뒤 · 속성… 바로 위 · 잠기면 '링크 열기' 만(켜진 채) · a.link 없으면 전과 같다(링크 항목 없음)",
+    [tail(m1, 7), tail(m2, 6), lab(m3.filter((x) => x && x.label)).filter((x) => /링크/.test(x))],
+    [["원래 크기", "-", "링크…", "링크 열기", "링크 지우기", "-", "속성…"], ["-", "원래 크기(끔)", "-", "링크 열기", "-", "속성…"], []]);
+  const st = read("studio.js"), pg = read("page.js"), sj = read("sheet.js"), sd = read("sheetside.js");
+  eq("세 편집기 배선 - 오른쪽 메뉴 link(슬라이드 하나 · 선 · 시트 연결 뺌 / 페이지 canLink / 시트 하나 · canLink) · 초점 함수 = 기능 찾기 objLink 와 같은 함수",
+    [/link: !isMulti\(\) && !isLine\(el\) && !\(el\.link && typeof el\.link === "object"\) \? \{ v: el\.link, focus: \(\) => objLinkFocus\(\), open: \(v\) => followEdit\(v\)/.test(st), /linkCommand\(\{[^\n]*run: \(\) => objLinkFocus\(\) \}\)/.test(st),
+      /link: NexaShape\.canLink\(o\) && !\(o\.link && typeof o\.link === "object"\) \? \{ v: o\.link, focus: \(\) => objLinkFocus\(\), open: \(v\) => openObjLink\(v\)/.test(pg), /linkCommand\(\{[^\n]*run: \(\) => objLinkFocus\(\) \}\)/.test(pg),
+      /link: one && NexaShape\.canLink\(d0\) && !\(d0\.link && typeof d0\.link === "object"\) \? \{ v: d0\.link, focus: \(\) => x\.drawLinkFocus\(\), open: \(v\) => x\.openDrawLink\(v\)/.test(sd), /linkCommand\(\{[^\n]*run: \(\) => drawLinkFocus\(\) \}\)/.test(sj), /drawLocked, drawLinkFocus, openDrawLink/.test(sj)],
+    [true, true, true, true, true, true, true]);
+  const vm = require("vm"), w = { addEventListener() {}, location: { search: "?lang=en" }, navigator: { language: "ko" }, localStorage: { getItem: () => null, setItem() {} },
+    document: { body: null, addEventListener() {}, documentElement: {} }, confirm() {}, prompt() {}, alert() {}, MutationObserver: class { observe() {} }, CustomEvent: class {}, WeakMap, URLSearchParams };
+  w.window = w; vm.createContext(w);
+  for (const f of fs.readdirSync(path.join(dir, "i18n")).filter((x) => x.endsWith(".js")).sort()) vm.runInContext(read("i18n/" + f), w);
+  vm.runInContext(read("i18n.js"), w);
+  const T = (x) => (w.I18N ? w.I18N.t(x) : x);
+  eq("영어 - 링크… · 링크 열기 · 링크 지우기", ["링크…", "링크 열기", "링크 지우기"].map(T), ["Link…", "Open link", "Remove link"]);
+}
+// ---- 22. 0.26.65 그림 테두리 선 모양 9가지(bdash = 도형 선 dash 와 같은 DASH_PAT 이름 · 속성 칸 = 공용 dashRow(key bdash) · 메뉴 네 항목은 그대로)
+{
+  const img = { type: "image", w: 10, h: 10 }, names = Object.keys(S.DASH_PAT);
+  eq("apply bdash - 9가지 저장(solid = dash 키 삭제 · sysDot 보존) · 없음 · 모르는 값 그대로 · 도형 그대로",
+    [names.map((v) => (S.apply(img, "bdash", v).border || {}).dash || "solid"), S.apply(img, "bdash", "zzz") === img, S.apply({ ...img, border: { w: 2, dash: "lgDash" } }, "bdash", "none").border, S.apply({ type: "shape", shape: "rect" }, "bdash", "lgDash").border],
+    [names, true, undefined, undefined]);
+  const r = S.rows({ type: "image", border: { w: 1, dash: "lgDashDot" } }, { kind: "image", only: ["border"] }), r0 = S.rows(img, { kind: "image", only: ["border"] }), rs = S.rows({ type: "image", border: { w: 1, dash: "sysDot" } }, { kind: "image", only: ["border"] });
+  const vals = (h) => [...h.matchAll(/data-ns="bdash" data-v="([^"]+)"/g)].map((m) => m[1]), on = (h) => [...h.matchAll(/data-ns="bdash" data-v="([^"]+)" class="on"/g)].map((m) => m[1]);
+  eq("속성 칸 - <label>테두리</label> + .nx-dash(aria 테두리 모양) · 단추 = 없음 + 선 모양 8 · 켜짐 lgDashDot / 없음 / sysDot → 점선 단추 · 액자는 칸 없음",
+    [/<label>테두리<\/label><div class="nx-dash" role="group" aria-label="테두리 모양">/.test(r), vals(r), on(r), on(r0), on(rs), /data-ns="bdash"/.test(S.rows({ type: "image", effect: "frame", border: { w: 1 } }, { kind: "image", only: ["border"] }))],
+    [true, ["none", ...S.DASH_LIST.map((x) => x[0])], ["lgDashDot"], ["none"], ["dot"], false]);
+  eq("dashRow - key · group 없이는 전과 같은 글(data-ns=\"dash\" · aria 선 모양)", [/data-ns="dash"/.test(S.dashRow({ shape: "rect" })), /aria-label="선 모양"/.test(S.dashRow({ shape: "rect" })), /bdash/.test(S.dashRow({ shape: "rect" }))], [true, true, false]);
+  const m = S.menu({ type: "image", w: 10, h: 10, border: { w: 1, dash: "lgDash" } }, { title: "그림", kind: "image" }).filter((x) => x && /^테두리/.test(x.label || ""));
+  eq("메뉴 - 테두리 네 항목 그대로(없음 · 실선 · 긴 점선 · 점선) · 새 값이면 켜진 것 없음", [m.map((x) => x.label), m.filter((x) => x.on).length], [["테두리 없음", "테두리 실선", "테두리 긴 점선", "테두리 점선"], 0]);
+  const en = read("i18n/en.js");
+  eq("i18n - 테두리 모양 사전", en.includes('"테두리 모양": "Border style"'), true);
+}
 console.log(`${bad ? "실패" : "통과"} ${n - bad}/${n}`);
 if (bad) process.exit(1);

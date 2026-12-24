@@ -1438,6 +1438,8 @@
   const drawLink = (d) => (d && typeof d.link === "string" && NexaShape.canLink(d) ? NexaShape.linkSafe(d.link) : "");
   /** 개체 링크 열기 - 칸 링크와 같은 길(followHref - 주소는 새 창 · #탭!A1 · #A1 · #이름은 그 칸으로) · 거르기는 공용(NexaShape.linkSafe) */
   function openDrawLink(v) { const t = NexaShape.linkSafe(v); if (t) followHref(t); else toast(`열 수 없는 링크 주소: ${v}`); }
+  /** 속성 탭을 열고 링크 칸에 초점(기능 찾기 objLink · 그림 오른쪽 메뉴 '링크…'가 같이 쓴다 - 0.26.65) */
+  function drawLinkFocus() { document.body.classList.remove("noside"); if (window.NexaSheetSide) { NexaSheetSide.showTab("props"); NexaSheetSide.renderProps(true); } NexaShape.linkFocus($("#sp-props")); }
   function attachDrawings() {
     NexaShape.linkClick($("#gridIn"), {  // Ctrl+누르기 = 개체 링크 열기(고르기 · 끌기보다 먼저 · Shift+누르기는 전처럼 여럿 고르기 · 링크 없는 개체는 전과 같다)
       find: (e) => { const im = e.target.closest && e.target.closest("#draws .drw"); return im ? drawLink(drawOf(im.dataset.did)) : ""; },
@@ -3674,7 +3676,7 @@
       NexaShape.lockCommand({ n: lkIds.length, on: lkIds.length > 0 && lkIds.every(drawLocked), run: () => drawLock() }),
       ...NexaShape.lineCommands({ nDash: lkIds.filter((x) => { const d = drawOf(x); return d && d.type === "shape" && !drawLocked(x); }).length, nArrow: lkIds.filter((x) => { const d = drawOf(x); return d && d.type === "shape" && NexaShape.isLine(d) && !drawLocked(x); }).length, run: (w) => { document.body.classList.remove("noside"); if (window.NexaSheetSide) { NexaSheetSide.showTab("props"); NexaSheetSide.renderProps(true); } NexaShape.lineFocus($("#sp-props"), w); } }),  // 선 모양… · 화살촉…(0.26.62 - 세 편집기 같은 id lineDash · arrowHeads)
       ...NexaShape.fxCommands({ nTone: lkIds.filter((x) => { const d = drawOf(x); return d && (d.type || "image") === "image" && !drawLocked(x); }).length, nFx: lkIds.filter((x) => { const d = drawOf(x); return d && ((d.type || "image") === "image" || (d.type === "shape" && NexaShape.canFx(d))) && !drawLocked(x); }).length, run: (w) => { document.body.classList.remove("noside"); if (window.NexaSheetSide) { NexaSheetSide.showTab("props"); NexaSheetSide.renderProps(true); } NexaShape.fxFocus($("#sp-props"), w); } }),  // 그림 톤… · 효과…(0.26.63 - 세 편집기 같은 id picTone · objEffect)
-      NexaShape.linkCommand({ n: lkIds.length === 1 && NexaShape.canLink(drawOf(lkIds[0])) && !drawLocked(lkIds[0]) ? 1 : 0, run: () => { document.body.classList.remove("noside"); if (window.NexaSheetSide) { NexaSheetSide.showTab("props"); NexaSheetSide.renderProps(true); } NexaShape.linkFocus($("#sp-props")); } }),  // 개체 링크…(0.26.61 - 세 편집기 같은 id objLink · 하나 고른 그림 · 도형 · 속성 탭의 링크 칸으로)
+      NexaShape.linkCommand({ n: lkIds.length === 1 && NexaShape.canLink(drawOf(lkIds[0])) && !drawLocked(lkIds[0]) ? 1 : 0, run: () => drawLinkFocus() }),  // 개체 링크…(0.26.61 - 세 편집기 같은 id objLink · 하나 고른 그림 · 도형 · 속성 탭의 링크 칸으로)
       ...NexaShape.flipCommands({ n: lkIds.length && flipIds().length, run: (k) => drawFlip(k) })];  // 뒤집기(0.26.59 - 세 편집기 같은 id flipH · flipV) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개 · 하나만 고르면 흐리게)
   }
   /** 화면 배치 초기화 - ⋯ 더보기 · 기능 찾기가 같이 쓴다(키를 지워 기본값으로 - 빈 값은 기본이 아니라 그 값으로 읽힌다) */
@@ -4532,7 +4534,7 @@
     x: { selMix, shiftAxis, G, sheet, key, parseRef, colHidden, rowHidden, rectOf, colIndex, parseRange, splitTab, rangeName, colName, cellObj, putCell, mutate, renderAll, renderSel, selectRange, selectCell, clampRange, eachCell, toggleOn, toast, openMenu,
       endEdit, startEdit, focusGrid, pasteText, scrollIntoView, growSize, growDraws, viewDims, drawNeed, clone, ED, esc,
       // 패널 속성·기록·변경 탭(sheetside.js)
-      api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, placeParts, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, drawAlign, sheetAlignOpt, drawLock, drawLocked, openDrawLink, drawLinkWhy, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };
+      api, TAB, LS, FMTS, ai: { hl: () => AI.hl, diff: (rid) => AI.diff[rid], load: loadAiDiff, show: showAi, undo: aiUndo }, placeParts, mergeAt, styleOf, defSize, rawText, normSheet, setupVba, place, drawId, drawPick, markDrawings, drawDelete, drawAlign, sheetAlignOpt, drawLock, drawLocked, drawLinkFocus, openDrawLink, drawLinkWhy, assetUrl, inRange, switchTab, save, snapshot, afterChange, setZoomRef: () => Z } };
   // 뒤에 실리는 모듈(sheetx.js · sheetside.js)까지 다 실린 뒤에 시작한다 - 응답이 스크립트보다 먼저 오면 초기화가 중간에 죽었다
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

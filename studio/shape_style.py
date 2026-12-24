@@ -7,7 +7,7 @@
         angle 0 = 왼 → 오 · 90 = 위 → 아래(시계 방향 - PowerPoint a:lin 과 같다) · 색만 적으면 고른 간격 · 정지점 2 ~ 8개
 
 그림 테두리(border) 표기 - 도형 선(line)과 같은 구조(nexa-shape.js bdash · bc · bw · balpha · page-render.js borderCss):
-    {"c": 색?, "w": 굵기 pt(0 < w ≤ 20)?, "dash": "solid" | "dash" | "dot"?}      필드가 없으면 테두리 없음(도형 line 과 반대)
+    {"c": 색?, "w": 굵기 pt(0 < w ≤ 20)?, "dash": DASHES 9가지(solid · dash · dot · sysDash · … - 0.26.65 부터 그림 테두리도)?}      필드가 없으면 테두리 없음(도형 line 과 반대)
 
 그림자(shadow) 표기 - 슬라이드 요소와 같다(render.js shadowCss · export_pptx.apply_shadow · page-render.js shadowCss · nexa-shape.js sh* 칸):
     true | {"blur": px 0~100?, "dx": px -100~100?, "dy": px -100~100?, "color": "#RRGGBB"?, "alpha": 0~1?}
@@ -228,6 +228,16 @@ def tone_xml(o):
     if t == "sepia":
         return '<a:grayscl/><a:duotone><a:srgbClr val="2B1D0E"/><a:srgbClr val="F3E6CF"/></a:duotone>'
     return ""
+
+
+NOTICE = "notice: "  # 내보내기 알림 줄 머리(0.26.65) - export_docx · export_xlsx 가 stdout 에 내고 server.api_post_export 가 응답 warnings 로 모은다(편집기 알림에 덧붙인다 - nexa-export.js)
+
+
+def export_notes(pics):
+    """내보내기에서 그대로 옮기지 못한 그림 서식 알림 글 목록(0.26.65) - pics = 페이지 objects · 시트 drawings(그림 = type image · 시트는 type 없음도).
+    흐림 톤(tone blur)은 DOCX · XLSX 에 넣지 않는다(blip_fx_xml) - 그 수를 알린다. 없으면 []"""
+    n = sum(1 for o in pics or [] if isinstance(o, dict) and o.get("type") in (None, "image") and o.get("tone") == "blur")
+    return [f"흐림 톤 그림 {n}개는 톤 없이 내보냈습니다"] if n else []
 
 
 def blip_fx_xml(o):

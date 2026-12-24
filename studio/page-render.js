@@ -531,10 +531,14 @@
   }
   /** 그림 테두리(border { c, w(pt), dash } - nexa-shape.js · shape_style.check_line 과 같은 표기) → 인라인 CSS 글("" = 없음). 상자 안쪽에 그린다(border-box - 크기가 변하지 않는다).
    *  unit "mm"(페이지 · 1pt = 0.3528mm) | "px"(시트 · 1pt = 96/72px) · 색은 safeColor(토큰 · #RRGGBBAA 의 투명도 그대로 · 기본 #333333) */
+  /** 그림 테두리 선 모양(dash - 슬라이드 LINE_DASHES 와 같은 9가지 · 0.26.65) → CSS border-style. CSS 로 못 그리는 꼴은 가까운 것으로(dot · sysDot = dotted · 그 밖 무늬 = dashed · 모르는 값 = solid - 전과 같다) - 저장값 · DOCX/XLSX prstDash 는 그대로.
+   *  render.js imageBorderCss 와 같은 규칙 */
+  const BORDER_DASHED = ["dash", "sysDash", "dashDot", "lgDash", "lgDashDot", "lgDashDotDot"];
+  const borderStyle = (d) => (d === "dot" || d === "sysDot" ? "dotted" : BORDER_DASHED.includes(d) ? "dashed" : "solid");
   function borderCss(b, ctx = {}, unit = "mm") {
     if (!b || typeof b !== "object") return "";
     const w = typeof b.w === "number" && b.w > 0 ? Math.min(b.w, 20) : 1, len = unit === "px" ? f2(w * 96 / 72) + "px" : f2(w * PT) + "mm";
-    return `box-sizing:border-box;border:${len} ${b.dash === "dash" ? "dashed" : b.dash === "dot" ? "dotted" : "solid"} ${safeColor(b.c, ctx || {}, "#333333")}`;
+    return `box-sizing:border-box;border:${len} ${borderStyle(b.dash)} ${safeColor(b.c, ctx || {}, "#333333")}`;
   }
   /** 그림자(shadow - true | {blur, dx, dy, color, alpha} · px · 세 화면 같은 표기 = shape_style.py · nexa-shape.js) → CSS filter 값("" = 없음).
    *  true = 전부터 쓰던 고정 글 그대로(번짐 6px · 2px, 3px · 검정 30%) · 객체 = 슬라이드 render.js shadowCss 와 같은 수식(drop-shadow(dx dy blur/2 rgba)) · 빠진 키는 기본값.

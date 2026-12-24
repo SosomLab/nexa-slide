@@ -1451,8 +1451,10 @@ def _pic_style(sh, item, theme):
     if isinstance(v, list):
         w = round(int(ln.get("w") or 12700) / 12700, 2)
         b = {"c": v[0], "w": int(w) if w == int(w) else w}
-        if v[2]:
-            b["dash"] = v[2]
+        pd = ln.find(f"{_A}prstDash")
+        full = DASH_FULL.get(pd.get("val")) if pd is not None else None  # 선 모양 9가지 그대로(0.26.65 - 선 · 도형 테두리와 같은 DASH_FULL · dash · sysDot/dot 은 전과 같은 dash · dot)
+        if full:
+            b["dash"] = full
         item["border"] = b
     nv = el.find(f"{_P}nvPicPr/{_P}cNvPr")
     if nv is not None and (nv.get("descr") or "").strip() and not _file_name_alt(nv.get("descr")):
