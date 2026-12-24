@@ -477,7 +477,7 @@
   }
 
   /** 개체 오른쪽 메뉴의 항목(두 화면 같은 순서) - 머리 → 복제 · 지우기 → 순서(맨 앞 · 앞 · 뒤 · 맨 뒤) → 채움 → 선(그림은 테두리) → 회전 · 그림자 → a.extra(화면 고유) → 속성…
-   *   a = { title · kind: "shape" | "image"(채움·선 없음 - 그림이면 테두리 없음 · 실선 · 긴 점선 · 점선) · rotate: false 면 회전 없음 · shadow: 그림자 항목(기본 = rotate 와 같다 - 회전 없이 그림자만이면 rotate false · shadow true) · set(fn) 저장(fn(개체) → 새 개체) · dup() · del() · order(front | fwd | bwd | back) · extra: [항목…] · props() · unit: 선 굵기 단위 이름(기본 pt) · locked: true 면 모양·순서 항목을 끈다 } */
+   *   a = { title · kind: "shape" | "image"(채움·선 없음 - 그림이면 테두리 없음 + 선 모양 8 = 속성 칸 단추와 같은 9가지 · 0.26.67) · rotate: false 면 회전 없음 · shadow: 그림자 항목(기본 = rotate 와 같다 - 회전 없이 그림자만이면 rotate false · shadow true) · set(fn) 저장(fn(개체) → 새 개체) · dup() · del() · order(front | fwd | bwd | back) · extra: [항목…] · props() · unit: 선 굵기 단위 이름(기본 pt) · locked: true 면 모양·순서 항목을 끈다 } */
   /*   o.fillOther = 공용 모형으로 못 옮긴 채움(그라데이션 등)이 있다 - '채움 없음'에 ✓ 를 치지 않는다 */
   function menu(o, a) {
     const lined = isLine(o), shape = a.kind !== "image", ln = lineOf(o), it = [], set = (k, v) => () => a.set((x) => apply(x, k, v)), u = a.unit || "pt";  // unit = 선 굵기 단위 이름(슬라이드는 px)
@@ -496,8 +496,9 @@
         { label: `선 가늘게 (0.5${u})`, on: !!ln && ln.w === 0.5, act: set("lw", 0.5) }, { label: `선 보통 (1${u})`, on: !!ln && (ln.w === undefined || ln.w === 1), act: set("lw", 1) }, { label: `선 굵게 (2${u})`, on: !!ln && ln.w === 2, act: set("lw", 2) });
     }
     if (!shape && canBorder(o) && o.effect !== "frame") {  // 액자 그림은 테두리 항목 없음(0.26.63 - 액자가 이긴다 · 페이지 · 시트도 슬라이드와 같게) · 그림 테두리(페이지 그림 개체 · 시트 그림 · 슬라이드 그림 - 슬라이드 toShape 가 그림이면 shape 를 빼고 넘긴다 · 액자 그림은 빼지 않아 여기 오지 않는다)
-      const bd = borderOf(o), bk = bd ? bd.dash || "solid" : "none";
-      it.push("-", ...[["none", "테두리 없음"], ["solid", "테두리 실선"], ["dash", "테두리 긴 점선"], ["dot", "테두리 점선"]].map(([v, l]) => ({ label: l, on: bk === v, act: set("bdash", v) })));
+      // 테두리 모양 = 속성 칸 단추(dashRow key bdash)와 같은 값 · 같은 낱말(없음 + DASH_LIST 8 = 9가지 · 0.26.67) · 앞 그림 = dashIcon · sysDot 은 점선이 켜진다(dashRow 와 같다)
+      const bd = borderOf(o), bk = !bd ? "none" : bd.dash === "sysDot" ? "dot" : bd.dash || "solid";
+      it.push("-", ...[["none", "없음"], ...DASH_LIST].map(([v, l]) => ({ svg: dashIcon(v), label: "테두리 " + l, on: bk === v, act: set("bdash", v) })));
     }
     const rotOn = a.rotate !== false && !lined, shOn = (a.shadow === undefined ? a.rotate !== false : !!a.shadow) && !lined;
     if (rotOn) { const now = +o.rot || 0; it.push("-", ...rotItems(now, (r) => set("rot", r)(), (d) => set("rot", now + d)(), a.flip === false ? null : { h: !!o.flipH, v: !!o.flipV, act: (k) => set("flip" + k, "toggle")() })); }  // 뒤집기 = 고른 것마다 제자리에서(a.set 이 고른 것 모두에)

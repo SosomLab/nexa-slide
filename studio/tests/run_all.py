@@ -182,6 +182,8 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("xlsxlinestyle", [sys.executable, "xlsx_line_style_test.py"], "시트 선 모양 · 화살촉 XLSX(0.26.62) - 연결선 a:ln prstDash + headEnd/tailEnd type · w · len · 닫힌 도형 테두리 prstDash 같은 이름 · 옛 꼴 a:ln 글 그대로(Office 없음)", False),
     ("xlsxobjlink", [sys.executable, "xlsx_obj_link_test.py"], "시트 개체 링크 XLSX(0.26.61) - 그림 · 도형 xdr:cNvPr a:hlinkClick + drawing 관계(주소 External · #탭!A1) · 링크 없으면 전과 같은 글 · 가져오기 _pic_link(Office 없음)", False),
     ("nooffice", [sys.executable, "no_office_test.py"], "NEXA_SLIDE_NO_OFFICE=1 - XLSX 가져오기가 Excel(COM)을 띄우지 않고 파일 안 그림 길로(5fcd3ff · 안전장치 = 가짜 which)", False),
+    ("xlsxshapeimp", [sys.executable, "xlsx_shape_import_test.py"], "XLSX 도형 · 선 가져오기(0.26.68) - Excel 이 없을 때 xdr:sp · xdr:cxnSp → 시트 벡터 도형(sheet_import._sp_drawing · 모양 다섯 · radius · 회전 · 뒤집기 · 선 flip 네 조합 · 화살촉 · 선 모양 9 · 채움 테마/색 변형/style/그라데이션 · 그림자 · 효과 · 링크 · 글 · 근사 · 건너뜀) · _import_pictures 메모리 zip · XlsxWriter 메모리 왕복 · validate(Office · 임시 폴더 없음)", False),
+    ("xlsxshapert", [sys.executable, "xlsx_shape_roundtrip_test.py"], "XLSX 도형 · 선 왕복(0.26.68) - export_xlsx → NEXA_SLIDE_NO_OFFICE=1 to_doc 로 다시 가져오면 닫힌 도형 · 글 상자 · 선 · 화살표가 벡터 도형으로 · 그림 이름 그대로 · validate(안전장치 = 가짜 which · tmpfiles)", False),
     ("fetch", [sys.executable, "fetch_asset_test.py"], "공개 웹 파일 가져오기(fetch_asset, 엔진 요청 #17) - https·공인 주소만·리다이렉트 재검사·크기·assets/·fonts/ 만·내용 검사·--force 백업·--brand·웹 검색 허용 세션만(인터넷 접속 없음)", False),
     ("runs", [sys.executable, "runs_test.py"], "인라인 강조 겹치기(runs) - Python·render.js 같은 결과", False),
     ("effect", [sys.executable, "effect_test.py"], "그림 프레임 효과(effect·effectLevel) - PPTX XML(softEdge·glow·roundRect·ellipse·테두리)·render.js CSS", False),

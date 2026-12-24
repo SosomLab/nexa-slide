@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """내보내기 알림(0.26.65) 시험 - 흐림 톤(tone blur) 그림은 DOCX · XLSX 에 톤 없이 나간다 → 그 수를 알린다.
 보는 것: shape_style.export_notes(페이지 objects · 시트 drawings - 그림만 · 수) · export_docx · export_xlsx main 이 'notice: …' 줄을 낸다(원문) ·
-  server.export_warnings(로그 → {"warnings": […]} | {} - 원문에서 함수만 떼어 돌린다 · 서버를 띄우지 않는다) · DOCX · XLSX 응답에 붙는다(원문).
+  server.export_warnings(로그 → {"warnings": […]} | {} - 원문에서 함수만 떼어 돌린다 · 서버를 띄우지 않는다) · DOCX · XLSX · 페이지 PDF(Word 변환 - 중간 DOCX 로그) 응답에 붙는다(원문 · 0.26.67).
 서버 · Office · 임시 폴더 없음.
   python studio/tests/export_notice_test.py"""
 import ast
@@ -52,7 +52,16 @@ got = [W(log), W("xlsx: D:/out/s.xlsx"), W(""), W(None), len(W("\n".join(["notic
 check("export_warnings - 줄 머리 'notice: ' 만 · 앞뒤 공백 뗌 · 없으면 {}(전과 같은 응답) · 20개까지",
       got == [{"warnings": ["흐림 톤 그림 2개는 톤 없이 내보냈습니다", "둘째"]}, {}, {}, {}, 20], got)
 check("server - DOCX(PDF 아닌) · XLSX 성공 응답에 **export_warnings(log) · PPTX · CSV 응답은 그대로",
-      '"name": export_name(i, ".docx"), **export_warnings(log)})' in sv and '"macros": f.suffix == ".xlsm", **export_warnings(log)})' in sv and sv.count("**export_warnings(log)") == 2)
+      '"name": export_name(i, ".docx"), **export_warnings(log)})' in sv and '"macros": f.suffix == ".xlsm", **export_warnings(log)})' in sv and sv.count("**export_warnings(log)") == 3)
+# ---- 4. 페이지 PDF(Word 변환) 응답도 중간 DOCX 로그의 알림을 싣는다(0.26.67) - 브라우저 인쇄는 편집 화면 그대로(흐림이 보인다)라 싣지 않는다
+pdf_at = sv.index('if (q.get("pdf") or ["0"])[0] != "1":')
+word_at = sv.index('"method": "word"', pdf_at)
+brw_at = sv.index('"pages": None})', word_at)  # 다음 길(브라우저 인쇄) 성공 응답의 끝
+seg = sv[pdf_at:word_at]
+check("server - PDF Word 응답에 **export_warnings(log)(중간 DOCX 로그 · log 를 다시 쓰지 않음 - Word 로그는 log2) · 브라우저 인쇄 응답에는 없음",
+      '"method": "word", "pages": int(m.group(1)) if m else None, **export_warnings(log)})' in sv
+      and "code, log =" not in seg and "code, log2 = run(" in seg
+      and "export_warnings" not in sv[sv.rindex("\n", 0, brw_at):brw_at], seg[-200:])
 
 print(f"\n{'실패 ' + str(len(fails)) if fails else '통과'} {n - len(fails)}/{n}")
 sys.exit(1 if fails else 0)

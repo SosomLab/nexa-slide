@@ -143,6 +143,7 @@ class Reader:
         self._sect_ends = []           # 본문 안에서 끝난 구역들 [(그때까지의 블록 수, sectPr)]
         self.objects = []              # 떠 있는 도형·글 상자 → 개체(매인 문단 id 는 _para 가 채운다)
         self.rels = self._rels("word/_rels/document.xml.rels")
+        self.scheme = self._theme_colors()  # 테마 색 표(그림 테두리의 schemeClr 를 푼다 - 0.26.67 · 없으면 {})
         self.styles = self._styles()
         self.nums = self._numbering()
         self.cm_tid, self.cm_threads = self._comments()  # Word 댓글 id → 스레드 id · 스레드 목록(없으면 {} · [])
@@ -202,6 +203,20 @@ class Reader:
     def _rels(self, name):
         x = self._xml(name)
         return {} if x is None else {r.get("Id"): (r.get("Target"), r.get("TargetMode") == "External") for r in x.findall(PR + "Relationship")}
+
+    def _theme_colors(self):
+        """문서 테마의 색 표 - 문서 관계(document.xml.rels)의 theme 대상(보통 word/theme/theme1.xml · 없으면 그 이름) → shape_style.theme_colors(시트 XLSX 와 같은 표).
+        테마가 없거나 읽지 못하면 {}(전과 같다 - 테마 색 테두리는 버리고 센다)."""
+        x, part = self._xml("word/_rels/document.xml.rels"), "word/theme/theme1.xml"
+        for r in ([] if x is None else x.findall(PR + "Relationship")):
+            t = r.get("Target") or ""
+            if (r.get("Type") or "").endswith("/theme") and t and r.get("TargetMode") != "External":
+                part = t.lstrip("/") if t.startswith("/") else "word/" + t
+                break
+        try:
+            return shape_style.theme_colors(self.z.read(part).decode("utf-8", "replace"))
+        except KeyError:
+            return {}
 
     def _styles(self):
         """스타일 id → {level: 제목 수준(1~3) | None, title: 문서 제목인가, size, bold, list} - 제목 판단과 '스타일과 다른 서식' 가리기에 쓴다."""
@@ -920,9 +935,10 @@ class Reader:
         if crop:
             o["crop"] = crop
         o.update(shape_style.fx_of_pic(an, w * 96 / 25.4, h * 96 / 25.4))  # 효과(모양 · 부드러운 가장자리 · 빛 - 0.26.63) · 톤(a:blip 의 a:grayscl · a:lum · a:duotone) - 크기 = 내보내기와 같은 개체 mm → px(96dpi)
-        # 테두리(pic:spPr 의 a:ln → border {c, w pt, dash} - 0.26.66 · 내보내기 shape_style.line_xml 의 역 · 시트 XLSX 그림과 같은 함수). 테마 색 · 그라데이션 선은 옮기지 않고 센다(lost pic_border)
+        # 테두리(pic:spPr 의 a:ln → border {c, w pt, dash} - 0.26.66 · 내보내기 shape_style.line_xml 의 역 · 시트 XLSX 그림과 같은 함수).
+        #   테마 색은 문서 테마 표(self.scheme - 0.26.67)로 푼다 · 색 변형(lumMod 등)이 붙은 테마 색 · 테마가 없는 테마 색 · 그라데이션 선은 옮기지 않고 센다(lost pic_border)
         miss = []
-        bd = shape_style.border_from_ln(an.find(f".//{PIC}spPr/{A}ln"), lost=miss)
+        bd = shape_style.border_from_ln(an.find(f".//{PIC}spPr/{A}ln"), self.scheme, miss)
         if bd:
             o["border"] = bd
         elif miss:

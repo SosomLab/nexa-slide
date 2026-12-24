@@ -2,7 +2,7 @@
 """시트 선 모양 · 화살촉 XLSX(0.26.62) - 도형 line.dash 9가지 · 선 · 화살표 arrowStart · arrowEnd {type, size}(슬라이드 · 페이지와 같은 필드).
 보는 것: 선 · 화살표(xdr:cxnSp) a:ln = a:prstDash 같은 이름 + a:headEnd / a:tailEnd type · w · len(PPTX · 페이지 DOCX 와 같은 꼴) ·
   닫힌 도형(글 상자 xdr:sp)의 테두리 a:prstDash = 같은 이름(XlsxWriter dash_type 을 거쳐) ·
-  화살촉 · 새 선 모양이 없는 문서는 전과 같은 a:ln 글(0.26.61 출력을 고정한 글). 시트 XLSX 가져오기는 선을 옮기지 않는다(sheet_import - 그림으로) - 왕복 없음.
+  화살촉 · 새 선 모양이 없는 문서는 전과 같은 a:ln 글(0.26.61 출력을 고정한 글). 시트 XLSX 가져오기는 Excel 이 없을 때(NEXA_SLIDE_NO_OFFICE 포함) 선 · 화살표를 벡터 도형으로 되읽는다(0.26.68 - 왕복은 xlsx_shape_roundtrip_test · Excel 이 있으면 그림으로).
   작업 공간 · 임시 폴더(tmpfiles)를 쓴다 - 서버 · Office 없음. 순수 검사는 line_style_test.py.
   python studio/tests/xlsx_line_style_test.py"""
 import os
