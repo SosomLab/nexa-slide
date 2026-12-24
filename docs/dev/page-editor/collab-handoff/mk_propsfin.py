@@ -116,7 +116,8 @@ const WOK=(L,u)=>L.length===1&&J(L[0])===J([u,'_blank','noopener']);
 const LKV=(o)=>o?(('link' in o)?o.link:'-'):null;
 const DV=['none','solid','dash','dot','sysDash','dashDot','lgDash','lgDashDot','lgDashDotDot'], DT=['없음','실선','파선','점선','짧은 파선','파선-점선','긴 파선','긴 파선-점선','긴 파선-점선-점선'];
 const STY={none:'none',solid:'solid',dot:'dotted',sysDot:'dotted'}; const STYOF=(v)=>STY[v]||'dashed';
-const BD4=['테두리 없음','테두리 실선','테두리 긴 점선','테두리 점선'];
+const BD9=DT.map(x=>'테두리 '+x);
+const MB=(l)=>qa('.menu button').find(x=>lab(x)===l); const MON=()=>qa('.menu button').filter(x=>/^✓ /.test(x.textContent)).map(lab); const MBI=()=>BD9.map(l=>{ const b=MB(l); return !!b&&!!b.querySelector('svg.nx-dash-i'); });
 const W2='흐림 톤 그림 2개는 톤 없이 내보냈습니다', W2E='2 picture(s) with the blur tone were exported without the tone';
 """
 # 테두리 · 링크 · 내보내기 판정(편집기 도우미 HOST · REF · RAW · BEL · DL · PICK · CTX · UNDO 를 쓴다 - 편집기 머리 뒤에 붙인다)
@@ -242,8 +243,18 @@ r.o0=await OPENM('LK0'); r.L0=MT(); await closeAll();
 return (r.o&&T4(r.L)===LKL&&LKS(r.L).length===1&&r.c&&WOK(r.wo,'https://locked.example.com')&&r.l==='https://locked.example.com'&&r.lk===true
  &&r.o0&&LKS(r.L0).length===0&&J(r.L0.slice(-2))===J(['-','속성…']))||J({...r,L:r.L&&r.L.slice(-6),L0:r.L0&&r.L0.slice(-6)});"""
 
-M_IMAGE = r"""const ok=await OPENM('G1'); const L=MT(); await closeAll(); const bd=BD4.map(x=>L&&L.includes(x));
-return (ok&&T4(L)===NOL&&bd.every(Boolean))||J({ok,bd,L:L&&L.slice(-10)});"""
+M_IMAGE = r"""const ok=await OPENM('G1'); const L=MT(); const on=MON().filter(x=>/^테두리/.test(x)), si=MBI(); await closeAll(); const bd=BD9.map(x=>L&&L.includes(x)); const old=!!L&&L.includes('테두리 긴 점선');
+const i0=L?L.indexOf(BD9[0]):-1, seq=i0>=0&&J(L.slice(i0,i0+9))===J(BD9);
+return (ok&&T4(L)===NOL&&bd.every(Boolean)&&seq&&!old&&si.every(Boolean)&&J(on)===J(['테두리 없음']))||J({ok,bd,seq,old,si,on,L:L&&L.slice(-16)});"""
+
+M_BD9 = r"""const r={};
+r.o1=await OPENM('GS'); r.gs=MON().filter(x=>/^테두리/.test(x)); await closeAll();
+r.o2=await OPENM('GLK'); const L=MT()||[]; r.lk=BD9.map(x=>L.includes(x+'(dis)')); r.lkon=MON().filter(x=>/^테두리/.test(x)); await closeAll();
+await PICK('G1'); const j0=J(RAW('G1'));
+r.o3=await CTX('G1'); r.c=MCLICK('테두리 긴 파선'); await w(450); await REF(); r.d=BDV('G1'); r.on=BON(); r.s=BST('G1');
+r.o4=await CTX('G1'); r.mon=MON().filter(x=>/^테두리/.test(x)); await closeAll();
+r.back=await BACKTO('G1',j0); await closeAll();
+return (r.o1&&J(r.gs)===J(['테두리 점선'])&&r.o2&&r.lk.every(Boolean)&&J(r.lkon)===J(['테두리 긴 파선'])&&r.o3&&r.c&&r.d==='lgDash'&&J(r.on)===J(['lgDash'])&&r.s==='dashed'&&r.o4&&J(r.mon)===J(['테두리 긴 파선'])&&r.back)||J(r);"""
 
 M_NONE = {
     "slide": r"""const r={}; r.o1=await OPENM('LN'); r.ln=LKS(MT()); r.lt=J((MT()||[]).slice(-2)); await closeAll();
@@ -328,7 +339,8 @@ def ed_steps(a):
         step(a, "①-5 R2 메뉴 '링크 지우기' → 메뉴 닫힘 · link 키 없음 · 화면 data-link 없음 · 다시 메뉴 = '링크…' 만 → 실행 취소 한 번 → 링크 · data-link 되돌아옴", M_CLEAR, pre=P_("R2")),
         step(a, "①-6 잠긴 LK(링크) → 메뉴 끝 4 = '-' · '링크 열기'(켜짐) · '-' · '속성…' → 누름 → window.open(잠긴 개체 주소) · 값 그대로 / 잠긴 LK0(링크 없음) → 링크 항목 없음", M_LOCK, pre=P_("LK")),
         step(a, M_NONE_NAME[a], M_NONE[a], pre=r"""return true;"""),
-        step(a, "①-7 그림 G1 메뉴 → 끝 4 = '-' · '링크…' · '-' · '속성…' · 테두리 네 항목 그대로(테두리 없음 · 실선 · 긴 점선 · 점선)", M_IMAGE, pre=P_("G1")),
+        step(a, "①-7 그림 G1 메뉴 → 끝 4 = '-' · '링크…' · '-' · '속성…' · 테두리 9항목(테두리 없음 · 실선 · 파선 · 점선 · 짧은 파선 · 파선-점선 · 긴 파선 · 긴 파선-점선 · 긴 파선-점선-점선 · 차례대로 · 옛 '테두리 긴 점선' 없음) · 항목마다 svg.nx-dash-i · ✓ = 테두리 없음", M_IMAGE, pre=P_("G1")),
+        step(a, "①-8 메뉴 테두리 - GS(sysDot) ✓ = '테두리 점선' · 잠긴 GLK 9항목 모두 꺼짐 · ✓ 긴 파선 / G1 메뉴 '테두리 긴 파선' → border.dash lgDash · 속성 칸 [data-ns=bdash].on = lgDash · dashed · 다시 메뉴 ✓ 긴 파선 → 실행 취소로 처음", M_BD9, pre=P_("G1")),
         step(a, f"②-1 G1(테두리 없음) 테두리 칸 = <label>테두리</label> + .nx-dash[role=group][aria-label=테두리 모양] · 단추 9(data-ns=bdash · none · solid · dash · dot · sysDash · dashDot · lgDash · lgDashDot · lgDashDotDot) · "
                 f"풍선말 · aria-label 없음 · 실선 · 파선 · 점선 · 짧은 파선 · 파선-점선 · 긴 파선 · 긴 파선-점선 · 긴 파선-점선-점선 · 8개 svg · 처음 켜짐 없음 → 하나씩 → border.dash(solid = 키 없음) · 켜짐 하나(.on + aria-pressed) · "
                 f"화면 {bel} border-style(solid · dashed · dotted) → 없음 → border 삭제 · none → 처음 JSON", B_ALL, pre=P_("G1")),
