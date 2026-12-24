@@ -1577,8 +1577,13 @@ class H(BaseHTTPRequestHandler):
                 _keep_base(i, v, json.loads(data.decode("utf-8")))
             except ValueError:
                 pass
+        z = self._gz(data, "application/json")  # 다른 JSON 응답(send_json)과 같은 압축 - 풀면 파일 바이트 그대로(0.26.74)
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if z is not None:
+            data = z
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Deck-Version", v)
