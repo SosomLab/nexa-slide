@@ -946,7 +946,7 @@
   );
   // ---- 시트 XLSX 충실도(feat/sheet-xlsx-fidelity) - 칸 링크 · 정렬 · 탭 · 무늬 · 유효성 · 페이지 설정 · 보호 · 그룹
   Object.assign(en.dict, {
-    "링크…": "Link…", "링크 고치기…": "Edit link…", "보일 글": "Text to display", "Ctrl+클릭 = 링크로 이동": "Ctrl+click = follow the link",
+    "링크…": "Link…", "속성…": "Properties…", "링크 고치기…": "Edit link…", "보일 글": "Text to display", "Ctrl+클릭 = 링크로 이동": "Ctrl+click = follow the link",
     "링크 주소 - https://… · mailto:… · #탭!A1 · #A1 · #이름 (비우면 링크를 지웁니다)": "Link address - https://… · mailto:… · #Sheet!A1 · #A1 · #name (empty removes the link)",
     "균등 분할": "Distributed", "들여쓰기": "Indent", "글 회전": "Text rotation", "세로 쌓기": "Stacked", "셀에 맞춤": "Shrink to fit", "도 - 위로 + · 아래로 −": "degrees - up + · down −",
     "첨자": "Script", "위 첨자": "Superscript", "아래 첨자": "Subscript",
@@ -1111,4 +1111,11 @@
   });
   // ---- PG-232 가져오기 한도 밖 칸을 참조하는 수식 칸의 풍선말(sheet.js FAR_TIP)
   Object.assign(en.dict, { "한도 밖 칸을 참조 - 가져온 값 표시 중 · 제한 없이 다시 가져오면 풀림": "Refers to cells beyond the import limit - showing the imported value · re-import without the limit to recalculate" });
+  // ---- 0.26.65 개체 오른쪽 메뉴 링크 항목(nexa-shape.js linkItems - 링크… 와 링크 지우기 는 위 사전에 있다)
+  Object.assign(en.dict, { "링크 열기": "Open link" });
+  // ---- 0.26.65 그림 테두리 선 모양(공용 dashRow 의 묶음 이름 - 단추 풍선말은 0.26.62 선 모양 이름 그대로)
+  Object.assign(en.dict, { "테두리 모양": "Border style" });
+  // ---- 0.26.65 내보내기 알림 - 흐림 톤 그림(DOCX · XLSX 에 톤 없이 · shape_style.export_notes → 응답 warnings → nexa-export.js 가 끝 알림 뒤에 ' - ' 로)
+  en.patterns.push([/^내보냈습니다: (.+) - 흐림 톤 그림 (\d+)개는 톤 없이 내보냈습니다$/, "Exported: $1 - $2 picture(s) with the blur tone were exported without the tone", "whole"]);  // 파일 이름(사용자 글)이 든 끝 알림 - 조각 번역보다 먼저
+  en.patterns.push([/^흐림 톤 그림 (\d+)개는 톤 없이 내보냈습니다$/, "$1 picture(s) with the blur tone were exported without the tone"]);
 })();

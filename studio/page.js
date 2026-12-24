@@ -2827,6 +2827,7 @@
       set: (fn) => changeObj(id, fn), dup: () => { const made = dupObjs([id]); if (made[0]) pickObj(made[0]); }, del: o.locked ? null : () => changeObj(id, () => null), order: (how) => objOrder(id, how), align: NexaShape.alignMenu(pageAlignOpt(id)),
       locked: !!o.locked, lock: () => objLock(id),  // 잠금 / 잠금 풀기(0.26.58 - 잠기면 바꾸는 항목은 꺼진다 · 복제 · 잠금 풀기는 된다)
       props: () => { document.body.classList.remove("noside"); const tab = $("#sideTabs [data-stab=props]"); if (tab) tab.click(); },
+      link: NexaShape.canLink(o) && !(o.link && typeof o.link === "object") ? { v: o.link, focus: () => objLinkFocus(), open: (v) => openObjLink(v), clear: () => changeObj(id, (x) => NexaShape.setLink(x, "") || x) } : null,  // 링크… · 링크 열기 · 링크 지우기(0.26.65 - 그림 · 도형 · 글 상자 · 선 뺌 · 잠기면 열기만)
     };
     const moves = [{ label: "글 뒤로", on: o.z === "behind", act: () => set({ z: o.z === "behind" ? undefined : "behind" }) }, { label: "문단을 따라 움직임(문단 기준)", on: o.rel === "para", act: toRel }];
     if (o.type === "image") {  // 떠 있는 그림 - 채움·선·글은 없다
@@ -2912,6 +2913,8 @@
   }
   /** 개체 링크 열기(0.26.61) - 주소는 새 창(noopener) · #책갈피 · #제목 문단 id 는 그 자리로(글자 링크 Ctrl+클릭과 같은 goRef) · 못 쓰는 값은 알림 */
   function openObjLink(v) { if (!NexaShape.linkOpen(v, (to) => goRef(to))) toast(`열 수 없는 링크: ${v}`); }
+  /** 속성 탭을 열고 링크 칸에 초점(기능 찾기 objLink · 개체 오른쪽 메뉴 '링크…'가 같이 쓴다 - 0.26.65) */
+  function objLinkFocus() { document.body.classList.remove("noside"); const tab = $("#sideTabs [data-stab=props]"); if (tab) tab.click(); renderProps(true); NexaShape.linkFocus($("#sp-props")); }
   function bindObjects() {
     for (const layer of [$("#objs"), $("#objsBack")]) {
       NexaShape.linkClick(layer, {  // Ctrl+누르기 = 개체 링크 열기(고르기 · 끌기보다 먼저 · Shift+누르기는 전처럼 여럿 고르기) - 글 상자 안의 글자 링크 · 상호 참조 · 손잡이 · 고치는 중인 글은 그쪽 몫
@@ -3654,7 +3657,7 @@
       NexaShape.lockCommand({ n: lkIds.length, on: !!S.obj && objLocked(S.obj), run: () => objLock(S.obj) }),
       ...NexaShape.lineCommands({ nDash: lkIds.filter((x) => { const o = objAt(x); return o && o.type !== "image" && !!o.shape && !objLocked(x); }).length, nArrow: lkIds.filter((x) => { const o = objAt(x); return o && NexaShape.isLine(o) && !objLocked(x); }).length, run: (w) => { document.body.classList.remove("noside"); const tab = $("#sideTabs [data-stab=props]"); if (tab) tab.click(); renderProps(true); NexaShape.lineFocus($("#sp-props"), w); } }),  // 선 모양… · 화살촉…(0.26.62 - 세 편집기 같은 id lineDash · arrowHeads)
       ...NexaShape.fxCommands({ nTone: lkIds.filter((x) => { const o = objAt(x); return o && o.type === "image" && !objLocked(x); }).length, nFx: lkIds.filter((x) => { const o = objAt(x); return o && (o.type === "image" || NexaShape.canFx(o)) && !objLocked(x); }).length, run: (w) => { document.body.classList.remove("noside"); const tab = $("#sideTabs [data-stab=props]"); if (tab) tab.click(); renderProps(true); NexaShape.fxFocus($("#sp-props"), w); } }),  // 그림 톤… · 효과…(0.26.63 - 세 편집기 같은 id picTone · objEffect)
-      NexaShape.linkCommand({ n: S.obj && NexaShape.canLink(objAt(S.obj)) && !objLocked(S.obj) ? 1 : 0, run: () => { document.body.classList.remove("noside"); const tab = $("#sideTabs [data-stab=props]"); if (tab) tab.click(); renderProps(true); NexaShape.linkFocus($("#sp-props")); } }),  // 개체 링크…(0.26.61 - 세 편집기 같은 id objLink · 속성 탭의 링크 칸으로)
+      NexaShape.linkCommand({ n: S.obj && NexaShape.canLink(objAt(S.obj)) && !objLocked(S.obj) ? 1 : 0, run: () => objLinkFocus() }),  // 개체 링크…(0.26.61 - 세 편집기 같은 id objLink · 속성 탭의 링크 칸으로)
       ...NexaShape.flipCommands({ n: flIds.length, run: (k) => changeObjs(flIds, (x) => NexaShape.apply(x, "flip" + k, "toggle")) })];  // 뒤집기(0.26.59 - 고른 것마다 제자리에서 · 세 편집기 같은 id flipH · flipV) · 잠금 / 잠금 풀기(0.26.58 - 세 편집기 같은 이름 · id lock)  // 맞춤: 왼쪽 … 세로 간격 같게(0.26.57 - 세 편집기 같은 8개)
   }
   /** 화면 배치 초기화 - ⋯ 더보기 · 기능 찾기가 같이 쓴다 */

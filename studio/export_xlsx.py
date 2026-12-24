@@ -1420,10 +1420,13 @@ def main():
     if not safe_id(a.id):
         sys.exit(f"쓸 수 없는 id: {a.id}")
     try:
-        out = export(load_deck(a.id), Path(a.out) if a.out else OUT / f"{a.id}.xlsx", macros=not a.no_macros)
+        doc = load_deck(a.id)
+        out = export(doc, Path(a.out) if a.out else OUT / f"{a.id}.xlsx", macros=not a.no_macros)
     except (OSError, ValueError) as e:
         sys.exit(str(e))
     print(f"{out.suffix[1:]}: {out}")
+    for m in shape_style.export_notes([d for t in doc.get("sheets") or [] if isinstance(t, dict) for d in t.get("drawings") or []]):  # 그대로 옮기지 못한 것(흐림 톤 그림 - 0.26.65) - 서버가 응답 warnings 로
+        print(shape_style.NOTICE + m)
 
 
 if __name__ == "__main__":

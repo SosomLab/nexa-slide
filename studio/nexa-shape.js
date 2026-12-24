@@ -10,7 +10,7 @@
 //       모두 기본값으로 돌아가면 true) - 세 화면 같은 표기(슬라이드 render.js · page-render.js shadowCss · shape_style.py check_shadow · shadow_xml)
 //       화살 머리 key = head(none | start | end | both - 화살표(shape arrow)만 · end = 키 삭제(키 없음 = end) · 모르는 값 · 선 · 다른 도형 · 그림은 그대로) - 슬라이드 화살표와 같은 표기
 //         (render.js lineSvg · page-render.js objectSvg · shape_style.check_head) · 칸 이름 head(선 칸 뒤 · 화살표일 때만 - 슬라이드는 자체 머리 칸이라 no 로 뺀다 · 메뉴에는 없다)
-//       그림 테두리 key = bdash · bc · bw · balpha(도형의 dash · lc · lw · lalpha 와 같은 규칙 - 페이지 그림 개체 · 시트 그림)
+//       그림 테두리 key = bdash · bc · bw · balpha(도형의 dash · lc · lw · lalpha 와 같은 규칙 - 페이지 그림 개체 · 시트 그림 · bdash 값 = none | DASH_PAT 9가지 - 0.26.65)
 //       효과 key = effect(그림 "" 없음 | round | circle | softEdge | frame | glow · 닫힌 도형 "" | glow | softEdge - 0.26.63 · 없음이면 효과 필드 모두 삭제 · circle 은 effectLevel 삭제) ·
 //         effectLevel(1 · 2 · 3 - 원 밖) · effectColor(빛 색 #RRGGBB · "" = 기본) · frameColor(액자 색) · frameWidth(액자 굵기 pt → 저장 px)
 //         - 슬라이드와 같은 표기 · 같은 값(render.js effectCss · page-render.js effectCss · shapeFx · shape_style.py) · 칸 이름 effect(그림 = 그림자 칸 뒤 · 도형 = 그림자 칸 뒤 · 공용 effectRow)
@@ -30,7 +30,7 @@
 //   NexaShape.alignRow(opt) · alignMenu(opt) · alignCommands(opt) · alignIcon(how) · alignTo(ed) → 맞춤 6 + 간격 같게 2(속성 패널 · 메뉴 '맞춤 ›' · 기능 찾기 - 0.26.57 · 계산은 NexaObjects.alignPlan)
 //   NexaShape.lockBtn(on, opt) · lockPanel(host, on) · lockItem · lockExtra · lockCommand → 개체 잠금(locked: true - 패널 머리 자물쇠 · 칸 끄기 · 메뉴 '잠금 / 잠금 풀기' · 기능 찾기 - 0.26.58)
 //   NexaShape.rotRow(o, opt) · flipIcon(k) · flipItems(f) · flipCommands(opt) · rotItems(now, abs, rel, flip) → 회전 · 뒤집기 한 줄(회전(°) + 좌우 ⇋ · 상하 ⇅ 단추 · 메뉴 회전 묶음 · 기능 찾기 - 0.26.59 · 필드 flipH · flipV = 슬라이드와 같다)
-//   NexaShape.linkRow(o, opt) · bindLink(host, a) · linkSafe(v) · setLink(o, v) · linkOpen(v, go) · linkClick(layer, a) · linkCommand(opt) → 개체 링크(필드 link - 주소 · #문서 안 · 거르기 · Ctrl+클릭 · 기능 찾기 objLink - 0.26.61)
+//   NexaShape.linkRow(o, opt) · bindLink(host, a) · linkSafe(v) · setLink(o, v) · linkOpen(v, go) · linkClick(layer, a) · linkCommand(opt) → 개체 링크(필드 link - 주소 · #문서 안 · 거르기 · Ctrl+클릭 · 기능 찾기 objLink - 0.26.61) · linkItems(l, locked) = 개체 메뉴 링크 항목(menu 의 a.link - 0.26.65)
 //   NexaShape.dashRow(o, opt) · arrowRow(o, opt) · arrowOf(o, end) · swapEnds(o) · lineFocus(host, which) · lineCommands(opt) → 선 모양 9가지 · 화살촉(시작 · 끝 종류 6 · 크기 3) 그림 단추(0.26.62 -
 //       apply key dash = DASH_PAT 이름 · key "arrowStart.type" | "arrowStart.size" | "arrowEnd.type" | "arrowEnd.size" = setArrow · 필드 arrowStart · arrowEnd {type, size} = 슬라이드와 같다 · 기능 찾기 lineDash · arrowHeads)
 //   NexaShape.lwPt(px) · lwPx(pt, old) → 선 굵기 px ↔ pt(슬라이드 저장 px · 패널 pt - 같은 pt 를 다시 고르면 old 그대로) · seriesRow · seriesColors → 차트 '계열 색' 칸 · colors 배열(0.26.58)
@@ -295,7 +295,7 @@
       if (key === "bdash" && value === "none") { if (!bd) return o; delete y.border; return y; }
       if (!bd && key !== "bdash") return o;
       const b = { ...(bd || { w: 1 }) };
-      if (key === "bdash") { if (value === "solid") delete b.dash; else if (value === "dash" || value === "dot") b.dash = value; else return o; }
+      if (key === "bdash") { if (value === "solid") delete b.dash; else if (typeof value === "string" && Object.prototype.hasOwnProperty.call(DASH_PAT, value)) b.dash = value; else return o; }  // 선 모양 9종(0.26.65 - 도형 선 dash 와 같은 DASH_PAT 이름)
       else if (key === "bc") { const m = HEX.exec(b.c || ""), aa = m && m[2] ? m[2] : ""; if (aa && (!value || (HEX.test(value) && value.length === 7))) b.c = (value || "#333333") + aa; else if (value) b.c = value; else delete b.c; }  // lc 와 같은 규칙
       else if (key === "bw") { const v = +value; if (!isFinite(v)) return o; b.w = Math.max(0.25, Math.min(20, Math.round(v * 100) / 100)); }
       else { const m = HEX.exec(b.c || "#333333"); if (!m) return o; const a = alphaHex(value); if (!a && m[1].toLowerCase() === "333333") delete b.c; else b.c = "#" + m[1] + a; }  // lalpha 와 같은 규칙
@@ -453,7 +453,7 @@
     const want = (k) => (opt.only ? opt.only.includes(k) : opt[k] === true && !(opt.no || []).includes(k));  // 켤 때만 나오는 칸
     let h = "";
     if (show("border") && o.effect !== "frame") {  // 액자면 테두리 칸 없음(0.26.63 - 액자가 이긴다 · 슬라이드 imgBorderable 과 같다)
-      h += `<label>테두리</label>${seg("bdash", [["none", "없음"], ["solid", "실선"], ["dash", "긴 점선"], ["dot", "점선"]], b ? b.dash || "solid" : "none")}`;
+      h += dashRow({ line: b ? { dash: b.dash } : null }, { key: "bdash", label: "테두리", group: "테두리 모양" });  // 테두리 모양 = 선 모양 그림 단추(0.26.65 - 도형 선과 같은 9가지 · 없음 · sysDot 은 점선 단추가 켜진다)
       if (b) {
         const now = same(base6(b.c), "#333333") ? "" : base6(b.c), w = typeof b.w === "number" ? b.w : 1;
         h += `<label>테두리 색</label>${more(seg("bc", withNow([["", "검정"], ...(opt.tokens || []), ["#999999", "회색"]], now), now), "bc", b.c)}`;
@@ -505,6 +505,7 @@
     if (a.locked) for (const x of it) if (x && x.act && x.act !== a.dup && x.act !== a.del && x.act !== a.lock) x.disabled = true;  // 잠긴 개체 - 순서·채움·선·회전·그림자는 못 바꾼다(복제 · 잠금 풀기는 된다)
     if (a.locked && a.align) a.align.disabled = true;  // 맞춤 › 묶음도(잠긴 것은 맞추지 않는다)
     if (a.extra && a.extra.length) it.push("-", ...a.extra);
+    if (a.link) { const li = linkItems(a.link, !!a.locked); if (li.length) it.push("-", ...li); }  // 링크… · 링크 열기 · 링크 지우기(0.26.65 - 세 편집기 같은 자리 · 속성… 바로 위)
     if (a.props) it.push("-", { label: "속성…", act: a.props });
     return it;
   }
@@ -552,12 +553,12 @@
     return `<svg class="nx-arw-i" viewBox="0 0 28 12" width="28" height="12" aria-hidden="true" focusable="false">${end === "start" ? `<g transform="matrix(-1 0 0 1 28 0)">${body}</g>` : body}</svg>`;
   }
   /** 선 모양 한 줄(그림 단추 - data-ns="dash" data-v=값 · 켜짐 class "on" · 풍선말 = 이름) - 닫힌 도형은 맨 앞에 '없음'(선 없음).
-   *  opt: mixed(여러 개 값이 다름 - 켜진 단추 없음) · label(이름표 - 기본 "선") · bare(이름표 없이 단추 묶음만) · disabled */
+   *  opt: mixed(여러 개 값이 다름 - 켜진 단추 없음) · label(이름표 - 기본 "선") · bare(이름표 없이 단추 묶음만) · disabled · key(data-ns - 기본 "dash" · 그림 테두리 "bdash") · group(묶음 aria-label - 기본 "선 모양") */
   function dashRow(o, opt = {}) {
-    const x = o || {}, ln = lineOf(x), now = opt.mixed ? "\u0000" : ln === null ? "none" : ln.dash === "sysDot" ? "dot" : ln.dash || "solid", off = opt.disabled ? " disabled" : "";
+    const x = o || {}, ln = lineOf(x), now = opt.mixed ? "\u0000" : ln === null ? "none" : ln.dash === "sysDot" ? "dot" : ln.dash || "solid", off = opt.disabled ? " disabled" : "", key = opt.key || "dash";
     const list = [...(isLine(x) ? [] : [["none", "없음"]]), ...DASH_LIST];
-    const bs = list.map(([v, l]) => `<button type="button" data-ns="dash" data-v="${v}" class="${now === v ? "on" : ""}" title="${esc(l)}" aria-label="${esc(l)}" aria-pressed="${now === v ? "true" : "false"}"${off}>${dashIcon(v)}</button>`).join("");
-    const box = `<div class="nx-dash" role="group" aria-label="선 모양">${bs}</div>`;
+    const bs = list.map(([v, l]) => `<button type="button" data-ns="${key}" data-v="${v}" class="${now === v ? "on" : ""}" title="${esc(l)}" aria-label="${esc(l)}" aria-pressed="${now === v ? "true" : "false"}"${off}>${dashIcon(v)}</button>`).join("");
+    const box = `<div class="nx-dash" role="group" aria-label="${esc(opt.group || "선 모양")}">${bs}</div>`;
     return opt.bare ? box : `<label>${esc(opt.label || "선")}</label>${box}`;
   }
   /** 화살촉 칸(선 · 화살표만 - 그 밖은 "") - 끝마다 한 줄: 이름(시작 · 끝) + 종류 단추 6(data-ns="arrowStart.type" | "arrowEnd.type") + 크기 단추 3(…size · 없음이면 끔).
@@ -876,6 +877,14 @@
     layer.addEventListener("mousedown", (e) => { const v = hit(e); if (!v) return; stop(e); if (Date.now() - at > 600) a.open(v); at = 0; }, true);  // pointerdown 없이 온 누르기(옛 길)도 연다 - 한 번만
     layer.addEventListener("click", (e) => { if (hit(e)) stop(e); }, true);
   }
+  /** 개체 오른쪽 메뉴의 링크 항목(0.26.65 - 세 편집기 같은 문구 · 차례) - l = { v(지금 link 글 - 시트 연결 객체 · 못 쓰는 값은 없음으로) · focus()(속성 탭 링크 칸 = 기능 찾기 objLink 와 같은 일) · open(v) · clear() }.
+   *  '링크…' → (링크가 있으면) '링크 열기' · '링크 지우기'. 잠긴 개체는 '링크 열기' 만(링크가 없으면 항목 없음 - 잠긴 개체의 값은 바꾸지 않는다) */
+  function linkItems(l, locked) {
+    if (!l) return [];
+    const v = linkSafe(typeof l.v === "string" ? l.v : ""), open = { label: "링크 열기", keep: true, act: () => l.open && l.open(v) };
+    if (locked) return v ? [open] : [];
+    return [{ label: "링크…", act: () => l.focus && l.focus() }, ...(v ? [open, { label: "링크 지우기", act: () => l.clear && l.clear() }] : [])];
+  }
   /** 기능 찾기 등록(id objLink - 세 편집기 같은 id · 이름) - opt: n(링크를 걸 수 있는 고른 개체 수 - 잠긴 것 · 선 · 차트 뺌) · run() · group */
   function linkCommand(opt = {}) {
     const n = opt.n || 0;
@@ -1073,5 +1082,5 @@
     ORDERS, orderIcon, orderRow, orderCan, ALIGNS, alignIcon, alignRow, alignItems, alignMenu, alignCommands, alignTo, setAlignTo, ALIGN_TO_LS, LOCK_TIP, lockIcon, lockBtn, lockItem, lockPanel, lockExtra, lockCommand,
     DASH_PAT, DASH_LIST, ARROW_TYPES, ARROW_SIZES, ARROW_LIST, ARROW_SIZE_LIST, arrowOf, endsOf, swapEnds, setArrow, dashIcon, arrowIcon, dashRow, arrowRow, lineFocus, lineCommands,
     EFFECTS, SHAPE_EFFECTS, EFFECT_ALL, SHAPE_EFFECT_LIST, TONES, TONE_LIST, FX_KEYS, canFx, toneIcon, fxIcon, toneRow, effectRow, fxFocus, fxCommands, fxPortable, setFx,
-    LINK_TIP, LINK_BAD, linkSafe, linkWhy, linkKind, canLink, setLink, linkTip, linkRow, linkOpen, bindLink, linkFocus, linkClick, linkCommand, lwPt, lwPx, seriesRow, seriesColors, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
+    LINK_TIP, LINK_BAD, linkSafe, linkWhy, linkKind, canLink, setLink, linkTip, linkRow, linkOpen, bindLink, linkFocus, linkClick, linkItems, linkCommand, lwPt, lwPx, seriesRow, seriesColors, LOCK_LS, lockOn, setLock, lockedSize, sizeRows, bindSize, SHADOW_DEF, isLine, base6, alphaPct, alphaHex, gradOf, canBorder, borderOf, shadowOf, apply, rows, mixedOf, menu, bind };
 })(typeof window !== "undefined" ? window : globalThis);

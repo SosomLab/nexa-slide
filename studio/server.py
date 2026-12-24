@@ -561,6 +561,13 @@ def export(i):
     return run([sys.executable, str(STUDIO / "export_pptx.py"), i], 120)
 
 
+def export_warnings(log):
+    """내보내기 로그의 알림 줄(shape_style.NOTICE "notice: …" - export_docx · export_xlsx · 0.26.65) → {"warnings": [글, …]} | {}(없음 - 전과 같은 응답).
+    편집기는 끝 알림에 덧붙인다(nexa-export.js - 가져오기 응답의 warnings 와 같은 이름)"""
+    w = [m.strip()[:300] for m in re.findall(r"^notice: (.+)$", log or "", re.M)][:20]
+    return {"warnings": w} if w else {}
+
+
 RELEASED = ("page",)  # 숨김을 푼 기능 - 따로 끄지 않으면 켜져 있다(페이지 문서: 사용자 결정 2026-11-26)
 
 
@@ -3491,7 +3498,7 @@ class H(BaseHTTPRequestHandler):
             if code != 0 or not f.exists():
                 return self.send_json({"ok": False, "error": "DOCX 내보내기 실패", "log": log}, 500)
             if (q.get("pdf") or ["0"])[0] != "1":
-                return self.send_json({"ok": True, "path": str(f), "url": f"/out/{f.name}?v={ver(f)}", "log": log, "name": export_name(i, ".docx")})
+                return self.send_json({"ok": True, "path": str(f), "url": f"/out/{f.name}?v={ver(f)}", "log": log, "name": export_name(i, ".docx"), **export_warnings(log)})
             # PDF - Word 우선(Word 에서 연 것과 같다), 없거나 실패하면 Chrome 인쇄(편집 화면과 같다). ?via=chrome 이면 Chrome 만(DR-P06)
             import shutil
             pdf, err = OUT / f"{i}.pdf", []
@@ -3538,7 +3545,7 @@ class H(BaseHTTPRequestHandler):
                 f = Path(m.group(1).strip())
             if code != 0 or not f.exists():
                 return self.send_json({"ok": False, "error": "엑셀 내보내기 실패", "log": log}, 500)
-            return self.send_json({"ok": True, "path": str(f), "url": f"/out/{f.name}?v={ver(f)}", "log": log, "name": export_name(i, f.suffix), "macros": f.suffix == ".xlsm"})
+            return self.send_json({"ok": True, "path": str(f), "url": f"/out/{f.name}?v={ver(f)}", "log": log, "name": export_name(i, f.suffix), "macros": f.suffix == ".xlsm", **export_warnings(log)})
         if (q.get("embed") or ["0"])[0] == "1":  # 글꼴 포함 PPTX(PowerPoint) — 작업 공간 글꼴이 설치 안 됐으면 409 needInstall
             args = [sys.executable, str(STUDIO / "embed_fonts.py"), i] + (["--install"] if (q.get("install") or ["0"])[0] == "1" else [])
             code, log = run(args, 420)
