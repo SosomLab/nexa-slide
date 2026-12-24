@@ -156,6 +156,63 @@ def _theme_rgb(th):
     return shape_style.theme_colors(th)
 
 
+def _stream_cells(z, part, box):
+    """시트 파트의 칸(c)을 문서 차례(ET.iter 와 같은 차례)로 하나씩 내준다 - 시트 XML 을 통째로 트리로 올리지 않는다(0.26.72 · PG-233 - 큰 XLSX 0.9GB).
+    행(row)이 끝나면 그 행의 c 를 트리에서 뗀다(받는 쪽이 c 를 다 쓴 뒤) · 끝난 행이 4096개 쌓일 때마다 남길 것이 없는 행(자식 · 높이 · 숨김 · 윤곽 속성이 없음)도 뗀다.
+    아래 코드가 보는 행(높이 · 숨김 · 윤곽 - _ROW_KEEP)과 sheetData 밖의 요소는 그대로 남는다.
+    c 안에 주 이름공간이 아닌 요소(확장 - x14 등)가 있으면 떼지 않는다(시트 전체를 훑는 sheet_warnings · cf_ext 가 전과 같은 것을 보게).
+    다 돌면 box 에 칸을 뗀 시트 트리의 뿌리를 넣는다 - 아래 코드는 전처럼 그 트리를 읽는다."""
+    C, ROW, SD = N + "c", N + "row", N + "sheetData"
+    with z.open(part) as fh:
+        it = ET.iterparse(fh, events=("start", "end"))
+        sd, base, pend = None, 0, 0  # sheetData · 앞에서 이미 추려 둔 자식 수 · 추린 뒤 끝난 행 수
+        for ev, e in it:
+            if ev == "start":
+                if sd is None and e.tag == SD:
+                    sd = e
+                continue
+            if e.tag == C:
+                yield e
+            elif e.tag == ROW:
+                if any(ch.tag != C for ch in e) or any(not d.tag.startswith(N) for d in e.iter()):  # 드물게 - 행 안 확장(extLst) · 칸 안 다른 이름공간 요소
+                    e[:] = [ch for ch in e if ch.tag != C or any(not d.tag.startswith(N) for d in ch.iter())]
+                else:
+                    del e[:]
+                pend += 1
+                if sd is not None and pend >= 4096:  # 끝난 행 가운데 남길 것이 없는 행(자식 없음 · 아래 코드가 보는 높이 · 숨김 · 윤곽 속성 없음)을 sheetData 에서 뗀다
+                    pend = 0
+                    k = next((j for j in range(base, len(sd)) if sd[j] is e), None)  # 파서가 앞서 읽어 둔 뒤 행(아직 안 끝남)은 건드리지 않는다 - e 까지만
+                    if k is not None:
+                        kept = [r for r in sd[base:k + 1] if len(r) or r.tag != ROW or any(a in r.attrib for a in _ROW_KEEP)]
+                        sd[base:k + 1] = kept
+                        base += len(kept)
+        box.append(it.root)
+
+
+_ROW_KEEP = ("ht", "hidden", "outlineLevel", "collapsed")  # 시트 트리에 남길 행 - import_xlsx(rows · hiddenRows · _rowsAll) · outline_of 가 보는 속성
+
+
+def _stream_si(z, part):
+    """sharedStrings 의 si 를 문서 차례(ET.iter 와 같은 차례)로 하나씩 내준다 - 뿌리(sst)의 자식 하나를 다 읽으면 그 안의 si 를 내주고 뿌리에서 뗀다(0.26.72).
+    받는 쪽이 쥔 si(서식 있는 글 - rich_runs)만 남는다. 뿌리가 si 인 이상한 파일은 다 읽은 뒤 전처럼 훑는다."""
+    SI = N + "si"
+    with z.open(part) as fh:
+        it = ET.iterparse(fh, events=("start", "end"))
+        root, depth, live = None, 0, True
+        for ev, e in it:
+            if ev == "start":
+                if root is None:
+                    root, live = e, e.tag != SI
+                depth += 1
+                continue
+            depth -= 1
+            if live and depth == 1:  # 뿌리의 자식 하나가 끝났다
+                yield from e.iter(SI)
+                del root[:]
+        if not live:
+            yield from root.iter(SI)
+
+
 def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=None):
     """xlsx → (시트 문서 dict 의 sheets 목록, warnings).
     max_rows · max_cols = 옮길 칸의 한도(기본 5000 × 200 - 넘는 칸은 버리고 경고 · FULL_LIMITS = 전부).
@@ -186,7 +243,7 @@ def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=Non
         return None
     ss, ss_si = [], []
     if "xl/sharedStrings.xml" in names:
-        for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iter(N + "si"):
+        for si in _stream_si(z, "xl/sharedStrings.xml"):  # 흘려 읽기(0.26.72 - 큰 공유 문자열 표를 통째로 올리지 않는다 · 차례 · 값은 전과 같다)
             ss.append("".join(t.text or "" for t in si.iter(N + "t")))
             ss_si.append(si if si.find(N + "r") is not None else None)  # 칸 안 일부 글자 서식(rich text) - 칸에서 runs 로(rich_runs)
     st = ET.fromstring(z.read("xl/styles.xml")) if "xl/styles.xml" in names else None
@@ -330,13 +387,13 @@ def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=Non
         part = rels.get(sh.get(R + "id"))
         if not part or part not in names:
             continue
-        x = ET.fromstring(z.read(part))
+        x_box = []  # 흘려 읽기가 끝나면 칸(c)을 뺀 시트 트리 - 아래(열 · 행 · 병합 · 조건부 서식 · 링크 …)는 전처럼 x 를 읽는다
         cells, shared, arrays, spills = {}, {}, 0, []
         maxr = maxc = 0
         cut = False
         dropped = src_r = src_c = 0  # 한도 밖이라 버린 칸 수 · 원본의 실제 크기(버린 칸까지)
         far, far_all = 0, True  # 한도 밖을 가리키는 수식 수 · 모든 수식을 다 세어 봤는가(REF_SCAN_CAP)
-        for c in x.iter(N + "c"):
+        for c in _stream_cells(z, part, x_box):  # 칸을 문서 차례로 하나씩(0.26.72 - 시트 XML 을 통째로 올리지 않는다 · PG-233)
             r0, c0 = split_ref(c.get("r"))
             if r0 is None:
                 continue
@@ -402,6 +459,7 @@ def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=Non
                 continue
             cells[c.get("r")] = o["v"] if list(o) == ["v"] else o
             maxr, maxc = max(maxr, r0 + 1), max(maxc, c0 + 1)
+        x = x_box[0]
         for ref, anchor in spills:  # 넘친 칸 = 엑셀이 저장한 값 + 기준 칸(sp) - 계산기가 다시 채운다
             a, _, b = ref.partition(":")
             (r1, c1), (r2, c2) = split_ref(a), split_ref(b or a)

@@ -168,6 +168,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("numfmt", [sys.executable, "numfmt_test.py"], "표시 형식 엔진(numfmt.py · nexa-numfmt.js 같은 사례 파일 numfmt_cases.json) - 구역 1~4 · 조건 · 색 · 0 # ? · 천 단위 · % · 지수 · 분수 · 회계 · 날짜·시간 · 경과 시간 · 로캘 기호 · 내장 형식 번호", False),
     ("sheetcalc", [sys.executable, "sheetcalc_test.py"], "시트 수식 계산기(sheet_calc·sheetcalc.js 같은 사례 174개 - 집계·조건·조회·글·날짜·배열·넘침·표·다른 탭·순환 참조)", False),
     ("sheetfarrefpy", [sys.executable, "sheet_farref_test.py"], "가져오기 한도 밖 참조 표지(PG-232) - sheet_import.far_mark · import_xlsx(메모리 xlsx · 작은 한도 - 잘림 · 안 잘림 · 전체) · sheet_calc.recalc 표지 칸 v 그대로 · sheet_doc farRef 검사 · server._import_norm 이 farRef 를 해시에서 뺌(Excel · 임시 폴더 없음)", False),
+    ("xlsxstream", [sys.executable, "xlsx_stream_import_test.py"], "큰 XLSX 가져오기 흘려 읽기(0.26.72 · PG-233) - 시트 칸 · 공유 문자열을 iterparse 로(_stream_cells · _stream_si) · 옛 구현(통째로 fromstring)과 결과 · 경고가 같음(병합 · 숨김 · 수식 · 공유 수식 · 한도 밖 · farRef · 조건부 서식 · 링크 · 서식 있는 글 · 12000 행) · 3만 행 최대 메모리 상한(Excel · 파일 없음)", False),
     ("vba", ["node", "vba_test.js"], "VBA 실행기(vba.js) - 셀에서 부르는 Function·제어문·배열·Range·ByRef·내장 함수·못 쓰는 문법은 엑셀 값 유지", False),
     ("tplrec", [sys.executable, "template_rec_test.py"], "템플릿 추천 점수(0.25.15) - 사용 ×10 · 미리 보기 ×3 · 비슷한 색 ×2 · 중복 묶음", False),
     ("reqstatus", [sys.executable, "request_status_test.py"], "요청 상태·답 쓰기 도구(ded1469 · DR-P25) - 파일 길 12가지(working · done · open · 답만 · --reply-file · 표준 입력 · 잘린 값 거부 · 오류들 · 주의) · 서버 길(격리 5756) · 권한 deny ./<덱 폴더>/*.json(작업 공간 · 덱 폴더 이름 바꿈 · 웹 세션) · 세션 지침", False),
