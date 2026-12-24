@@ -1,5 +1,63 @@
 # 변경 이력
 
+## 0.26.74 - 2026-12-25 · 용량 · 속도 1차 - 덱 읽기 gzip · 같은 바이트 그림은 파일 하나(올리기 · 붙여넣기 · 다이어그램 · XLSX 가져오기 · DOCX 내보내기)
+
+- 서버: **덱 읽기 응답 gzip**(a396e9c) - `GET /api/deck/<id>` 가 다른 JSON 응답(`send_json`)과 같은 `_gz` 를 거친다 - **1KB 이상 · 요청 `Accept-Encoding` 에 gzip 이 있을 때만**(압축 수준 1 · 압축이 원본보다 크면 원본) · `Content-Encoding: gzip` + `Vary: Accept-Encoding`. 풀면 파일 바이트 그대로 · `X-Deck-Version` · `Cache-Control: no-store` 그대로. 허브 중계(`/w/<이름>` · 공유 링크 `/s/<토큰>`)는 작업 공간 서버에 `Accept-Encoding` 을 떼고 받아(공유 링크 덱 거르기가 원문을 봄) 허브가 같은 규칙으로 압축한다.
+- 서버: **같은 그림을 다시 올리면 파일을 새로 쓰지 않는다**(1c49ee5) - 새 모듈 `same_bytes.same_bytes_path(폴더, 바이트, 확장자, accept)`: `assets/images` 바로 아래에서 크기가 같은 파일만 후보 · 후보 sha256 을 (경로 · 크기 · mtime)으로 기억 · 기억한 해시가 다르면 읽지 않고 그 밖은 바이트를 직접 견줌(틀린 파일을 주지 않게) · 여럿이면 이름 차례 첫 것. `/api/image`(그림 넣기) · `/api/clip-paste`(PowerPoint 도형 안 그림) · `/api/clip-file`(Word 그림)이 저장 전에 같은 바이트 · **같은 확장자** 파일을 찾으면 그 경로를 준다(확장자가 다르면 새 파일). 응답 꼴 · 새 파일일 때의 이름 규칙은 그대로.
+- 서버: **같은 다이어그램을 다시 그리면 PNG 를 새로 두지 않는다**(a6e09d4) - `/api/mermaid` 가 임시 폴더(`tmpfiles.temp_dir("mermaid")`)에 그린 뒤, `assets/images` 에 바이트가 같은 PNG 가 있고 그 짝 `.mmd` 의 코드도 같으면(`mermaid_pair_same`) 그 파일의 `src` · `mmd` 를 준다 · 아니면 전처럼 `<이름>-<날짜-시각>.png` + `.mmd`. 렌더가 실패하면 그림 폴더에 `.mmd` 가 남지 않는다(전에는 남았다).
+- 시트 가져오기: **같은 media 파트를 가리키는 그림은 파일을 한 번만 쓴다**(a4146d6 · Excel 없이 파일 안 그림 길 `sheet_import._import_pictures` 의 `put_pic`) - 뒤 그림은 같은 `src`. 이름 · 번호 매김(`dNN-MM` · `dNN-gMM` · `dNN-aMM`)은 전처럼 세므로 겹치는 그림이 없는 문서는 결과가 같고, 겹치면 그 자리 번호만 빈다.
+  - 고침(검증 중 찾은 결함 · 902eeb7): 파일을 같이 쓰는 그림 여럿의 정체(화면 `sheet.js drawId` · `deckdiff._draw_id` = `id` 또는 `src` 파일 이름)가 첫 그림 것으로 뭉쳐 고르기 · 속성 탭 · 테두리 표시가 엉켰다 → 중복이 없었다면 썼을 이름이 실제 `src` 파일 이름과 다를 때만 그림에 **`id` = 그 이름**(예 `d01-02`)을 넣는다. 파일은 계속 한 번 · 중복이 없는 문서는 `id` 를 넣지 않아 결과가 전과 같다.
+- 페이지 DOCX 내보내기: **바이트가 같은 그림은 `word/media` 파트 하나를 같이 쓴다**(db5d8a6 · `export_docx.Ctx.media_rel` - (sha256, 확장자)가 같으면 처음 넣은 파트와 관계 id 를 다시 씀 · 떠 있는 그림 `_object_image` · 그림 블록 · 줄 안 그림 `_pic_run`). 그림 번호(docPr id · 이름)는 전처럼 센다 · 겹치는 그림이 없는 문서는 파트 바이트까지 같다(옛 모듈 대조: 순수 시험 build 90번 중 겹침 없는 76번 같음 · 겹침 있는 14번만 다름 - 풀린 파트 합 16,708 B 줄어듦).
+- **넣지 않은 것**: otf · ttf 글꼴 응답 gzip(0c0233b)은 같은 판에서 되돌렸다(025f490 - 되돌림 커밋 메시지에 까닭은 적혀 있지 않다). 글꼴 응답은 전과 같다.
+- **한계**: 압축은 응답 쪽만(1KB 미만 · gzip 을 받지 않는 요청은 전과 같음) · 같은 그림 찾기는 `assets/images` 바로 아래 · 같은 확장자만(하위 폴더 · 다른 확장자의 같은 그림은 새 파일) · 저장할 때만 보므로 이미 쌓인 중복 파일은 합치지 않는다 · 다이어그램은 코드(`.mmd`)까지 같아야 다시 쓴다 · 붙여넣기 · 올린 그림은 원본 그대로 저장(재압축 없음 - DR-P52 질의 답).
+- 렌더 규칙 그대로(render.js · common.py · export_pptx.py 안 건드림). 서버 코드가 바뀌어 반영하려면 허브 · 작업 공간 서버 재시작이 필요.
+- 시험: 새 단위 `deckgzip`(deck_gzip_test 8/8) · `samebytes`(same_bytes_test 16/16) · `mermaidreuse`(mermaid_reuse_test 13/13 - 가짜 npx) · `docxmediadedup`(docx_media_dedup_test 10/10) · xlsx_shape_import_test 같은 파트 중복 3 · drawId 2(142/142) · 시나리오 기대 고침 clip222(10e0bd5 - 같은 차트를 다시 붙이면 새 `chart*.png` 가 안 생기고 있던 파일 `src`) · xlsxgroup ②(fd721a4 - 같은 media 파트 그림은 `src` 가 `d01-01.png` 를 공유해도 통과 · 그림 이름 `d01-g01` · `d01-a01` 기대 그대로).
+- 검증(feat/docxgroup-collab 903c912 · 0.26.70 ~ 74 묶음): 단독 = 단위 29개 통과 · 시나리오 19개 OK(902eeb7 · 10e0bd5 · fd721a4 고친 뒤) / 서버 실측(포트 5673 격리) = 덱 gzip 직접 · 허브 `/w` · 공유 링크 `/s` PASS · `/api/image` 다시 쓰기 PASS(확장자 다르면 새 파일) · mermaid 다시 쓰기 PASS · clip-paste / clip-file 은 실물 클립보드가 필요해 SKIP / 배치 b2671 - regress same 36(기준 3826676) · parity 같음 · 단위 165/165 · 시나리오 64 OK · quick 51/51(out/verify/20261225-043844) · full 173/174 · 건너뜀 8(Office)(out/verify/20261225-044206) - 실패 1 = editor 묶음 안 common_test 의 덱 탭 오른쪽 클릭 두 단계(탭 자리 0,0 · 메뉴 안 뜸 · 단독 재실행 OK 183초 · 이 묶음에 화면 JS · 그 시나리오 변경 없음 → 간헐로 보고 다음 배치에서 지켜봄) · 13524초.
+
+## 0.26.73 - 2026-12-25 · 액자 그림 왕복 - DOCX · XLSX · PPTX 가져오기에서 액자를 액자로 되읽기
+
+- 세 가져오기: **액자(`effect: "frame"`) 그림을 액자로 되읽는다**(d5e96fb · PG-236 '액자 왕복 손실') - 새 공용 `shape_style.frame_from(sp_pr)` = 내보내기(`pic_fx_xml` · `export_pptx.apply_effect`)가 액자에 쓰는 꼴의 정확한 역. 전에는 액자가 테두리(+ 그림자)로 읽혀 `effect` 가 사라졌다(0.26.66 ~ 72).
+  - 액자로 보는 조건(모두 맞아야): `a:prstGeom` 없음 또는 `rect` · `a:ln` = 속성 `w` 하나 + 자식 `a:solidFill` 하나 · 그 안 `a:srgbClr` 하나(6자리 · 자식 없음 = 불투명) · 굵기 = `int(fw × 0.75 × 12700)` EMU 가 되는 fw px(소수 둘째 자리 · 0 < fw ≤ 40) · `a:effectLst` = 자식 `a:outerShdw` 하나가 액자 기본 그림자(`shadow_xml(FRAME_SHADOW)`)와 속성 · 색 · 투명도까지 같다. 하나라도 다르면 전처럼 테두리(· 그림자).
+  - 값: fw 3 · 6 · 10 px = `effectLevel` 1 · (2 = 키 없음) · 3 · 그 밖 굵기 = `frameWidth` · 흰색(#FFFFFF)이 아니면 `frameColor`.
+  - 붙인 곳: 페이지 `import_docx` 떠 있는 그림(테두리 · 그림자 대신 · 다른 효과가 이미 읽혔으면 보지 않음) · 시트 `sheet_import._pic_props`(테두리 대신 · 같은 조건) · 슬라이드 `import_pptx._pic_style`(테두리 · 그림자 대신 · `to_deck` 이 `frameColor` · `frameWidth` 도 넘김).
+- **한계**: 흰 실선 테두리 + 액자 기본 그림자와 똑같은 그림자를 **따로 준 그림**도 같은 XML 이라 액자로 읽힌다(화면은 같다) · 자기 그림자를 준 액자 · 액자 꼴과 한 값이라도 다른 그림(남의 파일의 굵기 · 그림자)은 테두리 + 그림자로 읽힌다 · 줄 안(`wp:inline`) 그림은 여전히 효과를 붙이지 않는다.
+- 액자가 아닌 그림의 가져오기 결과는 그대로(옛 모듈과 32가지 입력 대조 - 액자 꼴 11개만 달라짐). 렌더 규칙 그대로(가져오기만).
+- 시험: pic_tone_test 기대 = "액자로 되읽음" · 8절 액자 왕복(`frame_from` 단위 · DOCX · XLSX · PPTX 메모리 왕복 = 필드 같음 + 다시 내보낸 spPr 같음 · 한 값만 다르면 테두리) 39/39 · 시나리오 importborder 기대 고침 + 새 frameppt 5단계(b5f8d4e - importborder 액자 FR1 · FR2 = `effect: "frame"`(+ `frameWidth` 8 · `frameColor` #112233) · border · shadow 키 없음 · 화면 solid + box-shadow / frameppt = PPTX 액자 내보내기 → 가져오기 → `effect: "frame"` 유지 · 다시 내보낸 `p:pic` spPr 같음).
+- 검증: 0.26.74 줄과 같은 묶음(b2671).
+
+## 0.26.72 - 2026-12-25 · 큰 XLSX 가져오기 흘려 읽기(iterparse) - 최대 메모리 1161MB → 39MB
+
+- 시트 가져오기: **시트 칸 · 공유 문자열을 흘려 읽는다**(46f94eb · PG-233 'ElementTree 0.9GB' 몫) - `sheet_import._stream_cells` 가 시트 XML 을 통째로 `ET.fromstring` 하지 않고 칸(`c`)을 문서 차례로 하나씩 내준다(행이 끝나면 `c` 를 떼고 · 끝난 행 4096개마다 남길 것 없는 행(높이 · 숨김 · 윤곽 속성 · 자식 없음)을 `sheetData` 에서 뗌 · 다른 이름공간 요소가 든 칸 · 행 안 확장은 남겨 경고 · 조건부 서식 확장이 전과 같은 것을 봄 · 다 돈 뒤 칸을 뗀 트리로 열 · 행 · 병합 · 조건부 서식 · 링크 등 아래 코드 그대로) · `_stream_si` 가 공유 문자열 `si` 를 흘려 읽고 다 쓴 것은 뗀다(서식 있는 글 `si` 만 남음).
+  - 결과(탭 · 경고 · stats)는 옛 구현과 한 글자도 같다(대조 65건 = 13 입력 × 한도 5).
+  - 최대 메모리(tracemalloc): 10만 행 × 20열 기본 한도 1161MB → 39MB · 2만 행 248MB → 39MB · 5만 행 전부 가져오기 847MB → 361MB · 공유 문자열 30만 개 281MB → 72MB · 시간은 거의 같다.
+- 고침(검증 중 협업 세션이 찾은 결함 · a277e99): 흘려 읽기 뒤 Windows 에서 xlsx 파일 핸들이 남아(생성기가 쥔 `z.open`) 시험 임시 폴더가 지워지지 않던 것 - `import_xlsx` 가 zip 과 `contextlib.ExitStack` 을 `with` 로 열고 흘려 읽기 생성기를 `closing` 으로 닫은 뒤 zip 을 닫는다(예외 · 중간에 끝나도 GC 를 기다리지 않음) · 같은 파일의 다른 `ZipFile` 도 `with`/`finally`.
+- **한계**: 열 가상 스크롤이 없어 넓은 시트는 여전히 느림 · 큰 문서 실행 취소 메모리 · 전부 가져오기는 여전히 수백 MB · 수십 초(아래 실측 · PG-233 남은 것).
+- 렌더 규칙 그대로(가져오기만).
+- 시험: 새 단위 `xlsxstream`(xlsx_stream_import_test 40단계 - 옛 구현 `_ref_` 와 대조 · 안쪽 함수 · 값 고정 · 3만 행 메모리 상한 150MB).
+- 검증: 0.26.74 줄과 같은 묶음(b2671) · 서버 실측(포트 5673 격리) big_100k.xlsx 기본 한도 7.2초 · peak working set 43.6 → 179.7MB / 참고 noLimit 27.9초 · 2,296MB.
+
+## 0.26.71 - 2026-12-24 · 영어 화면에 한국어로 남던 UI 문구 정리
+
+- 세 편집기 · 시작 페이지: **i18n_scan 에서 엔진 소스로 원문이 찾아지는 UI 문구만** 영어 사전(`en.js`)에 더했다(830ace1 · 덱 이름 · 글꼴 이름 · 경로 등 데이터는 그대로).
+  - 사전: '커밋'(엔진 세션 시작 창 할 수 있는 것) · 적용 글꼴 · 본문/제목/코드 줄 · 시작 페이지 시트 테마 안내 두 문장.
+  - 패턴(낱말을 못박아 기존 whole · 전용 패턴을 가리지 않게): 맞춤 단추 풍선말 '이름 - 까닭' · 변경 탭 최근 수정 대상 '제목 - 종류·종류'(제목은 사용자 글 그대로 · '(레이아웃)' 꼴만 번역) · 작업 공간 행 '경로 - 누르면 새 탭에서 열립니다(…)' · 모델 칸 '(기본 opus)' · '(기본: opus)' · '기본 모델 출처: …' · 오른쪽 클릭 메뉴 제목 '종류 id' · '요소 N개'.
+- **한계**: 시트 테마(`sheet_themes/*/theme.json`)의 페이지 이름(표지 · 이력 · 개요 · 요약 · 상세목록)은 데이터라 영어 화면에서도 한국어 · 변경 탭 최근 수정 대상의 '이동' 은 사전의 '이동' = Go 를 따라 'Go' 로 나온다(뜻은 Move) · 페이지 · 시트 속성 패널은 여전히 번역 범위 밖(PG-172).
+- 렌더 규칙 그대로(사전만).
+- 시험: i18n_check 사례 13개 · 소스의 한글 문자열 1만여 개를 고치기 전 · 뒤로 번역해 대조 - 바뀐 23개는 새로 번역된 것뿐.
+- 검증: 0.26.74 줄과 같은 묶음(b2671) · 서버 실측 i18n_scan 남은 한글 UI 403 → 394.
+
+## 0.26.70 - 2026-12-24 · Word 없이 DOCX 묶음 도형(wpg:wgp) 풀어 가져오기
+
+- 페이지 가져오기: **떠 있는 묶음 도형(`wp:anchor` 안 `wpg:wgp`)을 풀어 옮긴다**(0488304) - `import_docx._group` · `_grp_walk` 가 묶음 안 `wps:wsp` → 도형 · 글 상자 개체 · `pic:pic` → 그림 개체 · 안쪽 `wpg:grpSp` 는 좌표를 합성해 차례로(페이지 `objects` 에는 묶음 종류가 없다 · 겹침 = 문서 차례 · 기준(rel) · 글 뒤는 묶음 앵커의 것). 전에는 묶음이 통째로 "떠 있는 그림·도형은 옮기지 않았다"(글 상자면 글만 문단으로)였다.
+  - 좌표 = `_GrpXf`: x' = 앵커 `posOffset` + (x - chOff) × extent/chExt(EMU 그대로 합성 · 자식마다 mm 0.1 반올림 한 번) · 중첩 = off 자리 + ext/chExt 곱(`sheet_import._GrpXf` 와 같은 식) · 자식 `a:xfrm` 은 돌리기 전 상자(회전은 자식 `rot`).
+  - `mc:AlternateContent` 는 지금처럼 Choice 만 본다(Fallback VML 이 두 번 들어오지 않는다).
+  - 몸 나눔: `_shape` → `_wsp_obj(앵커, wsp, box)` · `_float_image` → `_pic_obj(앵커, node, box)` · `_pos_off` 공용 · `_obj_link` 에 자식 `cNvPr` 인자(링크 = 자식 것).
+- 묶음 자식 그림에는 **둘러싸기(`wrap` · `side`)를 주지 않는다**(675f5cf) - 변환한 자리 그대로(전에는 `square` 일 때 그 그림만 x=0 으로 붙어 같은 묶음 도형과 어긋났다). 묶음 앵커가 `wrapSquare` · `wrapTight` · `wrapThrough` · `wrapTopAndBottom` 이고 자식을 옮겼으면 경고 한 번 "묶음 도형의 글 배치(위아래 · 옆으로 흐름)는 옮기지 않았다(풀어 옮긴 개체는 글 앞 · 글 뒤로만 놓인다)".
+- **한계**: **돌리거나 뒤집은 맨 위 묶음**(`grpSpPr/a:xfrm` 의 `rot` · `flipH` · `flipV`) · 변형(`a:xfrm` off · ext)이 없는 맨 위 묶음 · 하나도 못 옮긴 묶음은 전과 같은 길(경고 그대로) · 못 옮긴 자식(돌리거나 뒤집은 안쪽 묶음 = 1 · 모르는 모양 · 차트 · 상자 없는 자식 등)은 글 상자가 있으면 그 글을 문단으로(전과 같은 경고) · 없으면 새 경고 "묶음 도형 안의 개체 N개는 옮기지 않았다(…)"(`LOST grp_child`) · 줄 안(`wp:inline`) 묶음은 그대로 · 묶음의 글 배치는 옮기지 않음(위 경고). Word 를 띄우지 않는다(XML 만).
+- 묶음이 없는 문서는 결과가 같다(기존 시험 입력 67개 옛/새 모듈 대조 - 모두 같음). 렌더 규칙 그대로(가져오기만).
+- 시험: 새 단위 `docxgroup`(docx_group_import_test 36 → 43단계 - 메모리 · square · topbottom 묶음 = 변환 식 · wrap 키 없음 · 경고 한 번 · wrapNone 묶음 경고 없음) · 새 시나리오 docxgroup 10단계(69e47c8 - 품은 시험용 docx · 중첩 묶음 배율 0.5 · 0.25 · 글 상자 · 묶음 안 그림 · 못 옮긴 자식 1 · AlternateContent 두 번 없음 · wrapSquare 글 배치 경고 · wsp 하나 묶음 자기 크기 · 화면 ±0.5mm · 그림 로드 · 속성 탭).
+- 검증: 0.26.74 줄과 같은 묶음(b2671).
+
 ## 0.26.69 - 2026-12-24 · Excel 없이 XLSX 묶음 도형 풀기 · 절대 자리 앵커(absoluteAnchor) 가져오기
 
 - 시트 가져오기(Excel 이 없거나 실패 · `NEXA_SLIDE_NO_OFFICE=1` 일 때의 파일 안 그림 길 `sheet_import._import_pictures`): **묶음 도형(`xdr:grpSp`)을 풀어 옮긴다**(e4ba104) - 앵커 바로 아래 묶음 안의 도형 `xdr:sp` · 연결선 `xdr:cxnSp` · 그림 `xdr:pic` · 안쪽 묶음을 하나씩 탭 `drawings` 로(묶음 정보는 버림 · 겹침 = 문서 차례). 전에는 묶음이 통째로 건너뛰어졌다.

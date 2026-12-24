@@ -7,7 +7,7 @@
 옮기는 것: 쪽 설정(용지·방향·여백) · 구역별 단(1~4단 · 너비 비율 · 구분선) · 문단(정렬·들여쓰기·줄 간격·음영·제목 수준 1~6) ·
 글 조각(굵게·기울임·밑줄·취소선·색·형광/음영·첨자·크기·링크·윗주·줄바꿈·탭·기호 글꼴 문자 w:sym → 유니코드) ·
 목록(글머리·번호·단계 - numbering.xml 의 번호 꼴로 가린다) · 표(가로·세로 병합·머리글 행·칸 채움·테두리·너비·들여쓰기) · 글자처럼 놓인 그림 ·
-떠 있는 기본 도형·글 상자·그림 → 개체 · 각주 · 미주 · 쪽 나누기 · 머리말·꼬리말 글 · 쪽 번호 ·
+떠 있는 기본 도형·글 상자·그림 → 개체(묶음 wpg:wgp 는 풀어 하나씩 - 0.26.70) · 각주 · 미주 · 쪽 나누기 · 머리말·꼬리말 글 · 쪽 번호 ·
 댓글(comments.xml + commentsExtended.xml 의 답글 · 해결 → 문서 comments · 범위는 글 조각 cm 표지) ·
 콘텐츠 컨트롤(sdt)·smartTag·customXml·옮긴 글(moveTo) 안의 내용 · 필드의 결과 글(DATE · REF · SEQ · PAGEREF · 목차 결과 문단 등 - HYPERLINK 필드는 링크).
 글로 바꿔 옮기는 것(경고): 수식(m:oMath → 안의 글을 이은 한 줄) · 차트·SmartArt·포함 개체(미리 보기 그림이 있으면 그림, 없으면 "[차트]" 같은 자리 글).
@@ -37,6 +37,7 @@ PR = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 WPS = "{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}"
 PIC = "{http://schemas.openxmlformats.org/drawingml/2006/picture}"
+WPG = "{http://schemas.microsoft.com/office/word/2010/wordprocessingGroup}"
 W14 = "{http://schemas.microsoft.com/office/word/2010/wordml}"
 W15 = "{http://schemas.microsoft.com/office/word/2012/wordml}"
 W16CID = "{http://schemas.microsoft.com/office/word/2016/wordml/cid}"
@@ -89,7 +90,69 @@ LOST = {
     "font": "글꼴 이름 {n}곳은 옮기지 않았다(작업 공간 글꼴로)",
     "numfmt": "지원하지 않는 번호 꼴 {n}곳은 숫자로 옮겼다",
     "pic_border": "그림 테두리 {n}개는 옮기지 않았다(테마 색 · 그라데이션 · 무늬 선 - 색을 정해 다시 고를 수 있다)",
+    "grp_child": "묶음 도형 안의 개체 {n}개는 옮기지 않았다(지원하지 않는 모양 · 돌리거나 뒤집은 안쪽 묶음 · 차트 등 - 나머지는 하나씩 옮김)",
 }
+GRP_PROPS = {WPG + t for t in ("cNvPr", "cNvGrpSpPr", "grpSpPr", "nvGrpSpPr", "extLst")}  # 묶음의 속성 요소(자식 개체가 아님)
+
+
+def _pos_off(an, tag):
+    """앵커의 positionH · positionV 안 posOffset → mm(0.1 반올림 · 없거나 숫자가 아니면 0 - _shape · _float_image 가 전부터 쓰던 off 그대로)"""
+    el = an.find(f"{WP}{tag}/{WP}posOffset")
+    try:
+        return round(int(el.text) / 36000, 1) if el is not None and el.text else 0.0
+    except ValueError:
+        return 0.0
+
+
+def _grp_xfrm(grp):
+    """묶음(wpg:wgp · wpg:grpSp)의 grpSpPr a:xfrm → (ox, oy, cx, cy, ew, eh, cw, ch) EMU(off · chOff · ext · chExt - chOff 가 없으면 off · chExt 가 없거나 0 이면 ext) |
+    None(변형 · off · ext 가 없다) | False(돌리거나 뒤집은 묶음 - 자식 좌표에 반영하지 않는다 = 옮기지 않음 · 0.26.70 · sheet_import._grp_xfrm 과 같은 규칙).
+    숫자가 아니면 ValueError(부르는 쪽이 건너뜀)"""
+    xf = grp.find(f"{WPG}grpSpPr/{A}xfrm")
+    if xf is None:
+        return None
+    if int(xf.get("rot") or 0) % 21600000 or xf.get("flipH") in ("1", "true") or xf.get("flipV") in ("1", "true"):
+        return False
+    off, ext, cho, che = (xf.find(A + t) for t in ("off", "ext", "chOff", "chExt"))
+    if off is None or ext is None:
+        return None
+    ox, oy, ew, eh = int(off.get("x") or 0), int(off.get("y") or 0), int(ext.get("cx") or 0), int(ext.get("cy") or 0)
+    cx, cy = (int(cho.get("x") or 0), int(cho.get("y") or 0)) if cho is not None else (ox, oy)
+    cw, ch = (int(che.get("cx") or 0), int(che.get("cy") or 0)) if che is not None else (0, 0)
+    return ox, oy, cx, cy, ew, eh, cw or ew, ch or eh
+
+
+class _GrpXf:
+    """묶음 자식 좌표(EMU) → 쪽 · 문단 기준 EMU(0.26.70): x' = ox + (x - cx) × sx(중첩 묶음 = 합성 · sheet_import._GrpXf · import_pptx._Xf 와 같은 식).
+    맨 위 묶음(top) = 앵커의 자리(posOffset) · 크기(extent)가 그 묶음의 자식 좌표 범위 chOff · chExt 에 맞는다 - sx = extent cx ÷ chExt cx.
+    안쪽 묶음(child) = 바깥 자식 좌표에서 off 자리 · 배율 ext/chExt 를 곱한다."""
+
+    def __init__(self, ox, oy, cx, cy, sx, sy):
+        self.ox, self.oy, self.cx, self.cy, self.sx, self.sy = ox, oy, cx, cy, sx, sy
+
+    def pt(self, x, y):
+        return self.ox + (x - self.cx) * self.sx, self.oy + (y - self.cy) * self.sy
+
+    @classmethod
+    def top(cls, ax, ay, aw, ah, parts):
+        _, _, cx, cy, _, _, cw, ch = parts
+        return cls(ax, ay, cx, cy, aw / cw if cw else 1, ah / ch if ch else 1)
+
+    def child(self, parts):
+        if not parts:  # 변형이 없는 안쪽 묶음 = 바깥과 같은 좌표(sheet_import._GrpXf.child 와 같다)
+            return self
+        ox, oy, cx, cy, ew, eh, cw, ch = parts
+        x, y = self.pt(ox, oy)
+        return _GrpXf(x, y, cx, cy, ew / cw * self.sx if cw else self.sx, eh / ch * self.sy if ch else self.sy)
+
+    def box(self, xf):
+        """자식(wps:wsp · pic:pic)의 spPr a:xfrm off · ext → (x, y, w, h) mm(0.1 반올림 - 앵커 상자와 같은 단위) | None(off · ext 가 없다).
+        자식 a:xfrm 은 돌리기 전 상자 - 회전은 자식의 rot 로 따로(_wsp_obj · _pic_obj)"""
+        off, ext = (xf.find(A + "off"), xf.find(A + "ext")) if xf is not None else (None, None)
+        if off is None or ext is None:
+            return None
+        x, y = self.pt(int(off.get("x") or 0), int(off.get("y") or 0))
+        return round(x / 36000, 1), round(y / 36000, 1), round(int(ext.get("cx") or 0) * self.sx / 36000, 1), round(int(ext.get("cy") or 0) * self.sy / 36000, 1)
 
 
 def _has_text(p):
@@ -575,6 +638,10 @@ class Reader:
                 # 떠 있는 개체 - 글 상자면 그 안의 글을 문단으로 꺼내고(위치·모양은 옮기지 않는다), 그 밖(도형·떠 있는 그림)은 경고만
                 # AlternateContent 는 같은 개체를 새 형식(Choice)과 옛 형식(Fallback)으로 두 번 담는다 - 한쪽만 본다
                 scope = ch.find(MC + "Choice") if tag == MC + "AlternateContent" and ch.find(MC + "Choice") is not None else ch
+                grp = self._group(scope)  # 묶음(wpg:wgp - 0.26.70) - 풀어 자식마다 개체 · 못 풀면(돌린 묶음 · 하나도 못 옮김) None = 아래 전과 같은 길
+                if grp:
+                    out += grp
+                    continue
                 obj = self._shape(scope) or self._float_image(scope)
                 if obj:  # 아는 모양의 떠 있는 도형·글 상자(자리·크기·선·채움·안의 글) · 떠 있는 그림(자리·크기·글 뒤) - 개체로 옮긴다
                     out.append({"__obj": obj})
@@ -662,35 +729,103 @@ class Reader:
         self._lose("chart")
         return {"t": f"[{kind}]", **m}
 
+    def _group(self, scope):
+        """떠 있는 묶음(wp:anchor 안의 wpg:wgp) → 글 조각 표지 목록({"__obj"} · {"__textbox"}) | None(0.26.70 - 묶음이 아니다 · 변형이 없다 ·
+        돌리거나 뒤집은 묶음 · 하나도 못 옮겼다 = 부르는 쪽이 전과 같은 길로).
+        평탄화: 안의 wps:wsp → 도형 개체(_wsp_obj) · pic:pic → 그림 개체(_pic_obj) · 안쪽 wpg:grpSp 는 좌표를 합성해 그 안을 차례로(페이지 개체에는 묶음이 없다).
+        좌표 = _GrpXf(앵커 posOffset · extent ↔ 맨 위 grpSpPr 의 chOff · chExt). rel · 글 뒤는 자식 모두 묶음 앵커의 것 · 둘러싸기(wrap · side)는 주지 않고 앵커가 wrapNone 이 아니면 경고 한 번 ·
+        겹침 = 문서 차례(뒤에 온 것이 위 - objects 차례). 못 옮긴 자식: 안에 글 상자가 있으면 그 글을 문단으로(전과 같은 경고) · 없으면 lost grp_child 1"""
+        an = next(iter(scope.iter(WP + "anchor")), None)
+        gd = an.find(f"{A}graphic/{A}graphicData") if an is not None else None
+        wgp = gd.find(WPG + "wgp") if gd is not None else None
+        if wgp is None:
+            return None
+        try:
+            parts = _grp_xfrm(wgp)
+            ext = an.find(WP + "extent")
+            aw, ah = int(ext.get("cx", "0")), int(ext.get("cy", "0"))
+            ax, ay = (int(an.findtext(f"{WP}{t}/{WP}posOffset") or 0) for t in ("positionH", "positionV"))  # EMU 그대로(자식 자리를 한 번만 반올림)
+        except (AttributeError, TypeError, ValueError):
+            return None
+        if not parts:
+            return None
+        out, left = [], []  # 옮긴 개체 표지 · 못 옮긴 자식(글 상자 글 또는 센 수)
+        self._grp_walk(an, wgp, _GrpXf.top(ax, ay, aw, ah, parts), out, left)
+        if not out:
+            return None
+        if next((c for c in an if c.tag in (WP + "wrapSquare", WP + "wrapTight", WP + "wrapThrough", WP + "wrapTopAndBottom")), None) is not None:
+            self._warn("묶음 도형의 글 배치(위아래 · 옆으로 흐름)는 옮기지 않았다(풀어 옮긴 개체는 글 앞 · 글 뒤로만 놓인다)")  # 자식에는 wrap · side 를 주지 않는다(_pic_obj)
+        for node in left:
+            boxes = list(node.iter(W + "txbxContent"))
+            if boxes:
+                self._warn("글 상자는 글만 문단으로 옮겼다(위치·모양은 옮기지 않음)")
+                out += [{"__textbox": b} for b in boxes]
+            else:
+                self._lose("grp_child")
+        return out
+
+    def _grp_walk(self, an, grp, xf, out, left):
+        """묶음 하나의 자식을 문서 차례로 - 옮긴 것은 out 에 {"__obj"}, 못 옮긴 자식 요소는 left 에(_group 이 센다)"""
+        for ch in grp:
+            if ch.tag in GRP_PROPS:
+                continue
+            o = None
+            try:
+                if ch.tag == WPG + "grpSp":
+                    parts = _grp_xfrm(ch)
+                    if parts is not False:
+                        self._grp_walk(an, ch, xf.child(parts), out, left)
+                        continue
+                elif ch.tag == MC + "AlternateContent" and ch.find(MC + "Choice") is not None:  # 묶음 안의 새 형식 · 옛 형식 - 새 형식(Choice)만
+                    self._grp_walk(an, ch.find(MC + "Choice"), xf, out, left)
+                    continue
+                elif ch.tag == WPS + "wsp":
+                    box = xf.box(ch.find(f"{WPS}spPr/{A}xfrm"))
+                    o = self._wsp_obj(an, ch, box) if box else None
+                elif ch.tag == PIC + "pic" and len(list(ch.iter(A + "blip"))) == 1:
+                    box = xf.box(ch.find(f"{PIC}spPr/{A}xfrm"))
+                    o = self._pic_obj(an, ch, box) if box else None
+            except ValueError:  # 숫자가 아닌 좌표 - 이 자식만 건너뛴다
+                o = None
+            if o:
+                out.append({"__obj": o})
+            else:
+                left.append(ch)
+
     def _shape(self, scope):
         """떠 있는 도형(wp:anchor 안의 wps:wsp · 기본 도형) → 개체 dict(anchor 는 비워 둔다). 모르는 모양·묶음·그림이면 None."""
         an = next(iter(scope.iter(WP + "anchor")), None)
         wsps = list(an.iter(WPS + "wsp")) if an is not None else []
         if len(wsps) != 1:
             return None
-        sp = wsps[0].find(WPS + "spPr")
+        return self._wsp_obj(an, wsps[0])
+
+    def _wsp_obj(self, an, wsp, box=None):
+        """wps:wsp 하나 + 그 앵커 → 도형 개체 dict | None(_shape 의 몸 - 0.26.70 에서 나눔 · 규칙은 _shape 그대로).
+        box = None 이면 상자(자리 · 크기)를 앵커(posOffset · extent)에서 · (x, y, w, h) mm 를 주면 그것(묶음 자식 - _GrpXf.box).
+        rel · 글 뒤(behindDoc) · 여백 기준 경고는 늘 앵커에서 · 링크는 box 가 없으면 앵커 wp:docPr · 있으면 자식 wps:cNvPr"""
+        sp = wsp.find(WPS + "spPr")
         geom = sp.find(A + "prstGeom") if sp is not None else None
         shape = PRST_SHAPE.get(geom.get("prst") if geom is not None else "")
-        ext = an.find(WP + "extent")
-        if not shape or ext is None:
-            return None
-
-        def off(tag):
-            el = an.find(f"{WP}{tag}/{WP}posOffset")
+        if box is None:
+            ext = an.find(WP + "extent")
+            if not shape or ext is None:
+                return None
             try:
-                return round(int(el.text) / 36000, 1) if el is not None and el.text else 0.0
+                w, h = round(int(ext.get("cx", "0")) / 36000, 1), round(int(ext.get("cy", "0")) / 36000, 1)
             except ValueError:
-                return 0.0
-        try:
-            w, h = round(int(ext.get("cx", "0")) / 36000, 1), round(int(ext.get("cy", "0")) / 36000, 1)
-        except ValueError:
-            return None
+                return None
+            x, y = _pos_off(an, "positionH"), _pos_off(an, "positionV")
+        else:
+            if not shape:
+                return None
+            x, y, w, h = box
         if w <= 0 and h <= 0:
             return None
         ph, pv = an.find(WP + "positionH"), an.find(WP + "positionV")
         para = (pv.get("relativeFrom") if pv is not None else "") in ("paragraph", "line")
         o = {"id": self.new_id("o"), "type": "shape", "shape": shape, "rel": "para" if para else "page",
-             "x": max(-1000, min(2000, off("positionH"))), "y": max(-1000, min(2000, off("positionV"))), "w": min(2000, max(0, w)), "h": min(2000, max(0, h))}
+             "x": max(-1000, min(2000, x)), "y": max(-1000, min(2000, y)), "w": min(2000, max(0, w)), "h": min(2000, max(0, h))}
         if ph is not None and ph.get("relativeFrom") in ("margin", "column") and not para:
             self._warn("일부 도형은 여백 기준 자리라 조금 어긋날 수 있다")
         ln = sp.find(A + "ln")
@@ -747,7 +882,7 @@ class Reader:
             f = sp.find(f"{A}solidFill/{A}srgbClr")
             if f is not None and re.fullmatch(r"[0-9A-Fa-f]{6}", f.get("val", "")):
                 o["fill"] = "#" + f.get("val").upper() + _alpha_hex(f)
-            tx = wsps[0].find(f"{WPS}txbx/{W}txbxContent")
+            tx = wsp.find(f"{WPS}txbx/{W}txbxContent")
             if tx is not None:
                 self.cm_open.append([])  # 글 상자 안은 제 범위(바깥 범위가 새어 들지 않게)
                 bs = [x for q in self._kids(tx) if q.tag == W + "p" for x in self._story(self._para, q)[0] if x["type"] == "p"]
@@ -756,20 +891,22 @@ class Reader:
                     bs.pop()
                 if bs:
                     o["blocks"] = bs
-                    bp = wsps[0].find(WPS + "bodyPr")
+                    bp = wsp.find(WPS + "bodyPr")
                     va = {"ctr": "middle", "b": "bottom"}.get(bp.get("anchor") if bp is not None else "")
                     if va:
                         o["valign"] = va
         if an.get("behindDoc") in ("1", "true"):
             o["z"] = "behind"
         if o["shape"] not in ("line", "arrow"):
-            self._obj_link(an, o)  # 개체 링크(0.26.61 - wp:docPr 의 a:hlinkClick) · 선 · 화살표에는 없다
+            self._obj_link(an, o, False if box is None else wsp.find(WPS + "cNvPr"))  # 개체 링크(0.26.61 - wp:docPr 의 a:hlinkClick · 묶음 자식은 wps:cNvPr) · 선 · 화살표에는 없다
         return o
 
-    def _obj_link(self, an, o):
+    def _obj_link(self, an, o, dp=False):
         """떠 있는 그림 · 도형의 wp:docPr 안 a:hlinkClick → 개체 link(0.26.61 - 슬라이드 요소와 같은 표기). 주소는 http(s) · mailto 만(shape_style.link_from_rel) ·
-        "#책갈피"는 옮기는 책갈피일 때만(글자 링크 w:anchor 와 같은 _bm_ok - 아니면 링크 없이 · lost anchor_link) · 없으면 o 는 그대로"""
-        dp = an.find(WP + "docPr")
+        "#책갈피"는 옮기는 책갈피일 때만(글자 링크 w:anchor 와 같은 _bm_ok - 아니면 링크 없이 · lost anchor_link) · 없으면 o 는 그대로.
+        dp = 링크를 담은 요소(묶음 자식의 wps:cNvPr · pic:cNvPr - 0.26.70 · 없으면 None) · False(기본) = 앵커의 wp:docPr"""
+        if dp is False:
+            dp = an.find(WP + "docPr")
         hl = dp.find(A + "hlinkClick") if dp is not None else None
         if hl is None:
             return
@@ -886,31 +1023,37 @@ class Reader:
         an = next(iter(scope.iter(WP + "anchor")), None)
         if an is None or next(iter(an.iter(WPS + "wsp")), None) is not None or len(list(an.iter(A + "blip"))) != 1:
             return None
-        ext = an.find(WP + "extent")
-        try:
-            w, h = round(int(ext.get("cx", "0")) / 36000, 1), round(int(ext.get("cy", "0")) / 36000, 1)
-        except (AttributeError, ValueError):
-            return None
+        return self._pic_obj(an)
+
+    def _pic_obj(self, an, node=None, box=None):
+        """떠 있는 그림 하나 → 그림 개체 dict | None(_float_image 의 몸 - 0.26.70 에서 나눔 · 규칙은 _float_image 그대로).
+        node = 그림 속성(회전 · 그림자 · 투명도 · 자르기 · 효과 · 톤 · 테두리 · 그림 파일)을 읽을 요소 - None 이면 앵커 전체(전과 같다) · 묶음 자식은 그 pic:pic.
+        box = None 이면 상자를 앵커(posOffset · extent)에서 · (x, y, w, h) mm 를 주면 그것(묶음 자식 - _GrpXf.box).
+        rel · 글 뒤 · 여백 기준 경고는 늘 앵커에서 · 둘러싸기는 node 가 없을 때만(묶음 자식은 wrapNone 꼴) · 대체 글 · 링크는 node 가 없으면 앵커 wp:docPr · 있으면 pic:cNvPr"""
+        el = an if node is None else node
+        if box is None:
+            ext = an.find(WP + "extent")
+            try:
+                w, h = round(int(ext.get("cx", "0")) / 36000, 1), round(int(ext.get("cy", "0")) / 36000, 1)
+            except (AttributeError, ValueError):
+                return None
+        else:
+            x, y, w, h = box
         if w <= 0 or h <= 0:
             return None
-
-        def off(tag):
-            el = an.find(f"{WP}{tag}/{WP}posOffset")
-            try:
-                return round(int(el.text) / 36000, 1) if el is not None and el.text else 0.0
-            except ValueError:
-                return 0.0
-        name = self._pic_file(an)
+        if box is None:
+            x, y = _pos_off(an, "positionH"), _pos_off(an, "positionV")
+        name = self._pic_file(el)
         if not name:
             return None
         ph, pv = an.find(WP + "positionH"), an.find(WP + "positionV")
         para = (pv.get("relativeFrom") if pv is not None else "") in ("paragraph", "line")
         o = {"id": self.new_id("o"), "type": "image", "src": name, "rel": "para" if para else "page",
-             "x": max(-1000, min(2000, off("positionH"))), "y": max(-1000, min(2000, off("positionV"))), "w": min(2000, w), "h": min(2000, h)}
+             "x": max(-1000, min(2000, x)), "y": max(-1000, min(2000, y)), "w": min(2000, w), "h": min(2000, h)}
         if an.get("behindDoc") == "1":
             o["z"] = "behind"
         # 회전(pic:spPr 의 a:xfrm rot / 60000 도) · 그림자(outerShdw 가 있으면) - 도형과 같은 필드
-        xf = an.find(f".//{A}xfrm")
+        xf = el.find(f".//{A}xfrm")
         try:
             rot = round(int(xf.get("rot", "0")) / 60000 % 360, 1) if xf is not None else 0
         except ValueError:
@@ -920,9 +1063,9 @@ class Reader:
         for fk in ("flipH", "flipV"):  # 좌우 · 상하 뒤집기(0.26.59 - 도형과 같은 필드)
             if xf is not None and xf.get(fk) in ("1", "true"):
                 o[fk] = True
-        if an.find(f".//{A}effectLst/{A}outerShdw") is not None:
+        if el.find(f".//{A}effectLst/{A}outerShdw") is not None:
             o["shadow"] = True
-        amt = an.find(f".//{A}blip/{A}alphaModFix")  # 그림 투명도
+        amt = el.find(f".//{A}blip/{A}alphaModFix")  # 그림 투명도
         try:
             op = round(int(amt.get("amt", "100000")) / 100000, 2) if amt is not None else 1
         except ValueError:
@@ -931,25 +1074,34 @@ class Reader:
             o["opacity"] = op
         # 자르기(blipFill 의 a:srcRect) · 그림 효과(원 · 둥근 모서리 = prstGeom ellipse · roundRect adj / 부드러운 가장자리 = effectLst 의 a:softEdge rad)
         #   - shape_style 의 역계산(내보내기 수식의 역 · 우리가 만든 수준과 멀면 읽지 않는다)
-        crop = shape_style.crop_from_src_rect(an.find(f".//{A}srcRect"))
+        crop = shape_style.crop_from_src_rect(el.find(f".//{A}srcRect"))
         if crop:
             o["crop"] = crop
-        o.update(shape_style.fx_of_pic(an, w * 96 / 25.4, h * 96 / 25.4))  # 효과(모양 · 부드러운 가장자리 · 빛 - 0.26.63) · 톤(a:blip 의 a:grayscl · a:lum · a:duotone) - 크기 = 내보내기와 같은 개체 mm → px(96dpi)
+        o.update(shape_style.fx_of_pic(el, w * 96 / 25.4, h * 96 / 25.4))  # 효과(모양 · 부드러운 가장자리 · 빛 - 0.26.63) · 톤(a:blip 의 a:grayscl · a:lum · a:duotone) - 크기 = 내보내기와 같은 개체 mm → px(96dpi)
         # 테두리(pic:spPr 의 a:ln → border {c, w pt, dash} - 0.26.66 · 내보내기 shape_style.line_xml 의 역 · 시트 XLSX 그림과 같은 함수).
         #   테마 색은 문서 테마 표(self.scheme - 0.26.67)로 푼다 · 색 변형(lumMod 등)이 붙은 테마 색 · 테마가 없는 테마 색 · 그라데이션 선은 옮기지 않고 센다(lost pic_border)
-        miss = []
-        bd = shape_style.border_from_ln(an.find(f".//{PIC}spPr/{A}ln"), self.scheme, miss)
-        if bd:
-            o["border"] = bd
-        elif miss:
-            self._lose("pic_border")
+        #   액자(0.26.73) - 내보내기가 액자에 쓰는 꼴(흰 실선 + 액자 기본 그림자)과 정확히 같으면 테두리 · 그림자 대신 effect frame(shape_style.frame_from)
+        fr = shape_style.frame_from(el.find(f".//{PIC}spPr")) if "effect" not in o else None
+        if fr:
+            o.pop("shadow", None)
+            o.update(fr)
+        else:
+            miss = []
+            bd = shape_style.border_from_ln(el.find(f".//{PIC}spPr/{A}ln"), self.scheme, miss)
+            if bd:
+                o["border"] = bd
+            elif miss:
+                self._lose("pic_border")
         if ph is not None and ph.get("relativeFrom") in ("margin", "column") and not para:
             self._warn("일부 그림은 여백 기준 자리라 조금 어긋날 수 있다")
-        alt = (an.find(WP + "docPr").get("descr") if an.find(WP + "docPr") is not None else "") or ""
+        dp = an.find(WP + "docPr") if node is None else node.find(f"{PIC}nvPicPr/{PIC}cNvPr")  # 묶음 자식은 pic:cNvPr(0.26.70)
+        alt = (dp.get("descr") if dp is not None else "") or ""
         if alt:
             o["alt"] = alt
-        self._obj_link(an, o)  # 개체 링크(0.26.61 - 도형과 같은 자리 wp:docPr 의 a:hlinkClick)
-        if an.find(WP + "wrapTopAndBottom") is not None and para and o["y"] >= 0:
+        self._obj_link(an, o, dp)  # 개체 링크(0.26.61 - 도형과 같은 자리 wp:docPr 의 a:hlinkClick)
+        if node is not None:  # 묶음 자식(0.26.70) - 둘러싸기 · 놓는 쪽은 주지 않는다(wrapNone 그림과 같은 꼴 · 변환한 자리 그대로 - 알림은 _group 이 한 번)
+            pass
+        elif an.find(WP + "wrapTopAndBottom") is not None and para and o["y"] >= 0:
             o["wrap"] = "topbottom"  # 위아래 둘러싸기(문단 기준) - 그 문단 위에 자리를 차지한다
             o.pop("z", None)
         elif para and next((c for c in an if c.tag in (WP + "wrapSquare", WP + "wrapTight", WP + "wrapThrough")), None) is not None:

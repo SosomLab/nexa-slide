@@ -39,5 +39,13 @@ for (const [s, want] of [["Ctrl+클릭 = 슬라이드 #3 로 이동", "Ctrl+clic
   ["열 수 없는 링크: javascript:x", "Cannot open link: javascript:x"], ["열 수 없는 링크 주소: x · y", "Cannot open link address: x · y"]]) {
   const v = w.I18N.t(s); const ok = v === want; console.log(ok ? "  ok" : "  FAIL", s, "→", v); if (!ok) bad = 1;
 }
+// 0.26.71 영어 화면에 남던 UI 문구 - 맞춤 단추 까닭 · 변경 탭 최근 수정 대상(제목은 사용자 글 그대로) · 작업 공간 행 · 모델 칸 · 메뉴 제목 · 적용 글꼴 줄
+for (const [s, want] of [["가로 간격 같게 - 셋 이상 고른 뒤 쓸 수 있습니다", "Distribute horizontally - Select three or more first"], ["왼쪽 맞춤 - 맞출 개체를 고른 뒤 쓸 수 있습니다", "Align left - Select objects to align first"],
+  ["(슬라이드) - 위치·크기", "(slide) - Position · size"], ["매출 · 2분기 - 위치·크기·요소 순서·부", "매출 · 2분기 - Position · size · Element order · Part"],
+  ["C:\\x\\자료 · 1 - 누르면 새 탭에서 열립니다(Shift+누름 = 이 탭에서)", "C:\\x\\자료 · 1 - click to open in a new tab (Shift+click = this tab)"],
+  ["(기본 opus)", "(default opus)"], ["(기본: opus)", "(default opus)"], ["(기본 opus — 작업 공간)", "(default opus — workspace)"], ["기본 모델 출처: 전역", "Default model source: global"],
+  ["커밋", "Commit"], ["표 e01", "Table e01"], ["요소 3개", "3 elements"], ["적용 글꼴 · 본문 ·", "Applied font · Body ·"]]) {
+  const v = w.I18N.t(s); const ok = v === want; console.log(ok ? "  ok" : "  FAIL", s, "→", v); if (!ok) bad = 1;
+}
 if (w.I18N.options().length < 3) bad = 1;
 process.exit(bad);

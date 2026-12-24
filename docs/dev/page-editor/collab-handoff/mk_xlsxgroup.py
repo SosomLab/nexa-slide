@@ -260,7 +260,7 @@ const ds=DRS(d); const r={n:ds.length, bad:[]};
 WANT.forEach((e,i)=>{ const o=ds[i]; if(!o){ r.bad.push({want:e[0],miss:true}); return; }
   const got=[DID(o,i), o.type, o.type==='shape'?o.shape:null, o.at, o.dx, o.dy, o.w, o.h];
   if(JK(got)!==JK(e.slice(0,8))) r.bad.push({i,got,want:e.slice(0,8)});
-  if(e[10]&&o.src!=='assets/sheets/'+id+'/'+e[10]) r.bad.push({i,src:o.src,want:e[10]});
+  if(e[10]&&![e[10],'d01-01.png'].map(n=>'assets/sheets/'+id+'/'+n).includes(o.src)) r.bad.push({i,src:o.src,want:e[10]});
   if(o.type==='shape'&&(o.fill!==FILLS[o.id]||JK(o.line)!==JK({c:'#000000',w:1}))) r.bad.push({i,fill:o.fill,line:o.line}); });
 r.ids=ds.filter(o=>o.type==='shape').map(o=>o.id); r.idOk=J(r.ids)===J(['shape1','shape2','shape3','shape4','shape5']);
 r.imgs=ds.filter(o=>o.type==='image').length;
@@ -321,7 +321,7 @@ def build():
              "id 를 sessionStorage zxg_id 에 · 문서를 zxg_doc 에", xbj + IMP, timeout=180000),
         step("② 가져온 drawings 8 - 문서 차례 [그림 d01-01 A14 96×72 · shape1 rect D2 100×50 · shape2 ellipse E2 dx24 80×80 · 그림 d01-g01 D7 dy8 120×60 · "
              "shape3 rect E6 dx24 dy12 120×40(안쪽 묶음 배율 0.25) · shape4 ellipse F9 dx48 60×40 · 그림 d01-a01 L13 dx16 dy20 100×50(절대 자리) · shape5 rect C6 dx34 dy3 80×40(절대 자리 · 숨긴 B · 5)] · "
-             "src = assets/sheets/<id>/d01-01 · d01-g01 · d01-a01.png · 채움 · 선 그대로 · 돌린 묶음 자식 없음", DRW),
+             "src = assets/sheets/<id>/d01-01 · d01-g01 · d01-a01.png(같은 media 파트면 d01-01.png 공유 허용 · 0.26.74) · 채움 · 선 그대로 · 돌린 묶음 자식 없음", DRW),
         step("③ 가져오기 경고 = '도형·글 상자·그 밖의 그림 1개는 옮기지 않았다(…)' 한 줄(돌린 묶음 통째 1) · 그 밖의 도형 · 근사 줄 없음 · 탭 hiddenCols [B] · hiddenRows [5] · cols {C:120} · rows {3:40}", WRN),
         step("(옮김) 가져온 시트 열기 - /studio/sheet.html?deck=<sessionStorage zxg_id>&lang=ko", NAV, wait=4000),
         step("④ 가져온 시트 화면 - G.colX/rowY: B 폭 0 · C 120 · D 96 · 행 3 40 · 행 5 0 · 행 6 24 · #draws .drw 8(도형 5) 의 style left − colX[0] · top − rowY[0] · width · height 가 "

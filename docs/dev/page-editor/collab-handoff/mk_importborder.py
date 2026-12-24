@@ -1,4 +1,4 @@
-# 가져오기 그림 테두리 되읽기(0.26.66 - 개발 커밋 7517a43) 화면 시나리오 → studio/tests/scenarios/importborder_test.json
+# 가져오기 그림 테두리 되읽기(0.26.66 - 개발 커밋 7517a43) + 액자 되읽기(0.26.73 - d5e96fb · PG-236) 화면 시나리오 → studio/tests/scenarios/importborder_test.json
 #   바뀐 것: shape_style.border_from_ln(새 - line_xml 의 역) · import_docx._float_image 가 pic:spPr/a:ln → 그림 border {c, w, dash} ·
 #     sheet_import._pic_props(scheme · lost) + _theme_rgb · 경고 pic_border(테마 색 변형 · 그라데이션 테두리만 - 우리 출력에는 없다). PPTX · 줄 안 그림 · JS 는 그대로.
 #   흐름 = 우리 내보내기 → 다시 가져오기(서버 API) → 새 문서 objects / drawings 의 border 대조 → 가져온 문서를 화면에서 열어 border-style · 색 확인.
@@ -6,7 +6,7 @@
 #        POST /api/decks {action:'import', name:'….docx', data(base64)}(server.py _import_docx) → 새 페이지 문서
 #     ② 시트 덱 zibsh(그림 13개 - 도형 없음 = Excel 을 띄우지 않는다: sheet_import.import_drawings 의 needs_excel 이 거짓 → _import_pictures · 파일 안 그림 길) →
 #        POST /api/export/zibsh(XLSX) → xl/drawings/drawing1.xml 꼴 → import(name '….xlsx' → _import_xlsx) → 새 시트 문서
-#     ③ 가져온 페이지 · 시트를 화면에서 열어 그림 상자의 getComputedStyle border-top-style · color(+ 액자 그림 = 그림자 filter)
+#     ③ 가져온 페이지 · 시트를 화면에서 열어 그림 상자의 getComputedStyle border-top-style · color(+ 액자 그림 = 액자 테두리 + box-shadow · page-render.js effectCss)
 #     ④ 정리 - 덱 둘 · 가져온 문서 둘 지움(휴지통) · nexa-lang 처음 값으로(sessionStorage zib-lang · 한국어 쪽 URL 에 lang=ko)
 #   기대값의 근거(코드):
 #     · 굵기 = pt 그대로(모형 border.w 도 pt · line_xml: int(w × 12700) EMU · border_from_ln: round(EMU ÷ 12700, 2) · 정수면 int) - px 변환 없음.
@@ -16,8 +16,13 @@
 #     · 선 모양: 내보내기 LN_DASH(dot → sysDot · sysDot → sysDot · 그 밖 같은 이름 · solid 는 prstDash 없음) → 되읽기 DASH_FROM(sysDot → dot).
 #       달라지는 것(의도 - import_pptx DASH_FULL 과 같은 접기): 'sysDot' → 'dot' · 'solid' → dash 키 없음. 'dot' 은 dot 으로 돌아온다.
 #     · 액자(effect frame): 내보내기 pic_fx_xml 이 border 대신 액자 선(frame_line: frameWidth px(없으면 수준 px - EFFECT_PX frame (3, 6, 10)) × 0.75pt · 색 frameColor | #FFFFFF)
-#       + 그림자가 없으면 FRAME_SHADOW. 가져오기는 액자를 되읽지 않는다(fx_of_pic) → 페이지 = border {액자 색, 굵기} + shadow true(import_docx 는 outerShdw 가 있으면 true) · effect 없음 ·
-#       시트 = border 만(sheet_import 는 그림자를 읽지 않는다 - shape_style_test 'XLSX … 그림자 가져오지 않음'). FR1 의 빨간 border 는 내보내지 않으므로 돌아오지 않는다.
+#       + 그림자가 없으면 FRAME_SHADOW. 가져오기(0.26.73)는 그 꼴과 정확히 같으면 액자로 되읽는다(shape_style.frame_from - import_docx 떠 있는 그림 · sheet_import._pic_props 공용):
+#       굵기 px 가 수준 px(3 · 6 · 10)면 effectLevel(6 = 수준 2 기본 = 키 없음) · 아니면 frameWidth · 색이 #FFFFFF 면 frameColor 없음 · border · shadow 키 없음.
+#       → FR1(수준 2 · 흰색) = {effect frame} 만 · FR2(effectLevel 3 + frameWidth 8 + #112233) = {effect frame, frameWidth 8, frameColor #112233}
+#         (effectLevel 3 은 돌아오지 않는다 - 내보내기가 frameWidth 8px 만 쓰므로 수준을 알 수 없고 화면도 같다). FR1 의 빨간 border 는 내보내지 않으므로 돌아오지 않는다.
+#       근거: studio/tests/pic_tone_test.py 8절(frame_from · DOCX · XLSX · PPTX 메모리 왕복) + 이 두 값을 shape_style.pic_fx_xml → frame_from 으로 메모리에서 대조(서버 · 임시 파일 없이).
+#       화면: page-render.js effectCss frame = border {frameWidth | 수준 px}px solid {frameColor | #fff} + box-shadow 0 2px 6px · 액자면 border 를 그리지 않는다(페이지 objectEl · 시트 renderDrawings 같은 규칙).
+#         페이지는 #paper 에 zoom 이 걸려 굵기는 > 0 · FR2 > FR1 만 · 시트는 굵기 px 를 ±1 로 본다.
 #     · 테두리 없는 그림 = a:ln 을 쓰지 않는다(pic_fx_xml '') → border 키 없음.
 #     · 경고: 우리 출력은 srgbClr 단색뿐 → border_from_ln 의 lost 가 비어 '그림 테두리 N개는 옮기지 않았다' 경고 없음(페이지 LOST pic_border · 시트 같은 글).
 #   맞춤: 페이지 그림은 alt(= 시험 id - DOCX wp:docPr descr 로 왕복)로 · 시트 그림은 at 칸(가져온 그림에는 id 가 없다 - 화면 id = X.drawId)으로 찾는다.
@@ -50,10 +55,13 @@ CASES = [
     ("B9", {"border": {"c": "#ABCDEFFF", "w": 1, "dash": "dashDot"}}, {"c": "#ABCDEF", "w": 1, "dash": "dashDot"}), # 끝 FF → 6자리
     ("B10", {"border": {"c": "#000000", "w": 6, "dash": "lgDash"}}, {"c": "#000000", "w": 6, "dash": "lgDash"}),
     ("G0", {}, None),                                                                                                # 테두리 없음
-    ("FR1", {"effect": "frame", "border": {"c": "#FF0000", "w": 3}}, {"c": "#FFFFFF", "w": 4.5}),                    # 액자 수준 2 = 6px × 0.75 = 4.5pt 흰색(빨간 border 는 내보내지 않음)
-    ("FR2", {"effect": "frame", "effectLevel": 3, "frameWidth": 8, "frameColor": "#112233"}, {"c": "#112233", "w": 6}),  # frameWidth 8px × 0.75 = 6pt
+    ("FR1", {"effect": "frame", "border": {"c": "#FF0000", "w": 3}}, None),                                          # 액자 수준 2 = 6px 흰색 → 액자로 되읽음(빨간 border 는 내보내지 않음)
+    ("FR2", {"effect": "frame", "effectLevel": 3, "frameWidth": 8, "frameColor": "#112233"}, None),                  # frameWidth 8px · #112233 → 액자(effectLevel 은 안 돌아옴)
 ]
 FRAMES = {"FR1", "FR2"}
+# 되읽은 액자 필드(shape_style.frame_from) - effect · effectLevel · frameColor · frameWidth(없으면 null)
+FXK = ("effect", "effectLevel", "frameColor", "frameWidth")
+FXW = {"FR1": {"effect": "frame"}, "FR2": {"effect": "frame", "frameColor": "#112233", "frameWidth": 8}}
 
 # 받은 파일 안 a:ln 글(shape_style.line_xml 그대로 - 굵기 EMU · 대문자 색 · a:alpha · prstDash) - 페이지 DOCX · 시트 XLSX 같은 글
 LN_WANT = [
@@ -81,9 +89,14 @@ SDRAW = [{"type": "image", "id": n, "src": IMG, "at": AT[k], "dx": 0, "dy": 0, "
 SHEETD = {"id": "zibsh", "title": "그림 테두리 왕복 시험 시트", "kind": "sheet", "slides": [], "sheets": [
     {"id": "t1", "name": "S1", "cells": {"A1": "그림 테두리 왕복"}, "drawings": SDRAW}]}
 
-# 기대(가져온 문서) - 페이지: alt → {border, shadow, effect}(없으면 null) · 시트: at → {border, shadow, effect}
-EXPP = {n: {"border": b, "shadow": True if n in FRAMES else None, "effect": None} for n, _, b in CASES}
-EXPS = {AT[k]: {"border": b, "shadow": None, "effect": None, "name": n} for k, (n, _, b) in enumerate(CASES)}
+# 기대(가져온 문서) - 페이지: alt → {border, shadow, effect, effectLevel, frameColor, frameWidth}(없으면 null) · 시트: at → 같은 키 + name
+def _exp(n, b):
+    fx = FXW.get(n, {})
+    return {"border": b, "shadow": None, **{k: fx.get(k) for k in FXK}}
+
+
+EXPP = {n: _exp(n, b) for n, _, b in CASES}
+EXPS = {AT[k]: {**_exp(n, b), "name": n} for k, (n, _, b) in enumerate(CASES)}
 
 # ---------------------------------------------------------------- 공용(모든 단계 앞)
 H = r"""const w=(n)=>new Promise(r=>setTimeout(r,n)); const q=(s)=>document.querySelector(s); const J=(o)=>JSON.stringify(o);
@@ -105,6 +118,8 @@ const CCOL=(s)=>{ const m=/^rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\s
 const SAMEC=(css,hex)=>{ const a=CCOL(css), b=HEX(hex); return !!a&&!!b&&a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2]&&Math.abs(a[3]-b[3])<0.02; };
 const STYOF=(d)=>(d==='dot'||d==='sysDot')?'dotted':['dash','sysDash','dashDot','lgDash','lgDashDot','lgDashDotDot'].includes(d)?'dashed':'solid';
 const NV=(v)=>v===undefined?null:v;
+const GOT=(o)=>({border:NV(o.border), shadow:NV(o.shadow), effect:NV(o.effect), effectLevel:NV(o.effectLevel), frameColor:NV(o.frameColor), frameWidth:NV(o.frameWidth)});
+const FRC=(e)=>e.frameColor||'#FFFFFF'; const FRW=(e)=>e.frameWidth||[3,6,10][(e.effectLevel||2)-1]; const NOBS=(cs)=>!cs.boxShadow||cs.boxShadow==='none';
 const PBW=(ws)=>(ws||[]).filter(x=>/그림 테두리/.test(String(x)));
 const EXPP=__EXPP__, EXPS=__EXPS__, LNW=__LNW__;
 const xget=async(id)=>{ const res=await fetch('/api/export/'+id,{method:'POST'}); let j=null; try{ j=await res.json(); }catch(e){} const r={st:res.status, ok:!!(j&&j.ok), url:j&&j.url, xw:j&&j.warnings};
@@ -149,7 +164,7 @@ return (r.st===200&&r.ok&&lnOk(r.ln)&&r.ist===200&&r.kind==='page'&&!!SS('zib_pg
 PJ = r"""const d=SJ('zib_pg_doc'), res=SJ('zib_pg_res')||{}; if(!d) return '앞 단계에서 가져온 페이지 문서 없음(zib_pg_doc)';
 const ims=(d.objects||[]).filter(o=>o.type==='image'); const r={n:ims.length, pbw:PBW(res.warnings), bad:[]};
 for(const [k,e] of Object.entries(EXPP)){ const o=ims.find(x=>x.alt===k); if(!o){ r.bad.push({k,miss:true}); continue; }
-  const got={border:NV(o.border), shadow:NV(o.shadow), effect:NV(o.effect)}; if(JK(got)!==JK(e)) r.bad.push({k,got,want:e}); }
+  const got=GOT(o); if(JK(got)!==JK(e)) r.bad.push({k,got,want:e}); }
 return (r.n===13&&!r.pbw.length&&!r.bad.length)||J({...r, ws:res.warnings});"""
 
 # ---------------------------------------------------------------- ② 시트 XLSX 내보내기 → 가져오기
@@ -164,7 +179,7 @@ SJD = r"""const d=SJ('zib_sh_doc'), res=SJ('zib_sh_res')||{}; if(!d) return '앞
 const ds=(((d.sheets||[])[0]||{}).drawings||[]).filter(x=>x.type==='image'); const ws=res.warnings||[];
 const r={n:ds.length, pbw:PBW(ws), skip:ws.filter(x=>/옮기지 않았다\(Excel/.test(String(x))), bad:[], order:ds.map(x=>x.at)};
 for(const [at,e] of Object.entries(EXPS)){ const o=ds.find(x=>x.at===at); if(!o){ r.bad.push({at,name:e.name,miss:true}); continue; }
-  const got={border:NV(o.border), shadow:NV(o.shadow), effect:NV(o.effect)}, want={border:e.border, shadow:e.shadow, effect:e.effect}; if(JK(got)!==JK(want)) r.bad.push({at,name:e.name,got,want}); }
+  const got=GOT(o), want={...e}; delete want.name; if(JK(got)!==JK(want)) r.bad.push({at,name:e.name,got,want}); }
 return (r.n===13&&!r.pbw.length&&!r.skip.length&&!r.bad.length)||J({...r, ws});"""
 
 # ---------------------------------------------------------------- ③ 화면(가져온 문서 열기)
@@ -177,12 +192,15 @@ setTimeout(()=>{ location.href='__P__?deck='+encodeURIComponent(id)+'&lang=ko'; 
 PS = r"""const ID=SS('zib_pg_id'); if(!ID) return '가져온 페이지 id 없음';
 await until(()=>window.NexaPageEditor&&NexaPageEditor.S.id===ID&&NexaPageEditor.S.deck&&document.body.dataset.ready==='1'&&q('.pg-obj.image img'),20000); await w(600);
 const S=NexaPageEditor.S; if(!(S.id===ID&&S.deck)) return '페이지 '+ID+' 가 뜨지 않았다 · 지금 '+location.pathname+location.search;
-const ims=(S.deck.objects||[]).filter(o=>o.type==='image'); const r={n:ims.length, bad:[]};
+const ims=(S.deck.objects||[]).filter(o=>o.type==='image'); const r={n:ims.length, bad:[]}, fw={};
 for(const [k,e] of Object.entries(EXPP)){ const o=ims.find(x=>x.alt===k); const el=o&&q('.pg-obj[data-id="'+o.id+'"]'); const img=el&&el.querySelector('img');
   if(!img){ r.bad.push({k,miss:true}); continue; } const cs=getComputedStyle(img); const st=cs.borderTopStyle, col=cs.borderTopColor, bw=parseFloat(cs.borderTopWidth)||0, sh=/drop-shadow/.test(cs.filter||'');
-  if(!e.border){ if(st!=='none'||bw>0) r.bad.push({k,st,bw}); }
+  if(e.effect==='frame'){ fw[k]=bw; if(st!=='solid'||!SAMEC(col,FRC(e))||!(bw>0)||NOBS(cs)) r.bad.push({k,frame:true,st,col,bw,bs:cs.boxShadow,want:{c:FRC(e),w:FRW(e)}}); }
+  else if(!e.border){ if(st!=='none'||bw>0) r.bad.push({k,st,bw}); }
   else if(st!==STYOF(e.border.dash)||!SAMEC(col,e.border.c)||!(bw>0)) r.bad.push({k,st,col,bw,want:e.border});
+  if(e.effect!=='frame'&&!NOBS(cs)) r.bad.push({k,boxShadow:cs.boxShadow});
   if(sh!==!!e.shadow) r.bad.push({k,shadow:sh,filter:cs.filter}); }
+r.fw=fw; if(!(fw.FR2>fw.FR1)) r.bad.push({fwOrder:fw});
 return (r.n===13&&!r.bad.length)||J(r);"""
 
 SS_ = r"""const ID=SS('zib_sh_id'); if(!ID) return '가져온 시트 id 없음';
@@ -193,6 +211,8 @@ const ds=X.sheet().drawings||[]; const r={n:ds.filter(d=>d.type==='image').lengt
 for(const [at,e] of Object.entries(EXPS)){ const i=ds.findIndex(d=>d.type==='image'&&d.at===at); if(i<0){ r.bad.push({at,name:e.name,miss:true}); continue; }
   const id=X.drawId(ds[i],i), el=q('#draws .drw[data-did="'+CSS.escape(String(id))+'"]'); if(!el){ r.bad.push({at,name:e.name,id,noEl:true}); continue; }
   const cs=getComputedStyle(el); const st=cs.borderTopStyle, col=cs.borderTopColor, bw=parseFloat(cs.borderTopWidth)||0;
+  if(e.effect==='frame'){ if(st!=='solid'||!SAMEC(col,FRC(e))||Math.abs(bw-FRW(e))>1||NOBS(cs)) r.bad.push({at,name:e.name,frame:true,st,col,bw,bs:cs.boxShadow,want:{c:FRC(e),w:FRW(e)}}); continue; }
+  if(!NOBS(cs)) r.bad.push({at,name:e.name,boxShadow:cs.boxShadow});
   if(!e.border){ if(st!=='none'||bw>0) r.bad.push({at,name:e.name,st,bw}); }
   else if(st!==STYOF(e.border.dash)||!SAMEC(col,e.border.c)||!(bw>0)) r.bad.push({at,name:e.name,st,col,bw,want:e.border}); }
 return (r.n===13&&!r.bad.length)||J(r);"""
@@ -216,17 +236,17 @@ def build():
              "색 없음 → 333333 · solid = prstDash 없음 · dot · sysDot → sysDot 2개 · 액자 = 흰 57150 · 112233 76200 · FR1 빨간 border 는 쓰지 않음) → "
              "POST /api/decks {action:'import', name '….docx', data base64} → 200 · kind page · 문서 id 를 sessionStorage zib_pg_id 에", PX, timeout=180000),
         step("①-2 가져온 페이지 objects(alt 로 찾음) - 그림 13 · border = 기대(B3 소문자 → #00B050 · B4 sysDot → dot · B7 'solid' → dash 키 없음 · B8 → #333333 · B9 …FF → #ABCDEF · "
-             "B5 #1F4E7980 · B6 #FF000040 · 굵기 0.75 · 1.5 · 2.25 · 4.5 pt 그대로) · G0 border 없음 · 액자 FR1 = {#FFFFFF, 4.5} · FR2 = {#112233, 6} + shadow true · effect 없음 · "
-             "테두리 그림은 shadow 없음 · 가져오기 경고에 '그림 테두리' 없음(pic_border)", PJ),
+             "B5 #1F4E7980 · B6 #FF000040 · 굵기 0.75 · 1.5 · 2.25 · 4.5 pt 그대로) · G0 border 없음 · 액자 FR1 = effect frame 만(수준 2 · 흰색 = 키 없음) · FR2 = effect frame + frameWidth 8 + frameColor #112233(effectLevel 3 은 안 돌아옴) · "
+             "액자 둘 border · shadow 키 없음(0.26.73 frame_from) · 모든 그림 shadow 없음 · 가져오기 경고에 '그림 테두리' 없음(pic_border)", PJ),
         step("②-1 시트 POST /api/export/zibsh(XLSX) → xl/drawings/drawing1.xml 의 a:ln 12개 = 페이지와 같은 글 → import(name '….xlsx' - 그림만이라 Excel 없이 파일 안 그림 길) → 200 · kind sheet · id zib_sh_id",
              SX, timeout=180000),
-        step("②-2 가져온 시트 drawings(at 칸으로 찾음) - 그림 13 · border = 페이지와 같은 기대 · 액자 = 흰/112233 테두리만(시트 가져오기는 그림자를 읽지 않음 - shadow · effect 없음) · "
+        step("②-2 가져온 시트 drawings(at 칸으로 찾음) - 그림 13 · border = 페이지와 같은 기대 · 액자 = 페이지와 같은 effect frame 필드(FR1 키 없음 · FR2 frameWidth 8 + #112233) · border · shadow 키 없음 · "
              "경고에 '그림 테두리' · 'Excel 이 있는 PC' 없음", SJD),
         nav("zib_pg_id", "/studio/page.html", "페이지"),
-        step("③-1 가져온 페이지 화면 - 그림 img 의 border-top-style = dot → dotted · 무늬 → dashed · 실선 → solid · 색 = border.c(투명도 포함 rgba) · 굵기 > 0 · G0 none · 액자 둘 = 흰/112233 solid + 그림자(drop-shadow) · 그 밖 그림자 없음",
+        step("③-1 가져온 페이지 화면 - 그림 img 의 border-top-style = dot → dotted · 무늬 → dashed · 실선 → solid · 색 = border.c(투명도 포함 rgba) · 굵기 > 0 · G0 none · 액자 둘 = solid #fff / #112233(effectCss frame) + box-shadow · 굵기 FR2(8px) > FR1(6px) · drop-shadow 없음 · 그 밖 box-shadow 없음",
              PS, timeout=60000),
         nav("zib_sh_id", "/studio/sheet.html", "시트"),
-        step("③-2 가져온 시트 화면 - #draws .drw[data-did=X.drawId] 의 border-top-style · 색 = 같은 규칙 · G0 none · 액자 둘 = solid 흰/112233", SS_, timeout=60000),
+        step("③-2 가져온 시트 화면 - #draws .drw[data-did=X.drawId] 의 border-top-style · 색 = 같은 규칙 · G0 none · 액자 둘 = solid #fff 6px / #112233 8px(±1) + box-shadow · 그 밖 box-shadow 없음", SS_, timeout=60000),
     ]
     p1 = [step("④ 정리 - nexa-lang 되돌림 · zibpg · zibsh · 가져온 페이지 · 시트 지우기(휴지통) · /api/decks 목록에 없음 · sessionStorage zib_* · zib-lang 지움 "
                "(가져온 그림 assets · 시트 원본 out/import 는 지우는 API 가 없어 남는다)", CLEAN, timeout=60000)]
