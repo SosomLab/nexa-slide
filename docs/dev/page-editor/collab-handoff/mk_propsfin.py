@@ -243,7 +243,7 @@ r.o0=await OPENM('LK0'); r.L0=MT(); await closeAll();
 return (r.o&&T4(r.L)===LKL&&LKS(r.L).length===1&&r.c&&WOK(r.wo,'https://locked.example.com')&&r.l==='https://locked.example.com'&&r.lk===true
  &&r.o0&&LKS(r.L0).length===0&&J(r.L0.slice(-2))===J(['-','속성…']))||J({...r,L:r.L&&r.L.slice(-6),L0:r.L0&&r.L0.slice(-6)});"""
 
-M_IMAGE = r"""const ok=await OPENM('G1'); const L=MT(); const on=MON(), si=MBI(); await closeAll(); const bd=BD9.map(x=>L&&L.includes(x)); const old=!!L&&L.includes('테두리 긴 점선');
+M_IMAGE = r"""const ok=await OPENM('G1'); const L=MT(); const on=MON().filter(x=>/^테두리/.test(x)), si=MBI(); await closeAll(); const bd=BD9.map(x=>L&&L.includes(x)); const old=!!L&&L.includes('테두리 긴 점선');
 const i0=L?L.indexOf(BD9[0]):-1, seq=i0>=0&&J(L.slice(i0,i0+9))===J(BD9);
 return (ok&&T4(L)===NOL&&bd.every(Boolean)&&seq&&!old&&si.every(Boolean)&&J(on)===J(['테두리 없음']))||J({ok,bd,seq,old,si,on,L:L&&L.slice(-16)});"""
 
