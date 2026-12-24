@@ -1588,7 +1588,8 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
     묶음(xdr:grpSp)은 풀어 안의 도형 · 연결선 · 그림 · 안쪽 묶음을 하나씩(0.26.69 - 좌표 = _GrpXf · 돌리거나 뒤집은 묶음 = 통째 건너뜀 1 ·
     못 옮긴 자식은 하나씩 세고 하나도 못 옮기면 1) · 절대 자리 앵커(absoluteAnchor)도 옮긴다(_anchor_box).
     그림 파일 이름 = 전처럼 dNN-MM(앵커 칸 그림만 센다) · 묶음 안 그림 = dNN-gMM · 절대 자리 그림 = dNN-aMM(묶음 밖 그림 번호가 전과 같게)
-    같은 media 파트를 여러 그림이 가리키면 파일은 처음 한 번만 쓰고 뒤 그림은 그 src 를 쓴다(0.26.74 - 번호는 전처럼 세므로 그 자리 번호는 비고, 다른 그림 이름은 전과 같다)"""
+    같은 media 파트를 여러 그림이 가리키면 파일은 처음 한 번만 쓰고 뒤 그림은 그 src 를 쓴다(0.26.74 - 번호는 전처럼 세므로 그 자리 번호는 비고, 다른 그림 이름은 전과 같다).
+    그때 뒤 그림에는 id = 원래 이름(dNN-MM · dNN-gMM · dNN-aMM)을 넣는다 - 화면 · deckdiff 의 그림 정체(id 또는 src 파일 이름)가 겹치지 않게. 중복이 없으면 id 를 넣지 않는다(전과 같은 결과)"""
     XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
     A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     moved = skipped = 0
@@ -1635,12 +1636,13 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
         else:
             more = sum(v for (t, _), v in extra_in.items() if t == ti)
             name = f"d{ti + 1:02d}-{len(tab.get('drawings') or []) + 1 - shapes_in.get(ti, 0) - more:02d}{Path(media).suffix.lower()}"  # 번호 = 전처럼(옮긴 벡터 도형 · 새 이름 그림은 세지 않는다)
+        own = name  # 중복이 없었다면 썼을 이름 - 화면 · deckdiff 의 그림 정체(drawId = id 또는 src 파일 이름)
         if media in written:
             name = written[media]
         else:
             (dest / name).write_bytes(z.read(media))
             written[media] = name
-        d = {"type": "image", "src": f"{dest_rel}/{name}", "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": max(w, 1), "h": max(h, 1)}
+        d = {"type": "image", **({"id": Path(own).stem} if own != name else {}), "src": f"{dest_rel}/{name}", "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": max(w, 1), "h": max(h, 1)}
         _pic_props(pic, d, A, scheme, lost)
         _pic_link(pic, d, hrels)  # 개체 링크(0.26.61)
         tab.setdefault("drawings", []).append(d)

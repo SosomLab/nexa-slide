@@ -661,6 +661,11 @@ check("같은 media 파트 = 파일 한 번(셋 = d01-01 · d01-02 · d01-a02) �
       and sorted(FakeDest.store) == ["d/d01-01.png", "d/d01-02.png", "d/d01-a02.png"] and w == [], (srcs, FakeDest.store, w))
 check("같은 파트 그림도 자리 · 속성은 제 것(투명도 · 링크 · 자리)", [o["at"] for o in t["drawings"] if o["type"] == "image"][:3] == ["B3", "E2", "I2"] and t["drawings"][4].get("opacity") == 0.5, boxes(t))
 check("중복 결과 validate 통과", valid(t) is None, valid(t))
+dids = [o.get("id") or o["src"].rsplit("/", 1)[-1].rsplit(".", 1)[0] for o in t["drawings"] if o["type"] == "image"]  # sheet.js drawId · deckdiff._draw_id 와 같은 규칙
+check("같은 파트 그림의 정체(drawId) = 중복이 없었다면 쓴 이름(01 · 02 · 03 · g01 · a01 · a02 · 04) · 서로 다르다",
+      dids == ["d01-01", "d01-02", "d01-03", "d01-g01", "d01-a01", "d01-a02", "d01-04"] and len(set(dids)) == len(dids), dids)
+check("id 는 파일을 같이 쓰는 뒤 그림에만(처음 쓴 그림 · 겹침 없는 그림은 id 없음)", [("id" in o) for o in t["drawings"] if o["type"] == "image"] == [False, False, True, True, True, False, True],
+      [o.get("id") for o in t["drawings"] if o["type"] == "image"])
 
 print(f"\n{'실패 ' + str(len(fails)) if fails else '통과'} {n - len(fails)}/{n}")
 sys.exit(1 if fails else 0)
