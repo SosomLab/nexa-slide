@@ -649,6 +649,59 @@ def line_xml(b, rgb):
     return f'<a:ln w="{int(float(b.get("w", 1)) * 12700)}"><a:solidFill>{clr}</a:solidFill>{dash}</a:ln>'
 
 
+# 테마 색 이름(a:schemeClr val) 가운데 바탕 · 글 별칭 → 테마 표의 이름(DrawingML 의 tx1 = dk1 · bg1 = lt1 · tx2 = dk2 · bg2 = lt2)
+_SCHEME_ALIAS = {"tx1": "dk1", "bg1": "lt1", "tx2": "dk2", "bg2": "lt2"}
+
+
+def border_from_ln(ln, scheme=None, lost=None):
+    """가져오기 - 그림 spPr 의 a:ln 요소 → 그림 테두리 {c "#RRGGBB" | "#RRGGBBAA", w 굵기 pt, dash?} 또는 None(0.26.66 - line_xml 의 역 · 페이지 DOCX · 시트 XLSX 공용).
+    굵기 = w EMU ÷ 12700(소수 둘째 자리 · 정수면 정수 · w 없으면 1pt = import_pptx 와 같다 · 20pt 넘으면 20 - check_line 범위) · 색 = a:solidFill 의 a:srgbClr(+ a:alpha → 끝 두 자리 · 불투명이면 6자리) ·
+    선 모양 = a:prstDash → DASH_FROM(실선 · 모르는 값은 키 없음 - sysDot 은 dot 으로 = import_pptx 와 같은 접기).
+    None = ln 없음 · a:noFill · 굵기 0 · 완전 투명 · 채우기 요소 없음(스타일을 따르는 선 - 우리 내보내기는 쓰지 않는다).
+    테마 색(a:schemeClr)은 scheme({"dk1": "RRGGBB", …} - 문서의 테마 표)이 있고 색 변형(lumMod 등)이 없을 때만 푼다 · 못 푼 색 · 그라데이션 · 무늬 선은 테두리를 만들지 않고
+    lost(목록)에 "color" 를 더한다(호출자가 세어 경고 - 조용히 버리지 않는다)."""
+    if ln is None or ln.find(f"{_A}noFill") is not None:
+        return None
+    try:
+        emu = int(ln.get("w") or 12700)
+    except ValueError:
+        emu = 12700
+    if emu <= 0:
+        return None
+    fill = ln.find(f"{_A}solidFill")
+    if fill is None:
+        if lost is not None and (ln.find(f"{_A}gradFill") is not None or ln.find(f"{_A}pattFill") is not None):
+            lost.append("color")
+        return None
+    clr = next(iter(fill), None)
+    tag = clr.tag.split("}")[-1] if clr is not None else ""
+    base = None
+    if tag == "srgbClr":
+        base = clr.get("val") or ""
+    elif tag == "schemeClr" and scheme and not [m for m in clr if m.tag.split("}")[-1] != "alpha"]:
+        v = clr.get("val") or ""
+        base = scheme.get(_SCHEME_ALIAS.get(v, v)) or ""
+    if not base or not re.fullmatch(r"[0-9A-Fa-f]{6}", base):
+        if lost is not None:
+            lost.append("color")
+        return None
+    am = clr.find(f"{_A}alpha")
+    try:
+        a = int(am.get("val")) if am is not None else 100000
+    except (TypeError, ValueError):
+        a = 100000
+    aa = min(255, round(a / 100000 * 255))
+    w = min(20, round(emu / 12700, 2))
+    if aa <= 0 or w <= 0:
+        return None
+    b = {"c": "#" + base.upper() + (f"{aa:02X}" if aa < 255 else ""), "w": int(w) if w == int(w) else w}
+    pd = ln.find(f"{_A}prstDash")
+    dash = DASH_FROM.get(pd.get("val")) if pd is not None else None
+    if dash:
+        b["dash"] = dash
+    return b
+
+
 def grad_fill_xml(angle, stops):
     """DrawingML a:gradFill - stops = [(위치 0~1, "RRGGBB", a:alpha 요소 글 또는 ""), …]"""
     gs = "".join(f'<a:gs pos="{round(p * 100000)}"><a:srgbClr val="{rgb}">{a}</a:srgbClr></a:gs>' if a else f'<a:gs pos="{round(p * 100000)}"><a:srgbClr val="{rgb}"/></a:gs>'

@@ -145,8 +145,9 @@ gi = [o for o in got if o.get("type") == "image"]
 gs = [o for o in got if o.get("type") != "image"]
 check("DOCX 가져오기 - 톤 gray · dim · sepia 되읽기 · blur 는 내보내지 않아 없음",
       [o.get("tone") for o in gi] == ["gray", "dim", "sepia", None], [o.get("tone") for o in gi])
-check("DOCX 가져오기 - 그림 빛(수준 1 · 색) · 액자는 되읽지 않는다(그림자만 - DOCX 가져오기는 그림 테두리를 읽지 않는다)",
-      (gi[1].get("effect"), gi[1].get("effectLevel"), gi[1].get("effectColor")) == ("glow", 1, "#00FF00") and gi[2].get("effect") is None and gi[2].get("shadow") is True,
+check("DOCX 가져오기 - 그림 빛(수준 1 · 색) · 액자는 되읽지 않는다(액자 선은 흰 테두리 + 그림자로 읽힌다 - 0.26.66)",
+      (gi[1].get("effect"), gi[1].get("effectLevel"), gi[1].get("effectColor")) == ("glow", 1, "#00FF00") and gi[2].get("effect") is None and gi[2].get("shadow") is True
+      and gi[2].get("border") == {"c": "#FFFFFF", "w": 4.5} and gi[3].get("border") == {"c": "#112233", "w": 6},
       [(o.get("effect"), o.get("effectLevel"), o.get("effectColor"), o.get("border")) for o in gi])
 check("DOCX 가져오기 - 도형 빛(기본 색은 적지 않는다) · 부드러운 가장자리 수준 1",
       [(o.get("effect"), o.get("effectLevel"), o.get("effectColor")) for o in gs] == [("glow", None, None), ("softEdge", 1, None)], [(o.get("effect"), o.get("effectLevel")) for o in gs])
