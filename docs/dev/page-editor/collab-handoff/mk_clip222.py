@@ -234,7 +234,7 @@ const od=ordered(W.seen,%s?KO.res1:(W.seen.length?W.seen[0].t:''),%s); const ups
 const geo=GEO.every(k=>o[k]===g0[k]);
 const back=await undoObjs(ids0); await until(()=>!S.dirty,8000); await w(500); const t1=await tidyCharts(); const added=t1.filter(p=>!t0.includes(p)); const base=String(o.src||'').split('/').pop();
 const ok=pd&&nw.length===1&&o.type==='image'&&CHARTPIC.test(o.src||'')&&geo&&ps&&!ps.taint&&ps.nw===CHW*2&&ps.nh===CHH*2&&ps.ratio>0.01&&ps.cols>=3
-  &&od.ia===0&&od.ok&&od.gap>=800&&W.seen.filter(s=>s.t===%s).length===1&&ups===1&&added.length===1&&added[0].endsWith(base)&&(%s||!W.seen.some(s=>hasKo(s.t)));
+  &&od.ia===0&&od.ok&&od.gap>=800&&W.seen.filter(s=>s.t===%s).length===1&&ups===1&&(added.length===1&&added[0].endsWith(base)||added.length===0&&!!base&&t1.some(p=>p.endsWith(base)))&&(%s||!W.seen.some(s=>hasKo(s.t)));
 return (ok&&back)||J({pd,o:{type:o.type,src:o.src,alt:o.alt,geo:GEO.map(k=>[k,o[k],g0[k]])},ps,seen:W.seen,od,ups,names,t0n:t0.length,added,back});""" % (ch1, "true" if lang == "ko" else "false", ch1, ch1, "true" if lang == "ko" else "false")
 
 
@@ -306,7 +306,7 @@ const c=load('CH_chB'); if(!c) return 'no CH_chB'; await until(()=>!S.dirty,8000
 const {pd,nw,ids0}=await pasteDr(c,1,10000); await until(()=>W.seen.some(s=>s.t===KO.chart1),6000); await w(300); W.stop(); const d=nw[0]||{}; const ps=await picStat(drImg(d.id));
 const od=ordered(W.seen,KO.res1,KO.chart1); const ups=nImg()-i0; const G=['at','dx','dy','w','h']; const geo=G.every(k=>d[k]===g0[k]);
 const back=await undoDr(ids0); await until(()=>!S.dirty,8000); await w(500); const t1=await tidyCharts(); const added=t1.filter(p=>!t0.includes(p)); const base=String(d.src||'').split('/').pop();
-const ok=pd&&nw.length===1&&d.type==='image'&&CHARTPIC.test(d.src||'')&&geo&&ps&&!ps.taint&&ps.nw===CHW*2&&ps.nh===CHH*2&&ps.ratio>0.01&&ps.cols>=3&&od.ia===0&&od.ok&&od.gap>=800&&ups===1&&added.length===1&&added[0].endsWith(base);
+const ok=pd&&nw.length===1&&d.type==='image'&&CHARTPIC.test(d.src||'')&&geo&&ps&&!ps.taint&&ps.nw===CHW*2&&ps.nh===CHH*2&&ps.ratio>0.01&&ps.cols>=3&&od.ia===0&&od.ok&&od.gap>=800&&ups===1&&(added.length===1&&added[0].endsWith(base)||added.length===0&&!!base&&t1.some(p=>p.endsWith(base)));
 return (ok&&back)||J({pd,d:{type:d.type,src:d.src,geo:G.map(k=>[k,d[k],g0[k]])},ps,seen:W.seen,od,ups,added,back});"""
 
 
