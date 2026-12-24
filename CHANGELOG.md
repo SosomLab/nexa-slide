@@ -1,5 +1,39 @@
 # 변경 이력
 
+## 0.26.69 - 2026-12-24 · Excel 없이 XLSX 묶음 도형 풀기 · 절대 자리 앵커(absoluteAnchor) 가져오기
+
+- 시트 가져오기(Excel 이 없거나 실패 · `NEXA_SLIDE_NO_OFFICE=1` 일 때의 파일 안 그림 길 `sheet_import._import_pictures`): **묶음 도형(`xdr:grpSp`)을 풀어 옮긴다**(e4ba104) - 앵커 바로 아래 묶음 안의 도형 `xdr:sp` · 연결선 `xdr:cxnSp` · 그림 `xdr:pic` · 안쪽 묶음을 하나씩 탭 `drawings` 로(묶음 정보는 버림 · 겹침 = 문서 차례). 전에는 묶음이 통째로 건너뛰어졌다.
+  - 좌표 = `_GrpXf`: x' = ox + (x - chOff) × 배율 · 맨 위 = 앵커 상자(`_anchor_box` px) 왼쪽 위 · 배율 = 상자 w ÷ chExt · 중첩 묶음 = off 자리 + ext/chExt 곱(`import_pptx._Xf` 와 같은 식). 자식 상자 왼쪽 위 → `_px_cell` 로 칸 + dx · dy · 크기 반올림(자식 `a:xfrm` 은 돌리기 전 상자라 `_pic_unrot` 안 함).
+  - 도형 변환은 0.26.68 의 몸을 `_sp_shape` 로 나눠 같이 쓴다(0.26.68 결과 그대로) · 그림은 `put_pic` 하나(`_pic_props` · `_pic_link` 그대로).
+- 같은 길: **절대 자리 앵커(`xdr:absoluteAnchor`)의 그림 · 도형 · 묶음**을 옮긴다(3c70fdf) - 자리 = `xdr:pos`(EMU ÷ 9525 내림) px → `_px_cell` 로 칸 + dx · dy(숨긴 열 · 행 = 0 폭은 건너뜀 · `_offset_px` 의 거꾸로) · 크기 = `xdr:ext` · 돌린 그림 · 도형은 앵커 칸 그림과 같이 `_pic_unrot`. 전에는 절대 자리 개체는 모두 건너뛰었다.
+- 그림 파일 이름: 묶음 안 그림 = `dNN-gMM` · 절대 자리 그림 = `dNN-aMM`(따로 셈) - 앵커 칸 그림 `dNN-MM` 번호는 전과 같다.
+- **한계**(건너뜀은 가져오기 경고 "도형·글 상자·그 밖의 그림 N개는 옮기지 않았다(…)" 의 N 에 센다): **돌리거나 뒤집은 묶음**(`grpSpPr/a:xfrm` 의 `rot` · `flipH` · `flipV`)은 자식 좌표에 반영하지 않아 **통째 건너뜀 1**(안쪽 묶음이 돌았으면 그 묶음만 1) · 변형(`a:xfrm` off · ext)이 없는 맨 위 묶음 · 앵커 상자를 모르는 묶음도 건너뜀 1 · 묶음 안의 못 옮긴 자식(차트 · 대체 내용 · 잉크 · 0.26.68 이 못 바꾸는 도형)은 하나씩 세고 하나도 못 옮기면 1 · `ext` 가 없는 절대 자리 앵커는 전처럼 건너뜀. Excel 이 있는 PC 에서는 전처럼 Excel 이 PNG 로 떠낸다(`needs_excel` 그대로 - 이 길은 그 빈자리만 채운다 · PG-224 결정 대기).
+- 렌더 규칙 그대로(가져오기만 · render.js · common.py · export_pptx.py 안 건드림). 묶음 · 절대 자리 앵커가 없는 파일은 전과 같은 가져오기 결과.
+- 시험: 단위 xlsx_shape_import_test 에 묶음 사례 20(1단 · 중첩 2 · 3단 · 배율 · 앵커 상자 기준 · chOff · 자식 회전/뒤집기 · 묶음 안 그림 · 못 옮긴 자식 · 돌린/뒤집은 묶음) · 절대 자리 사례 7(그림 · 도형 · 묶음 · 이름 · validate · 숨긴 열/행 · 돌린 도형 · ext 없음 · 섞인 문서 id · 기존 절대 자리 사각형 = 옮김 - 건너뜀 6 → 5) · 새 시나리오 xlsxgroup 9단계(707ab1f - 품은 시험용 xlsx · 중첩 묶음 배율 · 묶음 안 그림 d01-g01 · absoluteAnchor 그림 d01-a01 · 도형 · 숨긴 열 · 행 · 돌린 묶음 건너뜀 1 · 화면 자리 ±3px · 그림 로드 · 속성 탭).
+- 검증(feat/propsfin2-collab 707ab1f · 0.26.67 ~ 69 묶음): 배치 b2670 - regress same 36(기준 8d81ed4) · parity 같음 · 단위 165/165 통과 · 시나리오 56 전부 OK(0 FAIL) · quick 51/51(out/verify/20261225-001252) · full 168/168 · 건너뜀 8(Office)(out/verify/20261225-001624) · 13126초.
+
+## 0.26.68 - 2026-12-24 · Excel 없이 XLSX 도형 · 선을 XML 에서 읽어 시트 벡터 도형으로 가져오기
+
+- 시트 가져오기(Excel 이 없거나 실패 · `NEXA_SLIDE_NO_OFFICE=1` 일 때의 파일 안 그림 길): 그림이 없는 앵커의 **도형 `xdr:sp` · 연결선 `xdr:cxnSp` 를 시트 벡터 도형(`type: "shape"`)으로** 옮긴다(bd7a78f · 새 `_sp_drawing`). 전에는 이 길에서 도형 · 선이 모두 건너뛰어져 우리가 내보낸 XLSX 를 다시 가져와도 도형이 사라졌다. Excel 길(`_import_shapes` · `needs_excel` · `import_drawings` 분기)은 그대로.
+  - 모양: `rect` · `roundRect`(adj 없음 · 16667 = `round` · 그 밖 = `rect` + `radius` px · 0 = `rect` - `export_xlsx._shape_sp` 의 역) · `ellipse` · `line` · `straightConnector1`(머리가 있으면 화살표 · `head` · `arrowStart`/`arrowEnd`) · 꺾인 · 굽은 연결선(`bent`/`curvedConnector2~5`) = 양 끝을 잇는 직선으로 근사.
+  - 자리 · 크기: 그림과 같은 계산을 `_anchor_box` 로 뽑아 같이 쓴다(그림 결과 · 파일 번호는 전과 같다) · 돌린 상자(45°~134° · 225°~314°) = `_pic_unrot` · `rot` · `flipH` · `flipV` · 선은 `flip`(flipH 는 양끝 맞바꿈).
+  - 색 · 채움 · 선: `import_pptx._color` · `_hsl_mod` 그대로(테마 색 · `lumMod` 등 색 변형 · `alpha`) · `xdr:style` 의 `fillRef` · `lnRef`(테마 `lnStyleLst` 굵기) · 그라데이션(`grad_fill_xml` 의 역) · 선 = `_sp_line`(`border_from_ln` 과 같은 규칙 + 색 변형 · `lnRef` · 선 모양 9가지).
+  - 그림자(`shadow_xml` 의 역 - 고정 글 = `true` · 그 밖 = 객체) · 빛 · 부드러운 가장자리(`fx_of_shape`) · 링크(`_pic_link` 가 `nvSpPr` 도 읽음) · 글(`txBody` 문단 → `text`).
+- **한계**(경고와 함께): 다섯 모양 밖의 프리셋 · 자유형(`custGeom`) · **돌린 선 · 연결선**(시트 선은 회전이 없다 - 기울기는 `flip`) · 선이 없거나 색을 못 푼 선 · 길이 0 인 선은 건너뛰고 "도형·글 상자·그 밖의 그림 N개는 옮기지 않았다(…)" 의 N 에 센다(N = 실제로 못 옮긴 수). 비슷하게 옮긴 것은 경고 한 줄 "도형 N개는 비슷한 모양 · 색으로 옮겼다(…)" - 꺾인 · 굽은 연결선 = 직선 · 무늬 · 그림 채움 = 채움 없음 · 테마 그라데이션 채움 스타일 = 단색 · 우리 수준 밖 효과(반사 · 안쪽 그림자 등) · 선의 그림자 · 효과 · 글 · 링크 = 버림. 묶음 · 절대 자리 앵커는 0.26.69. Excel 이 있는 PC 에서는 전처럼 Excel 이 도형을 PNG 로 떠낸다(이 길은 Excel 없을 때의 빈자리만 채움 · PG-224 결정 대기).
+- 렌더 규칙 그대로(가져오기만). 도형이 없는 파일은 전과 같은 가져오기 결과.
+- 시험: 새 단위 `xlsxshapeimp`(xlsx_shape_import_test.py - 메모리 110 · XlsxWriter 메모리 왕복 포함) · `xlsxshapert`(xlsx_shape_roundtrip_test.py - export → `NEXA_SLIDE_NO_OFFICE=1` to_doc · 파일) · xlsx_line_style_test 기대 · 새 시나리오 xlsxshape 10단계(3927d97 - 우리 XLSX 내보내기 → Excel 없이 가져오기 · 그림 1 + 도형 19 필드 대조 · 경고 없음 · 다시 내보내기 왕복 · 화면 자리 ±3px · 속성 탭 칸).
+- 검증: 0.26.69 줄과 같은 b2670.
+
+## 0.26.67 - 2026-12-24 · 속성 통일 마무리 남은 것 - 오른쪽 메뉴 그림 테두리 9항목 · DOCX 그림 테두리 테마 색 · 페이지 PDF 흐림 톤 알림
+
+- 세 편집기: **오른쪽 메뉴의 그림 테두리 항목 9가지**(baa804d · PG-237) - 공용 `NexaShape.menu` 의 그림 테두리 항목이 속성 칸 단추(`dashRow` `key: "bdash"`)와 같은 값 · 같은 낱말: **테두리 없음 · 실선 · 파선 · 점선 · 짧은 파선 · 파선-점선 · 긴 파선 · 긴 파선-점선 · 긴 파선-점선-점선**('테두리 ' + 단추 풍선말 · 새 낱말 없음). 항목 앞 그림 = `dashIcon`(순서 항목의 svg 와 같은 꼴 · `svg.nx-dash-i`) · 켜진 항목에 ✓(`sysDot` 은 '점선' 이 켜짐 - `dashRow` 와 같다) · 잠긴 그림은 9항목 모두 꺼짐 · 액자 그림은 전처럼 항목 없음. 공용 메뉴라 슬라이드 · 페이지 · 시트가 같이 바뀐다. 전에는 네 항목(없음 · 실선 · 긴 점선 · 점선)이었다 - 옛 '테두리 긴 점선'(`dash`)은 '테두리 파선'으로(속성 칸 풍선말과 맞춤 · 영어 사전 새 여섯 항목 · 쓰지 않는 '테두리 긴 점선' 뺌).
+- 페이지 가져오기: **DOCX 떠 있는 그림 테두리의 테마 색**(f10c60a · PG-237) - `import_docx.Reader` 가 문서 테마(문서 관계의 theme 대상 · 없으면 `word/theme/theme1.xml` · 둘 다 없으면 빈 표)를 새 공용 `shape_style.theme_colors`(dk1 · lt1 · dk2 · lt2 · accent1~6 · hlink · folHlink - `sheet_import._theme_rgb` 의 식을 옮김 · XLSX 결과 그대로)로 읽어 `border_from_ln` 에 넘긴다 → 변형 없는 `a:schemeClr`(tx1 · bg1 · tx2 · bg2 별칭 포함)이 테두리 색으로 돌아온다. 0.26.66 에서는 DOCX 테마 색 테두리를 전부 버렸다.
+- 페이지: **PDF(Word 변환) 내보내기에도 흐림 톤 알림**(3e04da4 · PG-236 · PG-237) - Word 길 성공 응답에 `warnings`(중간 DOCX 내보내기 로그의 notice 줄 "흐림 톤 그림 N개는 톤 없이 내보냈습니다" - Word 는 그 DOCX 를 그대로 PDF 로 바꾸니 흐림 톤도 빠진다). 브라우저 인쇄 길은 편집 화면 그대로라 싣지 않는다. 편집기는 그대로(공용 `NexaExport.doneWarn` 이 응답 `warnings` 를 이미 끝 알림에 붙임). 서버 코드가 바뀌어 반영하려면 허브 · 작업 공간 서버 재시작이 필요.
+- **한계**: DOCX 그림 테두리에서 색 변형(`lumMod` 등)이 붙은 테마 색 · 테마 파트가 없는 문서의 테마 색 · 그라데이션 · 무늬 선은 전처럼 버리고 경고(`LOST pic_border`) · 줄 안(`wp:inline`) 그림은 여전히 테두리를 붙이지 않는다 · 흐림 톤 자체는 여전히 DOCX · XLSX · PDF 에 넣지 않는다(알림만) · 도형 선 오른쪽 메뉴 항목(실선 · 긴 점선 · 점선)은 그대로.
+- 렌더 규칙 그대로(render.js · common.py · export_pptx.py 안 건드림 - 메뉴 · 가져오기 · 서버 응답만).
+- 시험: nexa_props_check 165/165(22절 - 9항목 · act 값 · sysDot · svg · 속성 칸 title 과 같은 낱말 · 사전) · nexa_shape_check 155 · menu_keys_check 33/33 · i18n_check · keys_i18n_check · import_border_test 31/31(theme_colors = 옛 식과 같은 결과 · theme1.xml 로 accent1 · tx1 별칭 · lumMod 경고 · 관계의 다른 이름 테마 · 색 표 없는 테마 - 전부 메모리) · export_notice_test 6/6(Word 응답 자리 · log 를 다시 쓰지 않음 · 브라우저 인쇄 응답엔 없음 · 원문 검사 - Word 는 띄우지 않음) · 시나리오 propsfin 56단계(7381a95 · 3927d97 - ①-7 9항목 차례 · 옛 '테두리 긴 점선' 없음 · `svg.nx-dash-i` · ✓ 는 테두리 항목만 / 새 ①-8 sysDot ✓ 점선 · 잠긴 그림 9항목 꺼짐 · 메뉴 고름 = 속성 칸 `[data-ns=bdash].on`).
+- 검증: 0.26.69 줄과 같은 b2670.
+
 ## 0.26.66 - 2026-12-24 · 가져오기 그림 테두리 되읽기 - 페이지 DOCX 떠 있는 그림 · 시트 XLSX 그림
 
 - 페이지 · 시트 가져오기: **그림 테두리를 되읽는다**(7517a43 · PG-237 '가져오기 그림 테두리' 몫) - 공용 `shape_style.border_from_ln(ln, scheme, lost)` 가 그림 `spPr` 의 `a:ln` 을 `border {c, w pt, dash}` 로(내보내기 `line_xml` 의 역 · 페이지 DOCX 떠 있는 그림 `import_docx._float_image` 의 `pic:spPr/a:ln` · 시트 XLSX 그림 `sheet_import._pic_props` 의 `xdr:spPr/a:ln` 이 같은 함수). 전에는 DOCX · XLSX 에서 가져오면 그림 테두리(색 · 굵기 · 선 모양)가 모두 사라졌다.

@@ -5,7 +5,7 @@
 
 표준 라이브러리(zipfile·ElementTree)만 쓴다. 공유 수식(shared formula)은 셀마다 상대 참조를 옮겨 풀고, 계산값은 v 에 캐시로 둔다.
 그림·도형은 작업 공간 assets/sheets/<id>/ 에 PNG 로 두고 탭 drawings 로 같은 자리에 놓는다 - Excel 이 있으면(Windows) 도형 묶음·글 상자까지
-떠내고(xlsx_shapes.ps1), 없으면 파일 안의 그림(png·jpg·gif)만. 선·차트·피벗·스파크라인·슬라이서·데이터 연결·외부 링크·창 나누기·사용자 지정 보기·
+떠내고(xlsx_shapes.ps1), 없으면 파일 안의 그림(png·jpg·gif)과 도형 · 선(사각형 · 둥근 모서리 · 타원 · 선 · 화살표 → 벡터 도형 type shape - 0.26.68 _sp_drawing). 선·차트·피벗·스파크라인·슬라이서·데이터 연결·외부 링크·창 나누기·사용자 지정 보기·
 표 요약 행 함수는 옮기지 않는다 - 종류마다 결과의 warnings 에 한 줄씩 적는다(sheet_warnings · book_warnings).
 칸 링크 · 정렬 확장 · 무늬/그라데이션 · 데이터 유효성 전 종류 · 페이지 설정 · 시트 보호 · 행/열 그룹은 옮긴다(export_xlsx 와 왕복 - tests/sheet_xlsx_fidelity_test.py).
 매크로 통합 문서(.xlsm)면 VBA 프로젝트(xl/vbaProject.bin)를 작업 공간 assets/sheets/<id>/ 에 두고 문서 macros 에 적는다 -
@@ -150,8 +150,10 @@ UNDERLINES = {"double": "double", "singleAccounting": "singleAccounting", "doubl
 
 
 def _theme_rgb(th):
-    """xl/theme/theme1.xml 글 → 테마 색 표 {"dk1" · "lt1" · "dk2" · "lt2" · "accent1~6" · "hlink" · "folHlink": "RRGGBB"}(srgbClr val · sysClr lastClr) - 칸 색 · 그림 테두리(0.26.66)가 같이 쓴다"""
-    return dict(re.findall(r'<a:(dk1|lt1|dk2|lt2|accent\d|hlink|folHlink)>.*?(?:val|lastClr)="([0-9A-Fa-f]{6})"', th, re.S))
+    """xl/theme/theme1.xml 글 → 테마 색 표 {"dk1" · "lt1" · "dk2" · "lt2" · "accent1~6" · "hlink" · "folHlink": "RRGGBB"}(srgbClr val · sysClr lastClr) - 칸 색 · 그림 테두리(0.26.66)가 같이 쓴다.
+    식은 shape_style.theme_colors(0.26.67 - 페이지 DOCX 가져오기의 그림 테두리와 같은 함수 · 결과는 전과 같다)"""
+    import shape_style
+    return shape_style.theme_colors(th)
 
 
 def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=None):
@@ -1083,11 +1085,12 @@ def _pic_unrot(tab, pic, A, r0, c0, dx, dy, w, h):
 
 def _pic_link(pic, d, hrels):
     """그림(xdr:pic)의 nvPicPr/cNvPr 안 a:hlinkClick → 그림 칸 d 의 link(0.26.61 - 슬라이드 요소 · 페이지 개체와 같은 표기). hrels = drawing 관계 {Id: (Target, External 여부)}(hyperlink 만).
-    주소는 http(s) · mailto 만 · "#탭!A1" 같은 문서 안 위치는 그대로(shape_style.link_from_rel - 파일 경로 · javascript: 등은 버린다) · 없으면 d 는 그대로"""
+    주소는 http(s) · mailto 만 · "#탭!A1" 같은 문서 안 위치는 그대로(shape_style.link_from_rel - 파일 경로 · javascript: 등은 버린다) · 없으면 d 는 그대로.
+    도형(xdr:sp 의 nvSpPr - 0.26.68 _sp_drawing)도 같은 함수 - cNvPr 를 담은 nv…Pr 자식 하나만 본다(그림은 nvPicPr 뿐이라 전과 같은 결과)"""
     import shape_style
     XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
     A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
-    hl = pic.find(f"{XD}nvPicPr/{XD}cNvPr/{A}hlinkClick")
+    hl = pic.find(f"*/{XD}cNvPr/{A}hlinkClick")
     if hl is None:
         return
     tgt = hrels.get(hl.get(R + "id"), (None, False))
@@ -1096,13 +1099,524 @@ def _pic_link(pic, d, hrels):
         d["link"] = lk
 
 
+def _anchor_box(tab, anc, node, A):
+    """앵커(twoCellAnchor · oneCellAnchor · absoluteAnchor) + 개체(xdr:pic · xdr:sp · xdr:cxnSp · xdr:grpSp) → (행, 열, dx, dy, w, h) px | None(자리 · 크기를 모른다).
+    자리 = from 칸 + 오프셋(EMU ÷ 9525 내림) · 크기 = oneCellAnchor 의 ext(없으면 개체 spPr · 묶음 grpSpPr 의 a:xfrm a:ext) 또는 to 칸 + 오프셋 - from.
+    absoluteAnchor(0.26.69) = pos(EMU ÷ 9525 내림) px 를 _px_cell 로 칸 + dx · dy(숨긴 열 · 행 = 0 폭 · _offset_px 의 거꾸로) · 크기 = ext.
+    그림(_import_pictures)과 도형(_sp_drawing - 0.26.68) · 묶음(0.26.69)이 같이 쓴다(그림 계산은 전과 같다 - 돌린 상자 되돌리기 _pic_unrot 은 부르는 쪽)"""
+    XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+    fr = anc.find(XD + "from")
+    if fr is None:
+        pos, ext = anc.find(XD + "pos"), anc.find(XD + "ext")
+        if pos is None or ext is None or not ext.get("cx"):
+            return None
+        r0, c0, dx, dy = _px_cell(tab, int(pos.get("x") or 0) // 9525, int(pos.get("y") or 0) // 9525)
+        return r0, c0, dx, dy, int(ext.get("cx")) // 9525, int(ext.get("cy") or 0) // 9525
+    c0, r0 = int(fr.find(XD + "col").text), int(fr.find(XD + "row").text)
+    dx, dy = int(fr.find(XD + "colOff").text) // 9525, int(fr.find(XD + "rowOff").text) // 9525
+    ext = anc.find(XD + "ext")  # oneCellAnchor 의 ext · 없으면 그림 · 도형 변형 크기 · 묶음 변형 크기(0.26.69 - 그림 · 도형에는 grpSpPr 가 없어 전과 같다)
+    if ext is None:
+        ext = node.find(f"{XD}spPr/{A}xfrm/{A}ext")
+    if ext is None:
+        ext = node.find(f"{XD}grpSpPr/{A}xfrm/{A}ext")
+    to = anc.find(XD + "to")
+    if to is None and ext is not None and ext.get("cx"):
+        w, h = int(ext.get("cx")) // 9525, int(ext.get("cy")) // 9525
+    elif to is not None:
+        x1, y1 = _offset_px(tab, int(to.find(XD + "row").text), int(to.find(XD + "col").text))
+        x0, y0 = _offset_px(tab, r0, c0)
+        w = x1 + int(to.find(XD + "colOff").text) // 9525 - x0 - dx
+        h = y1 + int(to.find(XD + "rowOff").text) // 9525 - y0 - dy
+    else:
+        return None
+    return r0, c0, dx, dy, w, h
+
+
+# ---- 도형 · 연결선(xdr:sp · xdr:cxnSp) → 시트 벡터 도형(0.26.68 - Excel 이 없을 때 · export_xlsx._shape_sp · _line_sp 의 역) ----
+SP_PRST = {"rect": "rect", "roundRect": "round", "ellipse": "ellipse", "line": "line", "straightConnector1": "line"}  # prstGeom → 시트 도형 모양(sheet_doc.SHAPES)
+SP_BENT = re.compile(r"(?:bent|curved)Connector[2-5]")  # 꺾인 · 굽은 연결선 - 양 끝을 잇는 직선으로 근사
+_CLR_MODS = ("alpha", "lumMod", "lumOff", "satMod", "satOff", "tint", "shade")  # 색 변형 가운데 import_pptx._color 가 계산하는 것(그 밖 = 근사)
+_SP_FX = ("blur", "fillOverlay", "glow", "innerShdw", "prstShdw", "reflection", "softEdge")  # a:effectLst 의 그림자 밖 효과(glow · softEdge 는 우리 수준이면 옮긴다)
+
+
+def _sp_ctx(th):
+    """테마 XML 글 → 도형 색 · 스타일 표 {"scheme": 테마 색(theme_colors) · "fills": fillStyleLst 자식 태그 이름(fillRef idx 1~) · "lnw": lnStyleLst 굵기 EMU(lnRef idx 1~) · "theme": None}.
+    theme(import_pptx._Theme - 색 변형을 계산하는 _color 가 받는 꼴)은 처음 쓸 때 만든다(_sp_color). 테마가 없으면 Office 기본"""
+    import shape_style
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    ctx = {"scheme": shape_style.theme_colors(th) if th else {}, "fills": [], "lnw": [6350, 12700, 19050], "theme": None}
+    try:
+        root = ET.fromstring(th) if th else None
+    except ET.ParseError:
+        root = None
+    if root is not None:
+        fl, ll = root.find(f".//{A}fillStyleLst"), root.find(f".//{A}lnStyleLst")
+        ctx["fills"] = [ch.tag.split("}")[-1] for ch in fl] if fl is not None else []
+        try:
+            ctx["lnw"] = [int(ln.get("w") or 9525) for ln in ll.findall(A + "ln")] if ll is not None else ctx["lnw"]
+        except ValueError:
+            pass
+    return ctx
+
+
+def _sp_color(holder, ctx, near):
+    """색을 담은 요소(a:solidFill · a:gs · a:fillRef · a:lnRef · a:outerShdw …)의 첫 색 → "#RRGGBB" | "#RRGGBBAA" | None.
+    srgbClr · schemeClr(문서 테마 표) · sysClr · prstClr · scrgbClr + 색 변형(lumMod · lumOff · satMod · satOff · tint · shade) · alpha 는 슬라이드 가져오기와 같은 계산(import_pptx._color · _hsl_mod 그대로).
+    그 밖의 변형(hueMod · comp · gray …)은 무시하고 near 에 "color" · 못 푼 색(phClr · hslClr 등)은 None + near"""
+    if holder is None:
+        return None
+    import import_pptx  # 순수 함수만(python-pptx 없이 · common 은 sheet_theme 이 이미 읽었다)
+    if ctx.get("theme") is None:
+        t = import_pptx._Theme()
+        t.colors.update({k: v.upper() for k, v in ctx["scheme"].items()})
+        ctx["theme"] = t
+    c = next((x for x in holder if x.tag.split("}")[-1] in ("srgbClr", "schemeClr", "sysClr", "prstClr", "scrgbClr", "hslClr")), None)
+    got = import_pptx._color(holder, ctx["theme"]) if c is not None else None
+    if c is None or not got or any(m.tag.split("}")[-1] not in _CLR_MODS for m in c):
+        near.append("color")
+    return got
+
+
+def _sp_grad(gf, ctx, near):
+    """a:gradFill → {gradient: {angle, stops}}(grad_fill_xml 의 역 - 정지점이 고르게 놓였으면 색 목록 · 아니면 [[위치, 색], …]) ·
+    방사형(a:path) · 정지점 2~8개 밖 · 못 푼 색은 첫 색 단색 + near"""
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    stops = []
+    for g in gf.findall(f"{A}gsLst/{A}gs"):
+        try:
+            pos = int(g.get("pos") or 0)
+        except ValueError:
+            pos = 0
+        stops.append((pos, _sp_color(g, ctx, near)))
+    stops.sort(key=lambda s: s[0])
+    first = next((c for _, c in stops if c), None)
+    lin = gf.find(A + "lin")
+    if lin is None or not 2 <= len(stops) <= 8 or any(c is None for _, c in stops):
+        near.append("gradient")
+        return first
+    try:
+        ang = round(int(lin.get("ang") or 0) / 60000 % 360, 1)
+    except ValueError:
+        ang = 0
+    n = len(stops)
+    even = all(abs(p - round(i / (n - 1) * 100000)) <= 1 for i, (p, _) in enumerate(stops))
+    out = [c for _, c in stops] if even else [[round(p / 100000, 4), c] for p, c in stops]
+    return {"gradient": {"angle": int(ang) if ang == int(ang) else ang, "stops": out}}
+
+
+def _sp_fill(sp, fill_ref, ctx, near):
+    """도형 spPr 의 채움 → fill 값 | None(채움 없음 = 키를 적지 않는다 - 시트 도형의 채움 없음 · sheet.js shapeHtml).
+    a:noFill = 없음 · a:solidFill = 색 · a:gradFill = 그라데이션(_sp_grad) · 무늬 · 그림 · 묶음 채움 = 없음 + near ·
+    채움 요소가 없으면 xdr:style 의 a:fillRef(idx 0 = 없음 · 테마 fillStyleLst 의 그 자리가 단색이면 그 색 · 그라데이션 등이면 ref 색 단색 + near)"""
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    for ch in sp:
+        tag = ch.tag.split("}")[-1]
+        if tag == "noFill":
+            return None
+        if tag == "solidFill":
+            return _sp_color(ch, ctx, near)
+        if tag == "gradFill":
+            return _sp_grad(ch, ctx, near)
+        if tag in ("pattFill", "blipFill", "grpFill"):
+            near.append("fill")
+            return None
+    if fill_ref is None:
+        return None
+    try:
+        idx = int(fill_ref.get("idx") or 0)
+    except ValueError:
+        idx = 0
+    if idx <= 0:
+        return None
+    fills = ctx.get("fills") or []
+    kind = fills[idx - 1] if idx <= len(fills) else ("solidFill" if idx == 1 else "")  # 테마가 없으면 Office 기본(1 = 단색)
+    if kind == "noFill":
+        return None
+    if kind != "solidFill":  # 테마 그라데이션 · 무늬 · 배경 채움(1001~) - ref 색 단색으로
+        near.append("fill")
+    return _sp_color(fill_ref, ctx, near)
+
+
+def _sp_line(ln, ln_ref, ctx, near):
+    """a:ln(+ xdr:style 의 a:lnRef) → 도형 선 {c, w pt, dash?} | None(선 없음). shape_style.border_from_ln(그림 테두리)과 같은 규칙
+    (굵기 = w EMU ÷ 12700 소수 둘째 · 20pt 까지 · 색 + 투명도 끝 두 자리 · a:prstDash → DASH_FROM) - 다른 것: 색 변형(lumMod 등)이 붙은 색도 계산하고(_sp_color) ·
+    a:ln 에 채움이 없으면 lnRef 색(idx 0 = 선 없음) · 굵기가 없으면 테마 lnStyleLst 의 그 굵기 · 그라데이션 · 무늬 선은 첫 색 + near · 사용자 점선(custDash)은 dash + near"""
+    import shape_style
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    if ln is not None and ln.find(A + "noFill") is not None:
+        return None
+    try:
+        idx = int(ln_ref.get("idx") or 0) if ln_ref is not None else 0
+    except ValueError:
+        idx = 0
+    solid = ln.find(A + "solidFill") if ln is not None else None
+    grad = ln.find(A + "gradFill") if ln is not None else None
+    patt = ln.find(A + "pattFill") if ln is not None else None
+    if solid is not None:
+        c = _sp_color(solid, ctx, near)
+    elif grad is not None:
+        near.append("line")
+        c = next((x for x in (_sp_color(g, ctx, near) for g in grad.findall(f"{A}gsLst/{A}gs")) if x), None)
+    elif patt is not None:
+        near.append("line")
+        c = _sp_color(patt.find(A + "fgClr"), ctx, near)
+    elif idx > 0:
+        c = _sp_color(ln_ref, ctx, near)
+    else:
+        return None
+    if not c or c.upper().endswith("00") and len(c) == 9:  # 못 푼 색 · 완전 투명 = 선 없음
+        return None
+    lnw = ctx.get("lnw") or []
+    try:
+        emu = int(ln.get("w")) if ln is not None and ln.get("w") else (lnw[idx - 1] if 0 < idx <= len(lnw) else 12700)
+    except ValueError:
+        emu = 12700
+    w = min(20, round(emu / 12700, 2))
+    if w <= 0:
+        return None
+    b = {"c": c, "w": int(w) if w == int(w) else w}
+    pd = ln.find(A + "prstDash") if ln is not None else None
+    dash = shape_style.DASH_FROM.get(pd.get("val")) if pd is not None else None
+    if ln is not None and ln.find(A + "custDash") is not None:
+        near.append("dash")
+        dash = "dash"
+    if dash:
+        b["dash"] = dash
+    return b
+
+
+def _sp_shadow(sp, ctx, near):
+    """spPr 의 a:effectLst/a:outerShdw → 그림자 true | {blur, dx, dy, color, alpha} | None(shape_style.shadow_xml 의 역).
+    true = 우리가 쓰는 고정 글(SHADOW_TRUE_XML - blurRad 57150 · dist 34343 · dir 3378000 · 검정 30%) · 그 밖 = blur = blurRad px · dx · dy = dist × cos · sin(dir) px(소수 첫째) · alpha = a:alpha"""
+    import math
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    o = sp.find(f"{A}effectLst/{A}outerShdw")
+    if o is None:
+        return None
+    try:
+        blur, dist, ang = (int(o.get(k) or 0) for k in ("blurRad", "dist", "dir"))
+    except ValueError:
+        near.append("shadow")
+        return True
+    c = _sp_color(o, ctx, near) or "#000000"
+    clr = next(iter(o), None)
+    am = clr.find(A + "alpha") if clr is not None else None
+    try:
+        alpha = int(am.get("val")) / 100000 if am is not None else 1.0
+    except (TypeError, ValueError):
+        alpha = 1.0
+    if (blur, dist, ang) == (57150, 34343, 3378000) and c[:7] == "#000000" and am is not None and am.get("val") == "30000":
+        return True
+
+    def r1(v, lo, hi):
+        v = round(max(lo, min(hi, v)), 1)
+        return int(v) if v == int(v) else v
+    px, rad = dist / 9525, math.radians(ang / 60000)
+    return {"blur": r1(blur / 9525, 0, 100), "dx": r1(px * math.cos(rad), -100, 100), "dy": r1(px * math.sin(rad), -100, 100),
+            "color": c[:7], "alpha": round(max(0.0, min(1.0, alpha)), 3)}
+
+
+def _sp_text(node):
+    """xdr:txBody 의 문단 → 글(문단 = 줄바꿈 · a:br = 줄바꿈 · run · 필드 글을 잇는다 - 시트 도형 글은 pre-wrap · 글자 서식 · 정렬은 버린다) · 비면 빈 글"""
+    XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    tb = node.find(XD + "txBody")
+    if tb is None:
+        return ""
+    paras = []
+    for p in tb.findall(A + "p"):
+        s = ""
+        for ch in p:
+            tag = ch.tag.split("}")[-1]
+            if tag in ("r", "fld"):
+                t = ch.find(A + "t")
+                s += (t.text or "") if t is not None else ""
+            elif tag == "br":
+                s += "\n"
+        paras.append(s)
+    out = "\n".join(paras)
+    return out if out.strip() else ""
+
+
+def _sp_drawing(tab, anc, node, ctx, hrels, near):
+    """도형(xdr:sp) · 연결선(xdr:cxnSp) 하나 → 시트 벡터 도형 필드 dict(type · id 는 부르는 쪽) | None(옮기지 못함 - 부르는 쪽이 건너뜀으로 센다).
+    모양 = prstGeom rect · roundRect(adj 없음 · 16667 = round · 그 밖 = rect + radius px · 0 = rect - export_xlsx._shape_sp 의 역) · ellipse ·
+    line · straightConnector1 = 선(머리가 있으면 화살표) · bent/curvedConnector = 직선 근사(near). 그 밖의 프리셋 · custGeom · 선의 회전 = None.
+    닫힌 도형: 자리 · 크기(_anchor_box + 돌린 상자 _pic_unrot) · rot · flipH · flipV · fill(_sp_fill) · line(_sp_line · 없으면 null) · shadow · glow · softEdge(fx_of_shape) · link · text.
+    선: line(없으면 None) · flip(xfrm flipV · flipH 는 flip + 양끝 맞바꿈 · 둘 다 = 맞바꿈만) · 화살표 head · arrowStart · arrowEnd(import_docx._shape 와 같은 규칙).
+    near(목록) = 비슷하게 옮긴 까닭(모양 · 색 · 채움 · 효과 …) - 하나라도 있으면 부르는 쪽이 근사 수에 센다.
+    앵커에서 상자를 얻는 부분만 여기 · 모양 · 속성은 _sp_shape(묶음 안 도형 - 0.26.69 - 도 같이 쓴다)"""
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    return _sp_shape(node, lambda: _anchor_box(tab, anc, node, A), ctx, hrels, near, tab)
+
+
+def _sp_shape(node, get_box, ctx, hrels, near, tab=None):
+    """도형 · 연결선 노드 + 상자 → 시트 벡터 도형 필드 dict | None(_sp_drawing 의 몸 - 0.26.69 에서 나눔 · 규칙은 _sp_drawing 설명 그대로).
+    get_box() = (행, 열, dx, dy, w, h) px | None - 모양을 확인한 뒤에 부른다(전과 같은 차례) ·
+    tab 을 주면 앵커 상자(돌린 닫힌 도형은 돌린 뒤 상자 - _pic_unrot 으로 되돌림) · None 이면 이미 돌리기 전 상자(묶음 자식의 a:xfrm - _GrpXf)"""
+    import shape_style
+    XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    sp = node.find(XD + "spPr")
+    if sp is None or sp.find(A + "custGeom") is not None:
+        return None
+    geom = sp.find(A + "prstGeom")
+    prst = (geom.get("prst") if geom is not None else "") or ""
+    shape = SP_PRST.get(prst)
+    if not shape and SP_BENT.fullmatch(prst):
+        shape = "line"
+        near.append("geom")
+    if not shape:
+        return None
+    box = get_box()
+    if box is None:
+        return None
+    xf = sp.find(A + "xfrm")
+    flip_h, flip_v = (xf is not None and xf.get(k) in ("1", "true") for k in ("flipH", "flipV"))
+    style = node.find(XD + "style")
+    ref = (lambda k: style.find(A + k)) if style is not None else (lambda k: None)
+    cnv = node.find(f"*/{XD}cNvPr")
+    ln_el = sp.find(A + "ln")
+    if shape == "line":
+        if _xfrm_rot(node, A):  # 선의 회전은 시트 형식에 없다(기울기는 flip) - 건너뛴다
+            return None
+        r0, c0, dx, dy, w, h = box
+        w, h = max(0, w), max(0, h)
+        if not w and not h:
+            return None
+        line = _sp_line(ln_el, ref("lnRef"), ctx, near)
+        if not line:  # 선 없음 · 못 푼 색 - 그릴 것이 없다(시트 선은 line 을 없앨 수 없다)
+            return None
+        d = {"shape": "line", "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": w, "h": h, "line": line}
+        if flip_h != flip_v:  # flipV = 왼아래 → 오른위(export_xlsx._line_sp) · flipH 만 = 같은 기울기에 양끝이 바뀜 · 둘 다 = 기울기 그대로 양끝만
+            d["flip"] = True
+        he = ln_el.find(A + "headEnd") if ln_el is not None else None
+        te = ln_el.find(A + "tailEnd") if ln_el is not None else None
+        if flip_h:
+            he, te = te, he
+        real = lambda e: e is not None and (e.get("type") or "none") != "none"  # noqa: E731 - type 이 빠지면 DrawingML 기본 = none
+        old = lambda e: e.get("type") == "triangle" and e.get("w") is None and e.get("len") is None  # noqa: E731 - 옛 꼴(머리 방향 head 로 읽는다)
+        ends = [e for e in (he, te) if real(e)]
+        arrow_name = ((cnv.get("name") if cnv is not None else "") or "").startswith("Straight Arrow Connector")  # export_xlsx._line_sp 가 화살표에 붙이는 이름(Excel 영문도 같다)
+        if not ends:
+            if arrow_name:  # 머리 없음(head none)으로 내보낸 화살표
+                d["shape"], d["head"] = "arrow", "none"
+        elif all(old(e) for e in ends):
+            d["shape"] = "arrow"
+            hd = shape_style.head_from_ends(real(he), real(te))
+            if hd:
+                d["head"] = hd
+        else:
+            got = shape_style.ends_from_ln(he, te)  # 따로 고른 화살촉(type · len) - 옛 꼴 삼각은 빠지므로 보통 크기 삼각으로 채운다
+            for e, k in ((he, "arrowStart"), (te, "arrowEnd")):
+                if real(e) and k not in got:
+                    if e.get("type") in shape_style.ARROW_TYPES:
+                        got[k] = {"type": e.get("type"), "size": "med"}
+                    else:
+                        near.append("arrow")
+            d.update(got)
+            if arrow_name:
+                d["shape"] = "arrow"
+        if sp.find(A + "effectLst") is not None or _sp_text(node) or (cnv is not None and cnv.find(A + "hlinkClick") is not None):
+            near.append("fx")  # 선의 그림자 · 효과 · 글 · 링크는 시트 형식에 없다 - 버린다
+        return d
+    r0, c0, dx, dy, w, h = _pic_unrot(tab, node, A, *box) if tab is not None else box  # 돌린 도형(45°~134° · 225°~314°) - 앵커는 돌린 뒤 상자(export_xlsx._shape_anchor)라 돌리기 전 상자로(묶음 자식은 이미 돌리기 전)
+    d = {"shape": shape, "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": max(w, 1), "h": max(h, 1)}
+    if shape == "round":
+        gd = geom.find(f"{A}avLst/{A}gd")
+        m = re.fullmatch(r"val (\d+)", gd.get("fmla", "")) if gd is not None else None
+        adj = int(m.group(1)) if m else 16667
+        if adj != 16667:  # export_xlsx._shape_sp: radius 가 있으면 adj = radius ÷ 짧은 변 × 100000(rect · round 같다) · 없으면 round = 16667
+            d["shape"] = "rect"
+            if adj > 0:
+                rad = round(min(50000, adj) / 100000 * min(d["w"], d["h"]), 1)
+                d["radius"] = int(rad) if rad == int(rad) else rad
+    rot = _xfrm_rot(node, A)
+    if rot:
+        d["rot"] = rot
+    if flip_h:
+        d["flipH"] = True
+    if flip_v:
+        d["flipV"] = True
+    fill = _sp_fill(sp, ref("fillRef"), ctx, near)
+    if fill:
+        d["fill"] = fill
+    d["line"] = _sp_line(ln_el, ref("lnRef"), ctx, near)
+    sh = _sp_shadow(sp, ctx, near)
+    if sh:
+        d["shadow"] = sh
+    fx = shape_style.fx_of_shape(sp)
+    d.update(fx)
+    el = sp.find(A + "effectLst")
+    if el is not None and any(ch.tag.split("}")[-1] in _SP_FX and not (fx.get("effect") == ch.tag.split("}")[-1]) for ch in el):
+        near.append("fx")  # 우리 수준이 아닌 빛 · 부드러운 가장자리 · 안쪽 그림자 · 반사 등은 버린다
+    _pic_link(node, d, hrels)
+    tx = _sp_text(node)
+    if tx:
+        d["text"] = tx
+    return d
+
+
+def _grp_xfrm(grp):
+    """묶음(xdr:grpSp)의 grpSpPr a:xfrm → (ox, oy, cx, cy, ew, eh, cw, ch) EMU(off · chOff · ext · chExt - chOff 가 없으면 off · chExt 가 없거나 0 이면 ext) |
+    None(변형 · off · ext 가 없다) | False(돌리거나 뒤집은 묶음 - 자식 좌표에 반영하지 않는다 = 통째 건너뜀 · 0.26.69). 숫자가 아니면 ValueError(부르는 쪽이 건너뜀)"""
+    XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    xf = grp.find(f"{XD}grpSpPr/{A}xfrm")
+    if xf is None:
+        return None
+    if int(xf.get("rot") or 0) % 21600000 or xf.get("flipH") in ("1", "true") or xf.get("flipV") in ("1", "true"):
+        return False
+    off, ext, cho, che = (xf.find(A + t) for t in ("off", "ext", "chOff", "chExt"))
+    if off is None or ext is None:
+        return None
+    ox, oy, ew, eh = int(off.get("x") or 0), int(off.get("y") or 0), int(ext.get("cx") or 0), int(ext.get("cy") or 0)
+    cx, cy = (int(cho.get("x") or 0), int(cho.get("y") or 0)) if cho is not None else (ox, oy)
+    cw, ch = (int(che.get("cx") or 0), int(che.get("cy") or 0)) if che is not None else (0, 0)
+    return ox, oy, cx, cy, ew, eh, cw or ew, ch or eh
+
+
+class _GrpXf:
+    """묶음 자식 좌표(EMU) → 시트 px(0.26.69): x' = ox + (x - cx) × sx(중첩 묶음 = 합성 · import_pptx._Xf 와 같은 식 - 거기는 EMU → EMU).
+    맨 위 묶음(top) = 앵커 상자(_anchor_box px)가 그 묶음의 자식 좌표 범위 chOff · chExt 에 맞는다 - ox · oy = 상자 왼쪽 위 px · sx = 상자 w ÷ chExt cx(= ext/chExt ÷ 9525 와 같은 뜻).
+    안쪽 묶음(child) = 바깥 자식 좌표에서 off · ext 자리 · 배율 ext/chExt 를 곱한다."""
+
+    def __init__(self, ox, oy, cx, cy, sx, sy):
+        self.ox, self.oy, self.cx, self.cy, self.sx, self.sy = ox, oy, cx, cy, sx, sy
+
+    def pt(self, x, y):
+        return self.ox + (x - self.cx) * self.sx, self.oy + (y - self.cy) * self.sy
+
+    @classmethod
+    def top(cls, tab, box, parts):
+        r0, c0, dx, dy, w, h = box
+        x0, y0 = _offset_px(tab, r0, c0)
+        _, _, cx, cy, _, _, cw, ch = parts
+        return cls(x0 + dx, y0 + dy, cx, cy, w / cw if cw else 1 / 9525, h / ch if ch else 1 / 9525)
+
+    def child(self, parts):
+        if not parts:  # 변형이 없는 안쪽 묶음 = 바깥과 같은 좌표(import_pptx._Xf.child 와 같다)
+            return self
+        ox, oy, cx, cy, ew, eh, cw, ch = parts
+        x, y = self.pt(ox, oy)
+        return _GrpXf(x, y, cx, cy, ew / cw * self.sx if cw else self.sx, eh / ch * self.sy if ch else self.sy)
+
+    def box(self, tab, node):
+        """자식(xdr:sp · cxnSp · pic)의 spPr a:xfrm off · ext → (행, 열, dx, dy, w, h) px | None(off · ext 가 없다) - 왼쪽 위 = _px_cell · 크기 = 반올림.
+        자식 a:xfrm 은 돌리기 전 상자라(앵커와 달리) _pic_unrot 을 하지 않는다"""
+        XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+        A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+        off, ext = node.find(f"{XD}spPr/{A}xfrm/{A}off"), node.find(f"{XD}spPr/{A}xfrm/{A}ext")
+        if off is None or ext is None:
+            return None
+        x, y = self.pt(int(off.get("x") or 0), int(off.get("y") or 0))
+        r0, c0, dx, dy = _px_cell(tab, x, y)
+        return r0, c0, dx, dy, int(round(int(ext.get("cx") or 0) * self.sx)), int(round(int(ext.get("cy") or 0) * self.sy))
+
+
 def _import_pictures(z, tabs, dest, dest_rel, warnings):
-    """Excel 이 없을 때 - drawing XML 의 그림(pic)만, 앵커 칸 + 오프셋(EMU → px)."""
+    """Excel 이 없을 때 - drawing XML 의 그림(pic), 앵커 칸 + 오프셋(EMU → px).
+    도형(xdr:sp) · 연결선(xdr:cxnSp)은 벡터 도형(type shape)으로(0.26.68 - _sp_drawing · 못 바꾸는 모양 · 대체 내용 등은 전처럼 건너뛴다).
+    묶음(xdr:grpSp)은 풀어 안의 도형 · 연결선 · 그림 · 안쪽 묶음을 하나씩(0.26.69 - 좌표 = _GrpXf · 돌리거나 뒤집은 묶음 = 통째 건너뜀 1 ·
+    못 옮긴 자식은 하나씩 세고 하나도 못 옮기면 1) · 절대 자리 앵커(absoluteAnchor)도 옮긴다(_anchor_box).
+    그림 파일 이름 = 전처럼 dNN-MM(앵커 칸 그림만 센다) · 묶음 안 그림 = dNN-gMM · 절대 자리 그림 = dNN-aMM(묶음 밖 그림 번호가 전과 같게)"""
     XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
     A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     moved = skipped = 0
-    scheme = _theme_rgb(z.read("xl/theme/theme1.xml").decode("utf-8")) if "xl/theme/theme1.xml" in z.namelist() else {}  # 그림 테두리의 테마 색(0.26.66)
+    th = z.read("xl/theme/theme1.xml").decode("utf-8") if "xl/theme/theme1.xml" in z.namelist() else ""
+    scheme = _theme_rgb(th) if th else {}  # 그림 테두리의 테마 색(0.26.66)
     lost = []  # 못 옮긴 그림 테두리(_pic_props - 색 변형 있는 테마 색 · 그라데이션 선)
+    ctx = _sp_ctx(th)  # 도형의 테마 색 · 스타일(fillRef · lnRef) 표(0.26.68)
+    near_n, shapes_in, extra_in = 0, {}, {}  # 비슷하게 옮긴 도형 수 · 탭마다 옮긴 벡터 도형 수 · 새 이름(g · a)으로 옮긴 그림 수(그림 파일 번호를 전과 같게)
+
+    def put_shape(ti, tab, node, get_box, hrels, unrot):
+        """도형 · 연결선 하나 → 탭 drawings(id = "shape"+n · 탭 안에서 겹치지 않게) · 옮겼으면 True. 못 바꾸면(None · 예외) False"""
+        nonlocal near_n
+        near = []
+        try:
+            d = _sp_shape(node, get_box, ctx, hrels, near, tab if unrot else None)
+        except Exception:  # noqa: BLE001 - 예상 밖 구조 - 이 도형만 건너뛰고 나머지는 계속
+            d = None
+        if d is None:
+            return False
+        have, k = {str(o.get("id")) for o in tab.get("drawings") or []}, 1
+        while f"shape{k}" in have:  # id = 도형 넣기(sheet.js insertShape)와 같은 "shape"+n
+            k += 1
+        tab.setdefault("drawings", []).append({"type": "shape", "id": f"shape{k}", **d})
+        shapes_in[ti] = shapes_in.get(ti, 0) + 1
+        near_n += bool(near)
+        return True
+
+    def put_pic(ti, tab, pic, get_box, rels, hrels, tag, unrot):
+        """그림 하나 → 자산 파일 + 탭 drawings · 옮겼으면 True. tag = "" (전과 같은 번호) · "g"(묶음 안) · "a"(절대 자리) - 새 이름은 따로 센다"""
+        nonlocal moved
+        blip = pic.find(f".//{A}blip")
+        media = rels.get(blip.get(R + "embed")) if blip is not None else None
+        if not media or not media.lower().endswith((".png", ".jpg", ".jpeg", ".gif")) or media not in z.namelist():
+            return False
+        box = get_box()  # 앵커 칸 + 오프셋 + 크기(_anchor_box - 도형과 같은 함수) · 묶음 자식 = _GrpXf.box
+        if box is None:
+            return False
+        r0, c0, dx, dy, w, h = _pic_unrot(tab, pic, A, *box) if unrot else box  # 돌린 그림(45°~134° · 225°~314°) - 앵커는 돌린 뒤 상자라 돌리기 전 상자로(0.26.59)
+        dest.mkdir(parents=True, exist_ok=True)
+        if tag:
+            extra_in[(ti, tag)] = extra_in.get((ti, tag), 0) + 1
+            name = f"d{ti + 1:02d}-{tag}{extra_in[(ti, tag)]:02d}{Path(media).suffix.lower()}"
+        else:
+            more = sum(v for (t, _), v in extra_in.items() if t == ti)
+            name = f"d{ti + 1:02d}-{len(tab.get('drawings') or []) + 1 - shapes_in.get(ti, 0) - more:02d}{Path(media).suffix.lower()}"  # 번호 = 전처럼(옮긴 벡터 도형 · 새 이름 그림은 세지 않는다)
+        (dest / name).write_bytes(z.read(media))
+        d = {"type": "image", "src": f"{dest_rel}/{name}", "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": max(w, 1), "h": max(h, 1)}
+        _pic_props(pic, d, A, scheme, lost)
+        _pic_link(pic, d, hrels)  # 개체 링크(0.26.61)
+        tab.setdefault("drawings", []).append(d)
+        moved += 1
+        return True
+
+    def put_group(ti, tab, anc, grp, rels, hrels):
+        """묶음 하나를 풀어 옮긴다 → 건너뜀 수(못 옮긴 자식 수 · 하나도 못 옮겼거나 묶음을 풀 수 없으면 1). 겹침 차례 = 문서 차례"""
+        try:
+            parts = _grp_xfrm(grp)
+            gbox = _anchor_box(tab, anc, grp, A) if parts else None
+        except (ValueError, TypeError, AttributeError):
+            return 1
+        if not parts or gbox is None:  # 변형이 없다(자식 좌표를 칸에 맞출 수 없다) · 돌리거나 뒤집은 묶음 · 앵커 상자를 모른다
+            return 1
+        units = []  # (자식 노드 | None = 못 옮김, 변환)
+
+        def walk(g, xf):
+            for ch in g:
+                tag = ch.tag.split("}")[-1]
+                if tag in ("nvGrpSpPr", "grpSpPr"):
+                    continue
+                if tag != "grpSp":
+                    units.append((ch, xf))
+                    continue
+                try:
+                    p = _grp_xfrm(ch)
+                except ValueError:
+                    p = False
+                if p is False:  # 돌리거나 뒤집은 안쪽 묶음 = 하나로 건너뜀
+                    units.append((None, None))
+                else:
+                    walk(ch, xf.child(p))
+        walk(grp, _GrpXf.top(tab, gbox, parts))
+        ok = bad = 0
+        for ch, xf in units:
+            tag = ch.tag.split("}")[-1] if ch is not None else ""
+            try:
+                if tag in ("sp", "cxnSp"):
+                    done = put_shape(ti, tab, ch, lambda ch=ch, xf=xf: xf.box(tab, ch), hrels, False)
+                elif tag == "pic":
+                    done = put_pic(ti, tab, ch, lambda ch=ch, xf=xf: xf.box(tab, ch), rels, hrels, "g", False)
+                else:  # 차트 · 대체 내용 · 잉크 등
+                    done = False
+            except Exception:  # noqa: BLE001 - 예상 밖 구조 - 이 자식만 건너뛴다
+                done = False
+            ok += done
+            bad += not done
+        return bad if ok else 1
+
     for ti, tab in enumerate(tabs):
         part = tab.get("_part")
         drw = next((("xl/" + r.get("Target").replace("../", "")) for r in _rels_of(z, part) if r.get("Type", "").endswith("/drawing")), None) if part else None
@@ -1113,46 +1627,26 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
         used = set()
         for anc in ET.fromstring(z.read(drw)):
             pic = anc.find(XD + "pic")
+            node = anc.find(XD + "sp") if anc.find(XD + "sp") is not None else anc.find(XD + "cxnSp")
+            grp = anc.find(XD + "grpSp")
+            if pic is None and node is not None:  # 도형 · 연결선 → 벡터 도형(0.26.68) · 못 바꾸면(None · 예외) 그 도형만 건너뜀으로 센다
+                skipped += not put_shape(ti, tab, node, lambda anc=anc, node=node: _anchor_box(tab, anc, node, A), hrels, True)
+                continue
+            if pic is None and grp is not None:  # 묶음 → 풀어서(0.26.69)
+                skipped += put_group(ti, tab, anc, grp, rels, hrels)
+                continue
             if pic is None:
                 nm, fr = anc.find(f"{XD}graphicFrame/{XD}nvGraphicFramePr/{XD}cNvPr"), anc.find(XD + "from")
                 cell = f"{col_name(int(fr.find(XD + 'col').text))}{int(fr.find(XD + 'row').text) + 1}" if fr is not None else "A1"
                 if anc.find(XD + "graphicFrame") is None or not chart_done(tab, nm.get("name") if nm is not None else "", cell, used):  # 차트 개체로 읽은 차트는 세지 않는다
                     skipped += 1
                 continue
-            blip = pic.find(f".//{A}blip")
-            media = rels.get(blip.get(R + "embed")) if blip is not None else None
-            if not media or not media.lower().endswith((".png", ".jpg", ".jpeg", ".gif")) or media not in z.namelist():
-                skipped += 1
-                continue
-            fr = anc.find(XD + "from")
-            if fr is None:
-                skipped += 1
-                continue
-            c0, r0 = int(fr.find(XD + "col").text), int(fr.find(XD + "row").text)
-            dx, dy = int(fr.find(XD + "colOff").text) // 9525, int(fr.find(XD + "rowOff").text) // 9525
-            ext = anc.find(XD + "ext") if anc.find(XD + "ext") is not None else pic.find(f"{XD}spPr/{A}xfrm/{A}ext")  # oneCellAnchor 의 ext · 그림 변형 크기
-            to = anc.find(XD + "to")
-            if to is None and ext is not None and ext.get("cx"):
-                w, h = int(ext.get("cx")) // 9525, int(ext.get("cy")) // 9525
-            elif to is not None:
-                x1, y1 = _offset_px(tab, int(to.find(XD + "row").text), int(to.find(XD + "col").text))
-                x0, y0 = _offset_px(tab, r0, c0)
-                w = x1 + int(to.find(XD + "colOff").text) // 9525 - x0 - dx
-                h = y1 + int(to.find(XD + "rowOff").text) // 9525 - y0 - dy
-            else:
-                skipped += 1
-                continue
-            r0, c0, dx, dy, w, h = _pic_unrot(tab, pic, A, r0, c0, dx, dy, w, h)  # 돌린 그림(45°~134° · 225°~314°) - 앵커는 돌린 뒤 상자라 돌리기 전 상자로(0.26.59)
-            dest.mkdir(parents=True, exist_ok=True)
-            name = f"d{ti + 1:02d}-{len(tab.get('drawings') or []) + 1:02d}{Path(media).suffix.lower()}"
-            (dest / name).write_bytes(z.read(media))
-            d = {"type": "image", "src": f"{dest_rel}/{name}", "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": max(w, 1), "h": max(h, 1)}
-            _pic_props(pic, d, A, scheme, lost)
-            _pic_link(pic, d, hrels)  # 개체 링크(0.26.61)
-            tab.setdefault("drawings", []).append(d)
-            moved += 1
+            absolute = anc.tag.split("}")[-1] == "absoluteAnchor"
+            skipped += not put_pic(ti, tab, pic, lambda anc=anc, pic=pic: _anchor_box(tab, anc, pic, A), rels, hrels, "a" if absolute else "", True)
     if skipped:
         warnings.append(f"도형·글 상자·그 밖의 그림 {skipped}개는 옮기지 않았다(Excel 이 있는 PC 에서 가져오면 그림으로 옮긴다)")
+    if near_n:
+        warnings.append(f"도형 {near_n}개는 비슷한 모양 · 색으로 옮겼다(꺾인 · 굽은 연결선은 직선 · 무늬 · 그림 채움은 채움 없이 · 테마 그라데이션 채움은 단색 · 그 밖의 효과는 빼고)")
     if lost:
         warnings.append(f"그림 테두리 {len(lost)}개는 옮기지 않았다(색 변형이 있는 테마 색 · 그라데이션 · 무늬 선 - 색을 정해 다시 고를 수 있다)")
 

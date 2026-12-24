@@ -100,7 +100,7 @@ ok(!S.rows({ ...img, border: { c: "accent", w: 1 } }, { kind: "image" }).include
 const la = (it) => it.filter((x) => x && x.label).map((x) => x.label + (x.on ? "✓" : ""));
 const base = { title: "t", set: () => {}, dup: () => {}, del: () => {}, order: () => {} };
 const m0 = la(S.menu(img, { ...base, kind: "image" }));
-for (const s of ["테두리 없음✓", "테두리 실선", "테두리 긴 점선", "테두리 점선"]) ok(m0.includes(s), "메뉴 " + s);
+for (const s of ["테두리 없음✓", "테두리 실선", "테두리 파선", "테두리 점선", "테두리 긴 파선-점선-점선"]) ok(m0.includes(s), "메뉴 " + s);
 const mi = S.menu(img, { ...base, kind: "image" }), ix = mi.findIndex((x) => x && x.label === "테두리 없음"), rx = mi.findIndex((x) => x && x.h && /^회전/.test(x.h));
 ok(ix > 0 && rx > ix, "테두리 항목이 회전 묶음 앞");
 ok(la(S.menu(b1, { ...base, kind: "image" })).includes("테두리 점선✓"), "메뉴 on 점선");
@@ -160,11 +160,11 @@ eq2(P.borderCss({ w: 1, c: "red;x:y" }, {}, "mm"), "box-sizing:border-box;border
   check("어댑터 - 속성 칸: 테두리 · 테두리 색 · 테두리 굵기 · 굵기(pt) · 테두리 투명도(%)", ["테두리</label>", "테두리 색", "테두리 굵기", "굵기(pt)", "테두리 투명도(%)"].every((s) => rowsH.includes(s)) && /data-ns="bdash" data-v="dash" class="on"/.test(rowsH), rowsH.slice(0, 200));
   const menuOf = (el, kind) => SS.menu(T.toShape(el), { title: "t", kind, set: () => {}, dup: () => {} }).filter((i) => i && i.label).map((i) => i.label);
   const m1 = menuOf(img, "image"), m2 = menuOf(fr, "image"), m3 = menuOf({ type: "rect", w: 10, h: 10 }, "shape");
-  check("어댑터 - 메뉴: 그림 = 테두리 없음 · 실선 · 긴 점선 · 점선", ["테두리 없음", "테두리 실선", "테두리 긴 점선", "테두리 점선"].every((s) => m1.includes(s)), m1);
+  check("어댑터 - 메뉴: 그림 = 테두리 9항목(없음 + 선 모양 8 · 0.26.67)", ["테두리 없음", "테두리 실선", "테두리 파선", "테두리 점선", "테두리 짧은 파선", "테두리 파선-점선", "테두리 긴 파선", "테두리 긴 파선-점선", "테두리 긴 파선-점선-점선"].every((s) => m1.includes(s)) && m1.filter((s) => s.startsWith("테두리")).length === 9, m1);
   check("어댑터 - 메뉴: 액자 그림 = 테두리 항목 없음", !m2.some((s) => s.startsWith("테두리")), m2);
   check("어댑터 - 메뉴: 상자 = 테두리 항목 없음", !m3.some((s) => s.startsWith("테두리")), m3);
   const lk = SS.menu(T.toShape(img), { title: "t", kind: "image", set: () => {}, dup: () => {}, locked: true }).filter((i) => i && i.label && i.label.startsWith("테두리"));
-  check("어댑터 - 메뉴: 잠긴 그림 = 테두리 항목 꺼짐", lk.length === 4 && lk.every((i) => i.disabled), lk);
+  check("어댑터 - 메뉴: 잠긴 그림 = 테두리 항목 꺼짐", lk.length === 9 && lk.every((i) => i.disabled), lk);
 }
 
 // ---------- ⑤ 섞임 표시 opt.mixed(1f14ca3 · DP-P72) ----------
