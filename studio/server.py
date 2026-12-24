@@ -1781,8 +1781,10 @@ class H(BaseHTTPRequestHandler):
             collab.PRESENCE.detach(i, tab)
 
     # ---------- AI 제안(동시 편집 3단계 첫 조각, docs/collab.md) - 큰 변경을 파일에 바로 쓰지 않고 남겨 두고, 사람이 장·탭마다 골라 받는다 ----------
-    def _save_doc(self, i, deck, origin, action, actor, evidence=None, replay=None):
-        """서버가 직접 만든 문서를 저장(WRITE_LOCK 안에서) - PUT 과 같은 백업·원장·기억. 원장 seq"""
+    def _save_doc(self, i, deck, origin, action, actor, evidence=None, replay=None, diff_only=None, now_data=None):
+        """서버가 직접 만든 문서를 저장(WRITE_LOCK 안에서) - PUT 과 같은 백업·원장·기억. 원장 seq
+        diff_only = 시트 칸 작업 저장이 건드린 칸 {탭 id: {키…}} - 원장 비교를 그 칸으로 한정한다. 원장의 옛 문서(LAST)가 작업을 얹은 파일 내용(now_data)과
+        같을 때만(그 사이 밖의 쓰기가 있었으면 전체 비교)."""
         p = deck_path(i)
         track(i)
         try:
@@ -1799,7 +1801,8 @@ class H(BaseHTTPRequestHandler):
         data = text.encode("utf-8")
         seq = None
         try:
-            seq = ledger.record(i, old["obj"] if old else None, before, deck, _meta(p, data, deck), origin, "exact", action, actor, evidence, replay=replay)
+            only = diff_only if diff_only is not None and old and now_data is not None and old.get("data") == now_data else None
+            seq = ledger.record(i, old["obj"] if old else None, before, deck, _meta(p, data, deck), origin, "exact", action, actor, evidence, replay=replay, only=only)
         except Exception as e:  # noqa: BLE001
             sys.stderr.write(f"ledger {action} {i}: {e}\n")
         _remember(i, p, data, deck)
@@ -1825,7 +1828,7 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 sys.stderr.write(f"ledger detect {i}: {e}\n")
             cur = ver(p)
-            _, now = _load(p)
+            now_data, now = _load(p)
             if now is None:
                 return self.send_json({"ok": False, "error": "conflict", "version": cur}, 409)
             if now.get("kind") == "page":
@@ -1835,7 +1838,7 @@ class H(BaseHTTPRequestHandler):
                 # 기준판 뒤에 남이 행·열을 넣거나 지웠다 - 셀 작업의 칸 이름(B5)이 옛 위치다. 거절하면 화면이 PUT ?merge=1 로 다시 보내고 거기서 옮겨 합친다
                 return self.err(400, "그 사이 행·열이 바뀌었다 - 통째 저장으로")
             bdoc = _base_doc(i, base) if base and base != cur else None  # 기준본 - 지운 요소·장을 되살릴 때만 쓴다
-            doc, n, dropped = deckops.apply(now, ops, base=bdoc)
+            doc, n, dropped = deckops.apply(now, ops, base=bdoc, cow=True)  # 칸 작업만이면 바뀌는 탭만 복사(now 는 여기서만 쓰고 버린다 - 안 바뀐 탭을 doc 과 나눠 가져도 된다)
             if not isinstance(doc.get("slides"), list) or (doc.get("kind") == "sheet" and not doc.get("sheets")):
                 return self.err(400, "작업을 얹은 결과가 덱 형식이 아님")
             if doc.get("kind") == "sheet":
@@ -1846,7 +1849,8 @@ class H(BaseHTTPRequestHandler):
             seq = None
             if doc != now:
                 ev = {"ops": {"base": base, "n": len(ops), "applied": n, "dropped": dropped[:20], "list": [deckops.label(o) for o in ops[:200]]}}
-                seq = self._save_doc(i, doc, "editor", "save", actor, ev, replay=ledger.replay_ops(ops))  # 작업 목록 그대로 - 원장 재생(ledger verify)이 다시 얹어 본다
+                seq = self._save_doc(i, doc, "editor", "save", actor, ev, replay=ledger.replay_ops(ops),  # 작업 목록 그대로 - 원장 재생(ledger verify)이 다시 얹어 본다
+                                     diff_only=deckops.cell_only(now, ops), now_data=now_data)  # 칸 작업만이면 원장 비교를 건드린 칸으로 한정
             stale = bool(base) and base != cur
             res = {"ok": True, "version": ver(p), "updated": doc.get("updated"), "seq": seq, "applied": n, "dropped": dropped, "stale": stale}
             if stale or dropped:  # 파일이 보낸 쪽의 저장본+작업과 다르다 - 결과 문서를 같이 준다(PUT 병합의 deck 처럼). 판만 받으면 다음 PUT 병합이 남의 변경을 지운다(collab_sim --naive)

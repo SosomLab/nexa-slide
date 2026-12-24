@@ -222,10 +222,16 @@ def diff_page(old, new):
     return items
 
 
-def diff_deck(old, new):
+def diff_deck(old, new, only=None):
+    """only = {탭 id: {칸 키…}} - 칸 작업(op cell)만으로 바뀐 시트 저장(POST /api/ops)에서 그 칸만 견준다(나머지는 안 바뀜이 호출자 보증).
+    결과는 전체 비교와 같다 - 같다고 장담할 수 없는 꼴(탭 순서·id 가 다름 · 정렬 동률 등)이면 전체 비교로 떨어진다."""
     if (new or {}).get("kind") == "page" or (old or {}).get("kind") == "page":
         return diff_page(old or {}, new or {})
     if (new or {}).get("kind") == "sheet" or (old or {}).get("kind") == "sheet":
+        if only is not None:
+            fast = _diff_sheet_only(old or {}, new or {}, only)
+            if fast is not None:
+                return fast
         return diff_sheet(old or {}, new or {})
     os_, ns = old.get("slides") or [], new.get("slides") or []
     om = {s.get("id"): (s, i) for i, s in enumerate(os_)}
@@ -379,43 +385,86 @@ def diff_sheet(old, new):
     for i, t in enumerate(ns):
         if not isinstance(t, dict):
             continue
-        sid, title = t.get("id"), str(t.get("name") or t.get("id") or "")
+        sid = t.get("id")
         if sid not in om:
-            items.append({"sid": sid, "idx": i, "kind": "추가", "moved": None, "title": title, "els": [], "extra": []})
+            items.append({"sid": sid, "idx": i, "kind": "추가", "moved": None, "title": str(t.get("name") or t.get("id") or ""), "els": [], "extra": []})
             continue
         o, oi = om[sid]
         a, b = o.get("cells") or {}, t.get("cells") or {}
-        els = []
-        for k in sorted(set(a) | set(b), key=_cell_sort):
-            d = diff_cell(a.get(k), b.get(k))
-            if d:
-                els.append({"id": k, **d, **({"gone": True} if b.get(k) is None else {})})
-        od = {_draw_id(d, j): d for j, d in enumerate(o.get("drawings") or []) if isinstance(d, dict)}
-        nd = {_draw_id(d, j): d for j, d in enumerate(t.get("drawings") or []) if isinstance(d, dict)}
-        for k, d in nd.items():
-            if k not in od:
-                els.append({"id": k, "kinds": ["그림", "추가"], "before": "", "after": short(d.get("src") or "")})
-            elif canon(od[k]) != canon(d):
-                geo = any(canon(od[k].get(x, _MISSING)) != canon(d.get(x, _MISSING)) for x in ("at", "dx", "dy", "w", "h"))
-                els.append({"id": k, "kinds": ["그림", "위치·크기" if geo else "모양"], "before": "", "after": ""})
-        for k, d in od.items():
-            if k not in nd:
-                els.append({"id": k, "kinds": ["그림", "삭제"], "before": short(d.get("src") or ""), "after": "", "gone": True})
-        extra = [name for key, name in TAB_EXTRA if canon(o.get(key, _MISSING)) != canon(t.get(key, _MISSING))]
-        if canon(o.get("name", _MISSING)) != canon(t.get("name", _MISSING)):
-            extra.append("이름")
-        moved = sid not in stable
-        if els or extra or moved:
-            it = {"sid": sid, "idx": i, "kind": "수정" if (els or extra) else "이동", "moved": [oi + 1, i + 1] if moved else None,
-                  "title": title, "els": els[:MAX_ELS], "extra": extra}
-            if len(els) > MAX_ELS:
-                it["truncated"] = len(els) - MAX_ELS
+        it = _sheet_tab_item(o, oi, t, i, sorted(set(a) | set(b), key=_cell_sort), sid not in stable)
+        if it:
             items.append(it)
     for i, t in enumerate(os_):
         if isinstance(t, dict) and t.get("id") not in nm:
             items.append({"sid": t.get("id"), "idx": i, "kind": "삭제", "moved": None, "title": str(t.get("name") or t.get("id") or ""),
                           "els": [], "extra": [], "gone": True})
     return items
+
+
+def _diff_sheet_only(old, new, only):
+    """diff_sheet 를 only 의 탭·칸으로 한정 - 같은 결과를 장담할 수 있을 때만, 아니면 None(전체 비교로).
+    조건: 양쪽 탭이 모두 dict · id 가 겹치지 않고 순서까지 같다(추가·삭제·이동 없음) · 한정 칸 키는 문자열이고 정렬 값이 서로 다르다(전체 비교의 동률 순서는 집합 순서라 재현 못 함).
+    only 에 없는 탭·칸, 탭 속성은 안 바뀐 것으로 본다(호출자 보증 - 칸 작업만 얹었고 old 가 작업을 얹기 전 파일과 같은 내용)."""
+    if not isinstance(only, dict):
+        return None
+    os_, ns = old.get("sheets") or [], new.get("sheets") or []
+    if not isinstance(os_, list) or not isinstance(ns, list) or not all(isinstance(t, dict) for t in os_) or not all(isinstance(t, dict) for t in ns):
+        return None
+    ids = [t.get("id") for t in ns]
+    try:
+        if ids != [t.get("id") for t in os_] or len(set(ids)) != len(ids):
+            return None
+    except TypeError:  # 해시할 수 없는 id
+        return None
+    keys = {}
+    for sid, ks in only.items():
+        if not isinstance(ks, (set, frozenset, list, tuple)) or not all(isinstance(k, str) for k in ks):
+            return None
+        srt = [_cell_sort(k) for k in set(ks)]
+        if len(set(srt)) != len(srt):
+            return None
+        keys[sid] = sorted(set(ks), key=_cell_sort)
+    items = []
+    for i, t in enumerate(ns):
+        sid = t.get("id")
+        if sid not in keys:
+            continue
+        it = _sheet_tab_item(os_[i], i, t, i, keys[sid], False)  # 순서가 같으니 이동 없음 · oi == i
+        if it:
+            items.append(it)
+    return items
+
+
+def _sheet_tab_item(o, oi, t, i, cell_keys, moved):
+    """탭 한 쌍의 항목(바뀐 것이 없으면 None) - diff_sheet · _diff_sheet_only 공용. cell_keys = 견줄 칸 키(차례 그대로 els 에)"""
+    sid, title = t.get("id"), str(t.get("name") or t.get("id") or "")
+    a, b = o.get("cells") or {}, t.get("cells") or {}
+    els = []
+    for k in cell_keys:
+        d = diff_cell(a.get(k), b.get(k))
+        if d:
+            els.append({"id": k, **d, **({"gone": True} if b.get(k) is None else {})})
+    od = {_draw_id(d, j): d for j, d in enumerate(o.get("drawings") or []) if isinstance(d, dict)}
+    nd = {_draw_id(d, j): d for j, d in enumerate(t.get("drawings") or []) if isinstance(d, dict)}
+    for k, d in nd.items():
+        if k not in od:
+            els.append({"id": k, "kinds": ["그림", "추가"], "before": "", "after": short(d.get("src") or "")})
+        elif canon(od[k]) != canon(d):
+            geo = any(canon(od[k].get(x, _MISSING)) != canon(d.get(x, _MISSING)) for x in ("at", "dx", "dy", "w", "h"))
+            els.append({"id": k, "kinds": ["그림", "위치·크기" if geo else "모양"], "before": "", "after": ""})
+    for k, d in od.items():
+        if k not in nd:
+            els.append({"id": k, "kinds": ["그림", "삭제"], "before": short(d.get("src") or ""), "after": "", "gone": True})
+    extra = [name for key, name in TAB_EXTRA if canon(o.get(key, _MISSING)) != canon(t.get(key, _MISSING))]
+    if canon(o.get("name", _MISSING)) != canon(t.get("name", _MISSING)):
+        extra.append("이름")
+    if not (els or extra or moved):
+        return None
+    it = {"sid": sid, "idx": i, "kind": "수정" if (els or extra) else "이동", "moved": [oi + 1, i + 1] if moved else None,
+          "title": title, "els": els[:MAX_ELS], "extra": extra}
+    if len(els) > MAX_ELS:
+        it["truncated"] = len(els) - MAX_ELS
+    return it
 
 
 def _cell_norm(raw):

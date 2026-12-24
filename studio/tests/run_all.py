@@ -75,6 +75,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("proptouch", [sys.executable, "proposal_touched_test.py"], "제안 받기 전 '그 사이 바뀜'(82e3314) - proposals.touched 대조 · 격리 5753 목록·미리 보기 touched · 표시된 곳 빼고/켠 채 받기 · 같은 장 다른 요소 [] · 페이지 블록 · 시트 셀", False),
     ("buildedits", [sys.executable, "build_edits_test.py"], "build_deck 사람 편집 검사 확대(59feb7b) - 장 속성 · 순서 · 덱 설정 · last-build 없을 때 원장 editor 저장이면 멈춤 · --discard-edits(8사례)", False),
     ("ops", [sys.executable, "deckops_test.py"], "작업(op) 저장(deckops, 동시 편집 3-4) - 저장본 → 지금 차이를 작업으로·남의 변경 위에 얹기(수정 > 삭제·되살리기·버리기) 골든 - 화면 nexa-merge.js 와 같음", False),
+    ("opsfast", [sys.executable, "ops_save_fast_test.py"], "작업 저장 빠른 길(0.26.76) - 칸 작업만이면 원장 비교를 건드린 칸으로 한정(deckdiff only) == 전체 비교 · apply(cow) == 깊은 복사(객체 · dumps · 원본 그대로) · 섞인 작업 · 슬라이드/페이지는 기존 길(메모리 안 · 서버 없음)", False),
     ("sim", [sys.executable, "collab_sim.py", "--seed", "1"], "다중 창 시뮬레이터(collab_sim, 동시 편집 3-5) - 창 3개가 무작위 편집을 작업 저장·PUT 병합으로 섞어 보내도 자기 몫을 잃지 않고 같은 문서로 모임(덱·시트)", False),
     ("tmpfiles", [sys.executable, "tmpfiles_test.py"], "임시 파일(tmpfiles) - temp_dir·process_dir 정리, 엔진 이름·하루 넘은 것만 쓸어내기(다른 앱 nexa-* 제외), engine_tidy temp 범주, 상태 경고", False),
     ("backupname", [sys.executable, "backup_name_test.py"], "백업 파일 이름(ledger.backup_name) - 한 폴더에 300번 잡아도 이름·시각이 겹치지 않고 순서 그대로(연달아 저장하면 앞 백업을 덮던 것 - PG-118)", False),

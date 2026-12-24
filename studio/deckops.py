@@ -135,11 +135,64 @@ def _put(o, target):
         target[o["key"]] = copy.deepcopy(o.get("value"))
 
 
-def apply(doc, ops, base=None):
-    out = copy.deepcopy(doc or {})
+def cell_only(doc, ops):
+    """작업이 전부 시트 칸 작업(op cell · 탭 id · 문자열 키)인가 - 그렇다면 {탭 id: {키…}}, 아니면 None.
+    apply(cow=True) 의 바뀌는 곳만 복사 · 서버 원장 비교 한정(deckdiff.diff_deck only)의 조건."""
+    if not isinstance(doc, dict) or doc.get("kind") != "sheet" or not isinstance(doc.get("sheets", []), list) or not ops:
+        return None
+    touched = {}
+    for o in ops:
+        if not isinstance(o, dict) or o.get("op") != "cell" or not isinstance(o.get("key"), str):
+            return None
+        t = o.get("tab")
+        if t is None or not isinstance(t, (str, int)) or isinstance(t, bool):
+            return None
+        touched.setdefault(t, set()).add(o["key"])
+    return touched
+
+
+def _cow_ok(doc, touched):
+    """얕은 복사 길을 타도 되는가 - 건드리는 탭의 cells 가 없거나 dict(그 밖의 꼴은 깊은 복사 길이 알아서 - 오류까지 같게)"""
+    try:
+        for x in doc.get("sheets") or []:
+            if isinstance(x, dict) and x.get("id") in touched and "cells" in x and not isinstance(x["cells"], dict):
+                return False
+    except TypeError:  # 해시할 수 없는 탭 id
+        return False
+    return True
+
+
+def _cow_tab(out, tid, own):
+    """칸 작업 대상 탭(_find 가 고를 첫 탭)을 얕은 복사로 바꿔 끼운다 - 그 탭의 cells 도 얕은 복사. 이미 내 것(own)이면 그대로"""
+    lst = out["sheets"]
+    for n, x in enumerate(lst):
+        if isinstance(x, dict) and x.get("id") == tid:
+            if id(x) not in own:
+                x = dict(x)
+                if isinstance(x.get("cells"), dict):
+                    x["cells"] = dict(x["cells"])
+                lst[n] = x
+                own.add(id(x))
+            return
+
+
+def apply(doc, ops, base=None, cow=False):
+    """cow=True 이고 작업이 전부 시트 칸 작업이면 통째 깊은 복사 대신 덱 · 탭 목록 · 건드린 탭 · 그 탭의 cells 만 얕게 복사한다
+    (_put 은 칸 값을 제자리에서 고치지 않고 새 값의 깊은 복사로 바꿔 끼우거나 지운다 - 원본 doc 은 그대로). 결과는 깊은 복사 길과 같다."""
+    touched = cell_only(doc, ops) if cow else None
+    if touched is not None and _cow_ok(doc, touched):
+        out = dict(doc)
+        if "sheets" in out:
+            out["sheets"] = list(out["sheets"])
+        own = set()
+    else:
+        touched = None
+        out = copy.deepcopy(doc or {})
     key = _kind(out)
     dropped, n = [], 0
     for i, o in enumerate(ops or []):
+        if touched is not None and "sheets" in out:
+            _cow_tab(out, o.get("tab"), own)
         why = _apply1(out, key, o, base)
         if why:
             dropped.append({"i": i, "op": o.get("op"), "why": why})

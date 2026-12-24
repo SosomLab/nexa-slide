@@ -354,8 +354,9 @@ def _compact_locked(p: Path):
     _replace(str(tmp), str(p))
 
 
-def record(deck, old_obj, before, new_obj, after, origin, confidence, action, actor=None, evidence=None, ts=None, replay=None):
+def record(deck, old_obj, before, new_obj, after, origin, confidence, action, actor=None, evidence=None, ts=None, replay=None, only=None):
     """변경 한 건을 비교해 원장에 적는다. 내용이 같으면(해시 동일, 또는 항목·덱 수준 변경 없음) 적지 않고 None.
+    only = 시트 칸 작업 저장이 건드린 칸 {탭 id: {키…}} - 항목 비교를 그 칸으로 한정(deckdiff.diff_deck 의 only · 결과는 전체 비교와 같다).
     replay = 원장 재생(verify)이 다시 적용할 것 - {"ops": [...]} (작업 저장, REPLAY_MAX 이하일 때만) · {"struct": [...]} (시트 행·열 작업, 기록용)."""
     assert origin in ORIGINS, origin
     if before.get("hash") and before.get("hash") == after.get("hash"):
@@ -363,7 +364,7 @@ def record(deck, old_obj, before, new_obj, after, origin, confidence, action, ac
             return None
         kind, items, fields = "touch", [], []
     else:
-        items = deckdiff.diff_deck(old_obj or {"slides": []}, new_obj or {"slides": []}) if old_obj is not None else None
+        items = deckdiff.diff_deck(old_obj or {"slides": []}, new_obj or {"slides": []}, only=only) if old_obj is not None else None
         fields = deckdiff.deck_fields(old_obj or {}, new_obj or {}) if old_obj is not None else []
         # 항목으로 잡히는 것이 없어도(공백·키 순서·저장 시각만 다름) 파일 해시가 바뀌었으면 줄은 남긴다 - 안 그러면 원장의 사슬(앞 줄 결과 = 다음 줄 시작)이 끊긴다.
         # kind "quiet" 는 변경 탭·last_change 에 나오지 않고 원장 재생(verify)만 본다
