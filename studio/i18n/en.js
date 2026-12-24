@@ -946,7 +946,7 @@
   );
   // ---- 시트 XLSX 충실도(feat/sheet-xlsx-fidelity) - 칸 링크 · 정렬 · 탭 · 무늬 · 유효성 · 페이지 설정 · 보호 · 그룹
   Object.assign(en.dict, {
-    "링크…": "Link…", "링크 고치기…": "Edit link…", "보일 글": "Text to display", "Ctrl+클릭 = 링크로 이동": "Ctrl+click = follow the link",
+    "링크…": "Link…", "속성…": "Properties…", "링크 고치기…": "Edit link…", "보일 글": "Text to display", "Ctrl+클릭 = 링크로 이동": "Ctrl+click = follow the link",
     "링크 주소 - https://… · mailto:… · #탭!A1 · #A1 · #이름 (비우면 링크를 지웁니다)": "Link address - https://… · mailto:… · #Sheet!A1 · #A1 · #name (empty removes the link)",
     "균등 분할": "Distributed", "들여쓰기": "Indent", "글 회전": "Text rotation", "세로 쌓기": "Stacked", "셀에 맞춤": "Shrink to fit", "도 - 위로 + · 아래로 −": "degrees - up + · down −",
     "첨자": "Script", "위 첨자": "Superscript", "아래 첨자": "Subscript",
