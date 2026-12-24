@@ -452,7 +452,8 @@ def part_roundtrip():
     check("그림 11개 · 화살표/선 6개", len(got_i) == len(imgs) and len(got_s) == len(arrows), (len(got_i), len(got_s)))
     for a, b in zip(imgs, got_i):
         same_props(f"DOCX {a['id']}", a, b)
-        check(f"DOCX {a['id']} 테두리 가져오지 않음(범위 밖 · 전과 같음)", "border" not in b, b.get("border"))
+        bw = {**a["border"], "c": a["border"]["c"].upper()} if a.get("border") else None  # 테두리 되읽기(0.26.66 - shape_style.border_from_ln · 색은 대문자 · 투명도 끝 두 자리 그대로)
+        check(f"DOCX {a['id']} 테두리 {bw}", b.get("border") == bw, b.get("border"))
     want = {"h1": ("arrow", "start"), "h2": ("arrow", "both"), "h3": ("arrow", None), "h4": ("line", None), "h5": ("arrow", None), "h6": ("arrow", "start")}
     for a, b in zip(arrows, got_s):
         w = want[a["id"]]
@@ -493,7 +494,8 @@ def part_roundtrip():
     check("시트 그림 8개", len(gx) == len(xs), len(gx))
     for a, b in zip(xs, gx):
         same_props(f"XLSX {a['id']}", a, b, shadow=False)
-        check(f"XLSX {a['id']} 테두리 · 그림자 가져오지 않음(범위 밖 · 전과 같음)", "border" not in b and "shadow" not in b, b)
+        bw = {**a["border"], "c": a["border"]["c"].upper()} if a.get("border") else None  # 테두리 되읽기(0.26.66 - _pic_props → shape_style.border_from_ln)
+        check(f"XLSX {a['id']} 테두리 {bw} · 그림자 가져오지 않음(범위 밖 · 전과 같음)", b.get("border") == bw and "shadow" not in b, b)
 
 
 def part_gradient():

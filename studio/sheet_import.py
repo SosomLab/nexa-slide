@@ -149,6 +149,11 @@ INDEXED = ["000000", "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00", "FF00FF",
 UNDERLINES = {"double": "double", "singleAccounting": "singleAccounting", "doubleAccounting": "doubleAccounting"}  # <u val> → 셀 키 u(한 줄은 true)
 
 
+def _theme_rgb(th):
+    """xl/theme/theme1.xml 글 → 테마 색 표 {"dk1" · "lt1" · "dk2" · "lt2" · "accent1~6" · "hlink" · "folHlink": "RRGGBB"}(srgbClr val · sysClr lastClr) - 칸 색 · 그림 테두리(0.26.66)가 같이 쓴다"""
+    return dict(re.findall(r'<a:(dk1|lt1|dk2|lt2|accent\d|hlink|folHlink)>.*?(?:val|lastClr)="([0-9A-Fa-f]{6})"', th, re.S))
+
+
 def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=None):
     """xlsx → (시트 문서 dict 의 sheets 목록, warnings).
     max_rows · max_cols = 옮길 칸의 한도(기본 5000 × 200 - 넘는 칸은 버리고 경고 · FULL_LIMITS = 전부).
@@ -161,7 +166,7 @@ def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=Non
     if "xl/workbook.xml" not in names:
         raise ValueError("xl/workbook.xml 이 없다 - Excel 통합 문서가 아니다")
     th = z.read("xl/theme/theme1.xml").decode("utf-8") if "xl/theme/theme1.xml" in names else ""
-    tc = dict(re.findall(r'<a:(dk1|lt1|dk2|lt2|accent\d|hlink|folHlink)>.*?(?:val|lastClr)="([0-9A-Fa-f]{6})"', th, re.S))
+    tc = _theme_rgb(th)
 
     def color(e):
         if e is None:
@@ -995,10 +1000,12 @@ def _import_shapes(src, tmp, tabs, dest, dest_rel, warnings):
     return False
 
 
-def _pic_props(pic, d, A):
-    """그림(xdr:pic)의 투명도 · 자르기 · 그림 효과 · 회전 · 뒤집기(xfrm rot · flipH · flipV - 0.26.59) → 그림 칸 d 에 더한다(페이지 DOCX 가져오기와 같은 shape_style 역계산 · 우리가 만든 수준과 멀면 읽지 않는다).
+def _pic_props(pic, d, A, scheme=None, lost=None):
+    """그림(xdr:pic)의 투명도 · 자르기 · 그림 효과 · 회전 · 뒤집기(xfrm rot · flipH · flipV - 0.26.59) · 테두리(0.26.66) → 그림 칸 d 에 더한다(페이지 DOCX 가져오기와 같은 shape_style 역계산 · 우리가 만든 수준과 멀면 읽지 않는다).
     opacity = a:blip 안 a:alphaModFix · crop = blipFill 의 a:srcRect · effect = prstGeom ellipse(원) · roundRect adj(둥근 모서리 - 크기 = 그림 w · h px) ·
-    a:effectLst 의 a:softEdge(부드러운 가장자리) · 수준 2(기본)는 키를 적지 않는다. 셋 다 없으면 d 는 그대로(전과 같은 결과)"""
+    a:effectLst 의 a:softEdge(부드러운 가장자리) · 수준 2(기본)는 키를 적지 않는다. 셋 다 없으면 d 는 그대로(전과 같은 결과).
+    border = xdr:spPr 의 a:ln(shape_style.border_from_ln - export_xlsx 의 line_xml 역 · 페이지 DOCX 그림과 같은 함수) · scheme = 테마 색 표(_theme_rgb - 테마 색 선을 푼다) ·
+    못 옮긴 테두리(색 변형 있는 테마 색 · 그라데이션 선)는 lost(목록)에 "color" 를 더한다(호출자가 세어 경고)"""
     import shape_style
     amt = pic.find(f".//{A}blip/{A}alphaModFix")
     op = shape_style.opacity_from_alpha_mod(amt.get("amt", "100000") if amt is not None else None)
@@ -1008,6 +1015,9 @@ def _pic_props(pic, d, A):
     if crop:
         d["crop"] = crop
     d.update(shape_style.fx_of_pic(pic, d["w"], d["h"]))  # 효과(모양 · 부드러운 가장자리 · 빛 - 0.26.63) · 톤(a:blip 의 a:grayscl · a:lum · a:duotone)
+    bd = shape_style.border_from_ln(pic.find("{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}spPr/" + A + "ln"), scheme, lost)
+    if bd:  # 테두리(0.26.66 - {c, w pt, dash} · 없거나 noFill · 굵기 0 이면 키 없음)
+        d["border"] = bd
     rot = _xfrm_rot(pic, A)
     if rot:  # 회전(0.26.59 - 시트 그림 회전 · 도 · 0.1 단위) - 0 이면 적지 않는다
         d["rot"] = rot
@@ -1091,6 +1101,8 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
     XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
     A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     moved = skipped = 0
+    scheme = _theme_rgb(z.read("xl/theme/theme1.xml").decode("utf-8")) if "xl/theme/theme1.xml" in z.namelist() else {}  # 그림 테두리의 테마 색(0.26.66)
+    lost = []  # 못 옮긴 그림 테두리(_pic_props - 색 변형 있는 테마 색 · 그라데이션 선)
     for ti, tab in enumerate(tabs):
         part = tab.get("_part")
         drw = next((("xl/" + r.get("Target").replace("../", "")) for r in _rels_of(z, part) if r.get("Type", "").endswith("/drawing")), None) if part else None
@@ -1135,12 +1147,14 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
             name = f"d{ti + 1:02d}-{len(tab.get('drawings') or []) + 1:02d}{Path(media).suffix.lower()}"
             (dest / name).write_bytes(z.read(media))
             d = {"type": "image", "src": f"{dest_rel}/{name}", "at": f"{col_name(c0)}{r0 + 1}", "dx": dx, "dy": dy, "w": max(w, 1), "h": max(h, 1)}
-            _pic_props(pic, d, A)
+            _pic_props(pic, d, A, scheme, lost)
             _pic_link(pic, d, hrels)  # 개체 링크(0.26.61)
             tab.setdefault("drawings", []).append(d)
             moved += 1
     if skipped:
         warnings.append(f"도형·글 상자·그 밖의 그림 {skipped}개는 옮기지 않았다(Excel 이 있는 PC 에서 가져오면 그림으로 옮긴다)")
+    if lost:
+        warnings.append(f"그림 테두리 {len(lost)}개는 옮기지 않았다(색 변형이 있는 테마 색 · 그라데이션 · 무늬 선 - 색을 정해 다시 고를 수 있다)")
 
 
 CF_OPS = {"greaterThan": "gt", "greaterThanOrEqual": "ge", "lessThan": "lt", "lessThanOrEqual": "le", "equal": "eq", "notEqual": "ne", "between": "between", "notBetween": "notBetween"}
