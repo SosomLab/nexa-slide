@@ -190,10 +190,26 @@
    *  o.selection()     있으면 선택을 같이 적고 되돌릴 때 돌려준다(페이지) · o.join(why, last, dt) → true 면 앞 기록에 묶는다(이어 친 글)
    *  o.onKept(n)       되돌릴 때 밖에서도 고쳐 그대로 둔 곳의 수(알림용)
  *  o.beforePush(why) 기록 직전(AI 처리 중 경고 등) · o.apply(deck, sel, dir) 되돌린 문서를 화면에(dir = "undo" | "redo") · o.onChange() 단추 켜짐·꺼짐
+   *  o.split()         있으면 지금 문서를 조각 [{k, v}, …] 으로(큰 문서만 - 작으면 null) · o.unsplit(values[]) 조각 값들 → 문서(0.26.75)
+   *                    조각이 오면 항목 본문 = 조각 묶음 { k: [키…], p: [조각 JSON…] } - 바로 앞 묶음과 글이 같은 조각은 그 문자열을 그대로 같이 쓴다
+   *                    (큰 시트에서 칸 하나를 고친 기록 150개가 문서 150벌이 되지 않게). split 이 없거나 null 이면 본문은 전처럼 문서 JSON 문자열
    *  → { push(why, before), undo(), redo(), seal(now), revive(mine), drop(), reset(), can() } */
   function history(o) {
-    const S = o.state, max = o.max || 150; let last = null;
-    const jsonOf = (e) => (typeof e === "string" ? e : e.b);
+    const S = o.state, max = o.max || 150; let last = null, prev = null;  // prev = 가장 최근에 만들었거나 되돌려 얹은 조각 묶음(조각 공유의 기준)
+    const isPack = (x) => !!x && typeof x === "object" && Array.isArray(x.p);
+    const jsonOf = (e) => (typeof e === "string" || isPack(e) ? e : e.b);  // 항목 → 본문(문자열 또는 조각 묶음)
+    /** 지금 문서의 본문 - 조각으로 나뉘면 묶음(앞 묶음과 같은 조각은 옛 문자열 참조) · 아니면 o.json() */
+    function snap() {
+      const parts = o.split && o.unsplit ? o.split() : null;
+      if (!parts) return o.json();
+      const old = new Map();
+      if (prev) for (let i = 0; i < prev.k.length; i++) old.set(prev.k[i], prev.p[i]);
+      const k = [], p = [];
+      for (const { k: key, v } of parts) { const s = JSON.stringify(v), q = old.get(key); k.push(key); p.push(q === s ? q : s); }
+      return (prev = { k, p });
+    }
+    /** 본문 → 문서 객체(새로 만든 것) */
+    const obj = (x) => (isPack(x) ? o.unsplit(x.p.map((s) => JSON.parse(s))) : JSON.parse(x));
     const entry = (json) => (o.selection ? { b: json, sel: o.selection() } : json);
     const changed = () => { if (o.onChange) o.onChange(); };
     /** 바꾸기 직전에 부른다. before = 미리 잡아 둔 직전 문서(끌기·글 편집 - 바뀐 것을 안 뒤에 넣는다) */
@@ -203,16 +219,17 @@
       const join = before === undefined && !!(o.join && last && o.join(why, last.why, now - last.at));
       last = { why, at: now };
       if (join) return false;
-      S.undo.push(before === undefined ? entry(o.json()) : before); if (S.undo.length > max) S.undo.shift();
+      S.undo.push(before === undefined ? entry(snap()) : before); if (S.undo.length > max) S.undo.shift();
       S.redo.length = 0; changed(); return true;
     }
     function step(from, to, dir) {
       if (!from.length) return false;
-      const now = o.json(), e = from.pop(); to.push(entry(now)); last = null;
+      const now = snap(), e = from.pop(); to.push(entry(now)); last = null;
       const m3 = o.merge3 || (root.NexaMerge && root.NexaMerge.merge3);
       // 봉인된 항목 = 내 편집만 거꾸로 얹는다. 같은 곳을 그 뒤 밖(다른 창·AI)에서도 고쳤으면 밖의 값을 남긴다(DR-P27 - Ctrl+Z 는 내 변경만 · 전에는 되돌리는 쪽이 이겨 밖의 값이 지워졌다)
-      const sealed = typeof e === "object" && e.a !== undefined, r3 = sealed ? m3(JSON.parse(e.a), JSON.parse(e.b), JSON.parse(now), "theirs") : null;
-      const deck = sealed ? r3.merged : JSON.parse(jsonOf(e));
+      const sealed = typeof e === "object" && e.a !== undefined, r3 = sealed ? m3(obj(e.a), obj(e.b), obj(now), "theirs") : null;
+      const deck = sealed ? r3.merged : obj(jsonOf(e));
+      if (!sealed && isPack(jsonOf(e))) prev = jsonOf(e);  // 얹는 문서의 조각이 다음 기록의 기준(봉인 항목은 합친 문서라 방금 만든 now 그대로)
       o.apply(deck, typeof e === "object" ? e.sel : undefined, dir); changed();
       if (sealed && o.onKept && r3.conflicts && r3.conflicts.length) o.onKept(r3.conflicts.length);
       return true;
@@ -221,7 +238,7 @@
       for (let k = 0; k < S.undo.length; k++) {
         const e = S.undo[k]; if (typeof e === "object" && e.a !== undefined) continue;
         const a = k + 1 < S.undo.length ? jsonOf(S.undo[k + 1]) : now;
-        S.undo[k] = typeof e === "string" ? { b: e, a } : { ...e, a };
+        S.undo[k] = typeof e === "string" || isPack(e) ? { b: e, a } : { ...e, a };  // a = 다음 항목의 본문(조각 묶음이면 그 참조) · 맨 위는 받은 now 문자열 그대로
       }
       S.redo.length = 0; last = null; changed();
     }
@@ -241,6 +258,63 @@
     };
   }
 
-  root.NexaDoc = { saver, stillChanged, readMark, read, accept, follower, history, stamped };
+  /** 시트 문서를 실행 취소용 조각으로 나누기 · 합치기(history 의 o.split · o.unsplit - 0.26.75).
+   *  split(deck, min) → [{k, v}, …] | null - 모든 탭의 칸 수 합이 min 미만이거나 꼴이 낯설면 null(전처럼 통짜 문자열).
+   *    조각 차례 = 덱 뼈대("deck" - sheets 자리에 탭 수) → 탭마다 [탭 뼈대("t:<id>" - cells 자리에 칸 조각 수 · cells 가 없으면 그대로) → 칸 조각들("c:<id>:<첫 칸 주소>")].
+   *    칸 조각 = cells 를 키 차례대로 훑어 끊은 연속 구간 - 칸 주소의 해시(*31 + 섞기)의 아래 8비트가 0 이면 그 칸에서 새 조각(내용 기반 경계: 칸 하나를 지우거나 끼워도 그 조각만 바뀐다).
+   *    원본은 바꾸지 않는다(얕은 사본만). 탭 id 가 없거나 겹치면 키에 순번("#<i>")을 쓴다(키는 공유를 찾는 데만 쓰이고 글이 같아야 공유하므로 겹쳐도 틀리지 않는다).
+   *  unsplit(values) - split 의 v 들(차례 그대로) → 덱. JSON.stringify(unsplit(값들)) === JSON.stringify(deck) (탭 · 칸 키 차례까지) */
+  const sheetPieces = {
+    split(deck, min) {
+      if (!deck || typeof deck !== "object" || !Array.isArray(deck.sheets)) return null;
+      let total = 0;
+      for (const t of deck.sheets) {
+        if (!t || typeof t !== "object" || Array.isArray(t)) return null;
+        if (!("cells" in t)) continue;
+        const c = t.cells;
+        if (!c || typeof c !== "object" || Array.isArray(c) || Object.getPrototypeOf(c) !== Object.prototype || typeof c.toJSON === "function") return null;
+        total += Object.keys(c).length;
+      }
+      if (total < (min || 0)) return null;
+      const out = [{ k: "deck", v: { ...deck, sheets: deck.sheets.length } }], seen = new Set();
+      deck.sheets.forEach((t, i) => {
+        const id = (typeof t.id === "string" || typeof t.id === "number") && !seen.has(String(t.id)) ? String(t.id) : "#" + i; seen.add(id);
+        if (!("cells" in t)) { out.push({ k: "t:" + id, v: t }); return; }
+        const at = out.length; out.push(null);  // 탭 뼈대 자리 - 칸 조각 수를 안 뒤에 채운다
+        let cur = null, n = 0;
+        for (const a of Object.keys(t.cells)) {
+          let h = 0; for (let j = 0; j < a.length; j++) h = (h * 31 + a.charCodeAt(j)) | 0;
+          h ^= h >>> 16; h = Math.imul(h, 0x45d9f3b); h ^= h >>> 16;  // 섞기 - A1 꼴 주소는 *31 해시의 아래 비트가 고르지 않아(칸 1.2만에 경계 9개) 위 비트를 내려 섞는다(약 256칸에 하나)
+          if (!cur || (h & 255) === 0) { cur = {}; out.push({ k: "c:" + id + ":" + a, v: cur }); n++; }
+          if (a === "__proto__") Object.defineProperty(cur, a, { value: t.cells[a], enumerable: true, writable: true, configurable: true });
+          else cur[a] = t.cells[a];
+        }
+        out[at] = { k: "t:" + id, v: { ...t, cells: n } };
+      });
+      return out;
+    },
+    unsplit(values) {
+      let i = 0; const deck = values[i++], n = deck.sheets, sheets = [];
+      for (let s = 0; s < n; s++) {
+        const t = values[i++];
+        if (typeof t.cells === "number") {
+          const m = t.cells, cells = {};
+          for (let j = 0; j < m; j++) {
+            const c = values[i++];
+            for (const a of Object.keys(c)) {
+              if (a === "__proto__") Object.defineProperty(cells, a, { value: c[a], enumerable: true, writable: true, configurable: true });
+              else cells[a] = c[a];
+            }
+          }
+          t.cells = cells;
+        }
+        sheets.push(t);
+      }
+      deck.sheets = sheets;
+      return deck;
+    },
+  };
+
+  root.NexaDoc = { saver, stillChanged, readMark, read, accept, follower, history, stamped, sheetPieces };
   if (typeof module !== "undefined" && module.exports) module.exports = root.NexaDoc;
 })(typeof window !== "undefined" ? window : globalThis);

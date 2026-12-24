@@ -513,7 +513,8 @@
   }
   function updUndo() { $("#undoBtn").disabled = !S.undo.length; $("#redoBtn").disabled = !S.redo.length; }
   // 남의 변경(다른 창·AI·병합 저장)을 받은 뒤의 실행 취소는 내 편집만 되돌린다 - NexaMerge.seal/undoTarget(nexa-merge.js, 편집기와 같다 - docs/collab.md 1단계)
-  const HIST = NexaDoc.history({ state: S, json: () => deckJson(), max: 150, beforePush: () => aiBusyWarn(), onChange: () => updUndo(), onKept: (n) => toast(`그 뒤 다른 창·AI 가 고친 ${n}곳은 되돌리지 않았습니다(밖의 변경은 변경 탭에서 되돌립니다)`, 4000),
+  const UNDO_SPLIT_CELLS = 20000;  // 모든 탭의 칸 수 합이 이만큼 넘는 큰 시트만 실행 취소 기록을 조각으로 나눠 안 바뀐 조각을 같이 쓴다(0.26.75 - 작은 문서는 전처럼 통짜 문자열)
+  const HIST = NexaDoc.history({ state: S, json: () => deckJson(), split: () => NexaDoc.sheetPieces.split(S.deck, UNDO_SPLIT_CELLS), unsplit: (vs) => NexaDoc.sheetPieces.unsplit(vs), max: 150, beforePush: () => aiBusyWarn(), onChange: () => updUndo(), onKept: (n) => toast(`그 뒤 다른 창·AI 가 고친 ${n}곳은 되돌리지 않았습니다(밖의 변경은 변경 탭에서 되돌립니다)`, 4000),
     apply: (deck) => { if (S.deck.calc) deck.calc = S.deck.calc; else delete deck.calc; keepZoom(deck, S.deck); S.deck = deck; S.struct = []; afterChange(); } });  // 탭 배율도 실행 취소에 들지 않는다(엑셀 - 보기 설정)
   /** 실행 취소 · 다시 실행으로 돌아갈 문서(deck)의 탭 배율을 지금 문서(cur)의 같은 id 탭 값으로 - 배율은 실행 취소 기록 밖(지금 없는 탭은 그 판의 값 그대로) */
   function keepZoom(deck, cur) {

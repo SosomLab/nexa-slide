@@ -139,6 +139,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("impforce", [sys.executable, "import_force_test.py"], "import_pptx --deck --force(5ef42dc) - 새 덱은 백업 없음 · --force 없으면 거절 · 덮을 때 .history/<덱>/*-import.json = 직전 판 · 원장 import 한 줄(origin external · before.backup)", False),
     ("nexafollow", ["node", "nexa_follow_check.js"], "밖의 변경 따라가기 NexaDoc.follower - 판 폴링·실시간 연결·재진입·지워진 문서 판정 계산 18사례(화면 미연결) - PG-109", False),
     ("nexahistory", ["node", "nexa_history_check.js"], "실행 취소·다시 실행 NexaDoc.history - snapshot·undo·redo·봉인 계산 16사례(화면 미연결) - PG-109", False),
+    ("nexahistoryshare", ["node", "nexa_history_share_check.js"], "큰 시트 실행 취소 기록 조각 공유(0.26.75) - NexaDoc.sheetPieces split/unsplit 동일성(무작위 덱 · 숫자 키 · __proto__ · cells 없는 탭) · 칸 3.6만 50번 고침 = 조각 묶음 · 같은 조각 ≥95% · 글자 수 <5% · 힙 < 전 방식 20% · undo/redo 50번 왕복 · 섞은 편집 왕복 · 작은 덱 문자열 그대로 · 봉인 · revive · drop · reset · 한도 150(화면 미연결)", False),
     ("nexaexport", ["node", "nexa_export_check.js"], "내보내기 흐름 NexaExport - 진행 표시 · 두 번 누름 · before · onStatus · 실패 알림 · ⬇ 링크 · 받는 이름 18사례(DOM 없음) - PG-013", False),
     ("pageflowui", [sys.executable, "page_flow_ui_test.py"], "페이지 쪽 나눔 화면 page-flow.js - 빈 자리 끼우기(밀기·빈 줄·빈 행)·글 편집 유지·걷기 - 헤드리스 Chrome - PG-102", False),
     ("pagedocx", [sys.executable, "page_docx_test.py"], "페이지 DOCX 내보내기 export_docx.py - 구조(XML) 사례 - 페이지 편집기 C1", False),
