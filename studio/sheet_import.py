@@ -1075,7 +1075,10 @@ def _pic_props(pic, d, A, scheme=None, lost=None):
     if crop:
         d["crop"] = crop
     d.update(shape_style.fx_of_pic(pic, d["w"], d["h"]))  # 효과(모양 · 부드러운 가장자리 · 빛 - 0.26.63) · 톤(a:blip 의 a:grayscl · a:lum · a:duotone)
-    bd = shape_style.border_from_ln(pic.find("{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}spPr/" + A + "ln"), scheme, lost)
+    fr = shape_style.frame_from(pic.find("{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}spPr")) if "effect" not in d else None
+    if fr:  # 액자(0.26.73 - 내보내기가 액자에 쓰는 흰 실선 + 액자 기본 그림자와 정확히 같으면 테두리 대신 effect frame · shape_style.frame_from)
+        d.update(fr)
+    bd = None if fr else shape_style.border_from_ln(pic.find("{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}spPr/" + A + "ln"), scheme, lost)
     if bd:  # 테두리(0.26.66 - {c, w pt, dash} · 없거나 noFill · 굵기 0 이면 키 없음)
         d["border"] = bd
     rot = _xfrm_rot(pic, A)
