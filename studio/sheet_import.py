@@ -150,8 +150,10 @@ UNDERLINES = {"double": "double", "singleAccounting": "singleAccounting", "doubl
 
 
 def _theme_rgb(th):
-    """xl/theme/theme1.xml 글 → 테마 색 표 {"dk1" · "lt1" · "dk2" · "lt2" · "accent1~6" · "hlink" · "folHlink": "RRGGBB"}(srgbClr val · sysClr lastClr) - 칸 색 · 그림 테두리(0.26.66)가 같이 쓴다"""
-    return dict(re.findall(r'<a:(dk1|lt1|dk2|lt2|accent\d|hlink|folHlink)>.*?(?:val|lastClr)="([0-9A-Fa-f]{6})"', th, re.S))
+    """xl/theme/theme1.xml 글 → 테마 색 표 {"dk1" · "lt1" · "dk2" · "lt2" · "accent1~6" · "hlink" · "folHlink": "RRGGBB"}(srgbClr val · sysClr lastClr) - 칸 색 · 그림 테두리(0.26.66)가 같이 쓴다.
+    식은 shape_style.theme_colors(0.26.67 - 페이지 DOCX 가져오기의 그림 테두리와 같은 함수 · 결과는 전과 같다)"""
+    import shape_style
+    return shape_style.theme_colors(th)
 
 
 def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=None):

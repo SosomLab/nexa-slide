@@ -653,6 +653,12 @@ def line_xml(b, rgb):
 _SCHEME_ALIAS = {"tx1": "dk1", "bg1": "lt1", "tx2": "dk2", "bg2": "lt2"}
 
 
+def theme_colors(th):
+    """테마 XML 글(XLSX xl/theme/theme1.xml · DOCX word/theme/theme1.xml) → 테마 색 표 {"dk1" · "lt1" · "dk2" · "lt2" · "accent1~6" · "hlink" · "folHlink": "RRGGBB"}
+    (srgbClr val · sysClr lastClr) - border_from_ln 의 scheme · 시트 칸 색(sheet_import._theme_rgb)이 같이 쓴다(0.26.67 - sheet_import 에서 옮김 · 같은 식)"""
+    return dict(re.findall(r'<a:(dk1|lt1|dk2|lt2|accent\d|hlink|folHlink)>.*?(?:val|lastClr)="([0-9A-Fa-f]{6})"', th, re.S))
+
+
 def border_from_ln(ln, scheme=None, lost=None):
     """가져오기 - 그림 spPr 의 a:ln 요소 → 그림 테두리 {c "#RRGGBB" | "#RRGGBBAA", w 굵기 pt, dash?} 또는 None(0.26.66 - line_xml 의 역 · 페이지 DOCX · 시트 XLSX 공용).
     굵기 = w EMU ÷ 12700(소수 둘째 자리 · 정수면 정수 · w 없으면 1pt = import_pptx 와 같다 · 20pt 넘으면 20 - check_line 범위) · 색 = a:solidFill 의 a:srgbClr(+ a:alpha → 끝 두 자리 · 불투명이면 6자리) ·

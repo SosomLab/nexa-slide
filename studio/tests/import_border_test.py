@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """가져오기 그림 테두리(0.26.66) 시험 - 내보내기 shape_style.line_xml 의 역 shape_style.border_from_ln 과 그 호출자.
 보는 것: border_from_ln 이 a:ln → {c, w pt, dash} 를 되돌린다(선 모양 9가지 · 색 · 투명도 · 굵기 · 없음 · noFill · 굵기 0 · 완전 투명 · 테마 색 · 못 푼 색은 lost) ·
-  페이지 DOCX 떠 있는 그림(import_docx._float_image - export_docx 결과를 다시 읽기 · 테마 색 선은 경고 한 줄) ·
+  페이지 DOCX 떠 있는 그림(import_docx._float_image - export_docx 결과를 다시 읽기 · 테마가 없거나 색 변형이 붙은 테마 색 선은 경고 한 줄 · 테마가 있으면 푼다 - 0.26.67) ·
   시트 XLSX 그림(sheet_import._pic_props - XlsxWriter 메모리 통합 문서 → export_xlsx._shape_fx → 되읽기 · 테마 색 표로 schemeClr) ·
   줄 안 그림(wp:inline - 렌더 · 내보내기가 src · w · h · alt 만 그리므로 테두리 등은 붙이지 않는다).
 서버 · Office · 임시 폴더 없음(작업 공간 = 엔진 example 읽기만 - 파일은 전부 메모리).
@@ -163,6 +163,49 @@ nd3, _, warn3 = I.read(th)
 g3 = [o for o in nd3.get("objects", []) if o.get("type") == "image"]
 check("DOCX 테마 색 테두리(테마를 읽지 않는다) - 테두리 없이 옮기고 경고 한 줄 · 다른 그림 테두리는 그대로",
       "border" not in g3[0] and g3[1].get("border") == {"c": "#00FF00", "w": 1} and [w for w in warn3 if "그림 테두리 1개" in w], (g3, warn3))
+
+
+# ---- 2b. DOCX 테마 색 테두리(0.26.67) - 문서 테마(word/theme/theme1.xml · 관계의 theme 대상)의 색 표로 schemeClr 를 푼다(시트 XLSX 와 같은 표 · shape_style.theme_colors)
+THEME = ('<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office"><a:themeElements><a:clrScheme name="Office">'
+         '<a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>'
+         '<a:dk2><a:srgbClr val="44546A"/></a:dk2><a:lt2><a:srgbClr val="E7E6E6"/></a:lt2><a:accent1><a:srgbClr val="4472C4"/></a:accent1>'
+         '<a:accent2><a:srgbClr val="ED7D31"/></a:accent2></a:clrScheme></a:themeElements></a:theme>')
+
+
+def addzip(data, part, text):
+    zin, out = zipfile.ZipFile(io.BytesIO(data)), io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zo:
+        for it in zin.infolist():
+            zo.writestr(it, zin.read(it.filename))
+        zo.writestr(part, text.encode("utf-8"))
+    return out.getvalue()
+
+
+def imgs_of(data):
+    nd_, _, w_ = I.read(data)
+    return [o for o in nd_.get("objects", []) if o.get("type") == "image"], w_
+
+
+SI_OLD = r'<a:(dk1|lt1|dk2|lt2|accent\d|hlink|folHlink)>.*?(?:val|lastClr)="([0-9A-Fa-f]{6})"'  # 0.26.66 sheet_import._theme_rgb 의 식(옮긴 뒤에도 결과가 같은가)
+TH_TBL = {"dk1": "000000", "lt1": "FFFFFF", "dk2": "44546A", "lt2": "E7E6E6", "accent1": "4472C4", "accent2": "ED7D31"}
+check("shape_style.theme_colors - 테마 글 → 색 표(sysClr lastClr · srgbClr) · 0.26.66 sheet_import 식과 같은 결과",
+      SS.theme_colors(THEME) == TH_TBL == dict(re.findall(SI_OLD, THEME, re.S)) and SS.theme_colors("") == {}, SS.theme_colors(THEME))
+g5, w5 = imgs_of(addzip(th, "word/theme/theme1.xml", THEME))
+check("DOCX 테마 색 테두리 - word/theme/theme1.xml 이 있으면 푼다(accent1 → #4472C4) · 다른 그림 그대로 · 경고 없음",
+      g5[0].get("border") == {"c": "#4472C4", "w": 2} and g5[1].get("border") == {"c": "#00FF00", "w": 1} and not [w for w in w5 if "테두리" in w], (g5, w5))
+th6 = rezip(one, "word/document.xml", lambda s: s.replace('<a:srgbClr val="FF0000"/>', '<a:schemeClr val="tx1"/>', 1)
+            .replace('<a:srgbClr val="00FF00"/>', '<a:schemeClr val="accent2"><a:lumMod val="75000"/></a:schemeClr>', 1))
+g6, w6 = imgs_of(addzip(th6, "word/theme/theme1.xml", THEME))
+check("DOCX 테마 색 - 별칭 tx1 → dk1(#000000) · 색 변형(lumMod)이 붙은 색은 지금처럼 테두리 없이 경고 한 줄",
+      g6[0].get("border") == {"c": "#000000", "w": 2} and "border" not in g6[1] and [w for w in w6 if "그림 테두리 1개" in w], (g6, w6))
+rel = ('<Relationship Id="rIdThZ9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/custom.xml"/></Relationships>')
+th7 = addzip(rezip(th, "word/_rels/document.xml.rels", lambda s: s.replace("</Relationships>", rel, 1)), "word/theme/custom.xml", THEME.replace("4472C4", "123ABC"))
+g7, w7 = imgs_of(th7)
+check("DOCX 테마 - 문서 관계(document.xml.rels)의 theme 대상을 읽는다(다른 이름 · word/ 아래)",
+      g7[0].get("border") == {"c": "#123ABC", "w": 2} and not [w for w in w7 if "테두리" in w], (g7, w7))
+g8, w8 = imgs_of(addzip(th, "word/theme/theme1.xml", "<a:theme/>"))
+check("DOCX 테마 - 테마에 색 표가 없으면 전처럼 테두리 없이 경고 한 줄",
+      "border" not in g8[0] and [w for w in w8 if "그림 테두리 1개" in w], (g8, w8))
 
 # ---- 3. 줄 안 그림(wp:inline 그림 블록) - 렌더(page-render.js blockEl) · 내보내기(export_docx._pic_run)가 src · w · h · alt · align · caption 만 → 가져오기도 그대로
 pr = (STUDIO / "page-render.js").read_text(encoding="utf-8")
