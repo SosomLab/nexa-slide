@@ -12,6 +12,7 @@
 내보내면 .xlsm 으로 매크로가 그대로 들어간다(통합 문서·시트 codeName 도 옮겨 매크로가 시트를 찾게). 매크로 단추·양식 컨트롤은 아직 옮기지 않는다.
 """
 import argparse
+import contextlib
 import json
 import re
 import sys
@@ -214,13 +215,19 @@ def _stream_si(z, part):
 
 
 def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=None):
-    """xlsx → (시트 문서 dict 의 sheets 목록, warnings).
+    """_import_xlsx 를 zip 을 열고 닫는 틀 안에서 부른다 - 흘려 읽기 생성기(_stream_si · _stream_cells)가 물고 있는 z.open 핸들을 먼저 닫고(ExitStack)
+    그다음 zip 을 닫는다. 예외 · 중간에 끝나도 Windows 에서 xlsx 핸들이 남지 않게(GC 를 기다리지 않는다 - 임시 폴더가 지워지도록)."""
+    with zipfile.ZipFile(src) as z, contextlib.ExitStack() as es:
+        return _import_xlsx(z, es, title, max_rows, max_cols, stats)
+
+
+def _import_xlsx(z, es, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=None):
+    """xlsx → (시트 문서 dict 의 sheets 목록, warnings). z = 열린 ZipFile · es = 생성기를 닫을 ExitStack(import_xlsx 가 연다).
     max_rows · max_cols = 옮길 칸의 한도(기본 5000 × 200 - 넘는 칸은 버리고 경고 · FULL_LIMITS = 전부).
     stats(목록)를 주면 탭마다 {name, rows, cols, cells, cut, dropped, srcRows, srcCols} 를 더한다(가져온 크기 · 잘렸으면 원본 크기 - 서버 응답용)."""
     default_lim = (max_rows, max_cols) == (MAX_ROWS, MAX_COLS)
     hidden_cap = HIDDEN_ROWS_CAP if default_lim else None
     link_cap = LINK_CELLS_CAP if default_lim else FULL_LINK_CAP
-    z = zipfile.ZipFile(src)
     names = z.namelist()
     if "xl/workbook.xml" not in names:
         raise ValueError("xl/workbook.xml 이 없다 - Excel 통합 문서가 아니다")
@@ -243,7 +250,7 @@ def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=Non
         return None
     ss, ss_si = [], []
     if "xl/sharedStrings.xml" in names:
-        for si in _stream_si(z, "xl/sharedStrings.xml"):  # 흘려 읽기(0.26.72 - 큰 공유 문자열 표를 통째로 올리지 않는다 · 차례 · 값은 전과 같다)
+        for si in es.enter_context(contextlib.closing(_stream_si(z, "xl/sharedStrings.xml"))):  # 흘려 읽기(0.26.72 - 큰 공유 문자열 표를 통째로 올리지 않는다 · 차례 · 값은 전과 같다)
             ss.append("".join(t.text or "" for t in si.iter(N + "t")))
             ss_si.append(si if si.find(N + "r") is not None else None)  # 칸 안 일부 글자 서식(rich text) - 칸에서 runs 로(rich_runs)
     st = ET.fromstring(z.read("xl/styles.xml")) if "xl/styles.xml" in names else None
@@ -393,7 +400,7 @@ def import_xlsx(src, title=None, max_rows=MAX_ROWS, max_cols=MAX_COLS, stats=Non
         cut = False
         dropped = src_r = src_c = 0  # 한도 밖이라 버린 칸 수 · 원본의 실제 크기(버린 칸까지)
         far, far_all = 0, True  # 한도 밖을 가리키는 수식 수 · 모든 수식을 다 세어 봤는가(REF_SCAN_CAP)
-        for c in _stream_cells(z, part, x_box):  # 칸을 문서 차례로 하나씩(0.26.72 - 시트 XML 을 통째로 올리지 않는다 · PG-233)
+        for c in es.enter_context(contextlib.closing(_stream_cells(z, part, x_box))):  # 칸을 문서 차례로 하나씩(0.26.72 - 시트 XML 을 통째로 올리지 않는다 · PG-233)
             r0, c0 = split_ref(c.get("r"))
             if r0 is None:
                 continue
@@ -1982,47 +1989,50 @@ def to_doc(i, title, src, asset_root=None, limits=None, stats=None):
         raise ValueError("시트가 없다")
     doc = {"id": i, "title": title, "kind": "sheet", "version": "0.1", "updated": dt.datetime.now().isoformat(timespec="seconds"), "slides": [], "sheets": tabs,
            "source": Path(src).name}
-    z = zipfile.ZipFile(src)
-    if asset_root is not None:
-        try:
-            import_drawings(src, z, tabs, Path(asset_root), i, warnings)
-        except Exception as e:  # noqa: BLE001 - 그림은 덤 - 실패해도 값·수식은 가져온다
-            warnings.append(f"그림·도형을 옮기지 못했다: {e}")
-    else:
-        left = drawings_left(z, tabs)
-        if left:
-            warnings.append(f"그림 · 도형 {left}개는 둘 곳(작업 공간)이 없어 옮기지 않았다 - 작업 공간에서 가져오면 옮긴다(차트는 옮겼다)")
-    import_names(z, doc, warnings)
-    cp = ET.fromstring(z.read("xl/workbook.xml")).find(N + "calcPr")
-    if cp is not None and cp.get("calcMode") in ("manual", "autoNoTable"):  # 계산 옵션 - 수동(F9 로 계산) · 데이터 표만 수동. 자동이면 키를 두지 않는다
-        doc["calc"] = {"mode": cp.get("calcMode")}
-    for t in tabs:
-        for k in ("_defW", "_defH", "_part", "_rowsAll", "_chartNames", "_chartAt"):
-            t.pop(k, None)
-    if "xl/vbaProject.bin" in z.namelist():
-        if asset_root is None:
-            warnings.append("매크로(VBA)가 있지만 둘 곳(작업 공간)이 없어 옮기지 않았다")
+    z = zipfile.ZipFile(src)  # 끝에 닫는다(finally) - 열어 둔 채 두면 Windows 에서 xlsx 핸들이 남아 임시 폴더가 지워지지 않는다
+    try:
+        if asset_root is not None:
+            try:
+                import_drawings(src, z, tabs, Path(asset_root), i, warnings)
+            except Exception as e:  # noqa: BLE001 - 그림은 덤 - 실패해도 값·수식은 가져온다
+                warnings.append(f"그림·도형을 옮기지 못했다: {e}")
         else:
-            rel = f"assets/sheets/{i}/vbaProject.bin"
-            (Path(asset_root) / rel).parent.mkdir(parents=True, exist_ok=True)
-            (Path(asset_root) / rel).write_bytes(z.read("xl/vbaProject.bin"))
-            wbx = ET.fromstring(z.read("xl/workbook.xml"))
-            pr = wbx.find(N + "workbookPr")
-            doc["macros"] = {"vba": rel, "codeName": (pr.get("codeName") if pr is not None else None) or "ThisWorkbook"}
-            try:  # 모듈 소스 - 화면 VBA 실행기(vba.js)·코드 창이 쓴다. 내보낼 때 바뀌었으면 vbaProject.bin 을 고쳐 쓴다(vba_project.py)
-                import vba_project
-                doc["macros"]["modules"] = vba_project.read_modules(z.read("xl/vbaProject.bin"))
-                risky = vba_project.risks(doc["macros"]["modules"])
-                if risky:
-                    warnings.append(f"⛨ 엑셀에서 위험할 수 있는 매크로 {len(risky)}줄(이 편집기는 실행하지 않는다 - 내보낼 때 매크로를 뺄 수 있다): "
-                                    + ", ".join(f"{r['module']} {r['line']}행 {r['word']}" for r in risky[:6]) + (" …" if len(risky) > 6 else ""))
-            except Exception as e:  # noqa: BLE001 - 읽지 못하면 바이너리만 보관(엑셀에서는 그대로 돈다)
-                warnings.append(f"VBA 모듈 소스를 읽지 못했다(바이너리는 보관): {e}")
-            warnings.append("매크로(VBA)를 옮겼다 - 엑셀로 내보내면 .xlsm(매크로 포함). 매크로 단추·양식 컨트롤은 옮기지 않았다")
-    if font.get("name"):
-        doc["font"] = {"name": font["name"], "size": font["size"], **({"mdw": font["mdw"]} if font.get("mdw", 7) != 7 else {}),
-                       **({"rowPx": font["rowPx"]} if font.get("rowPx", 20) != 20 else {})}  # mdw·rowPx - 열 너비 px 를 잰 숫자 폭·기본 행 높이(내보낼 때 같은 값으로)
-    return doc, warnings
+            left = drawings_left(z, tabs)
+            if left:
+                warnings.append(f"그림 · 도형 {left}개는 둘 곳(작업 공간)이 없어 옮기지 않았다 - 작업 공간에서 가져오면 옮긴다(차트는 옮겼다)")
+        import_names(z, doc, warnings)
+        cp = ET.fromstring(z.read("xl/workbook.xml")).find(N + "calcPr")
+        if cp is not None and cp.get("calcMode") in ("manual", "autoNoTable"):  # 계산 옵션 - 수동(F9 로 계산) · 데이터 표만 수동. 자동이면 키를 두지 않는다
+            doc["calc"] = {"mode": cp.get("calcMode")}
+        for t in tabs:
+            for k in ("_defW", "_defH", "_part", "_rowsAll", "_chartNames", "_chartAt"):
+                t.pop(k, None)
+        if "xl/vbaProject.bin" in z.namelist():
+            if asset_root is None:
+                warnings.append("매크로(VBA)가 있지만 둘 곳(작업 공간)이 없어 옮기지 않았다")
+            else:
+                rel = f"assets/sheets/{i}/vbaProject.bin"
+                (Path(asset_root) / rel).parent.mkdir(parents=True, exist_ok=True)
+                (Path(asset_root) / rel).write_bytes(z.read("xl/vbaProject.bin"))
+                wbx = ET.fromstring(z.read("xl/workbook.xml"))
+                pr = wbx.find(N + "workbookPr")
+                doc["macros"] = {"vba": rel, "codeName": (pr.get("codeName") if pr is not None else None) or "ThisWorkbook"}
+                try:  # 모듈 소스 - 화면 VBA 실행기(vba.js)·코드 창이 쓴다. 내보낼 때 바뀌었으면 vbaProject.bin 을 고쳐 쓴다(vba_project.py)
+                    import vba_project
+                    doc["macros"]["modules"] = vba_project.read_modules(z.read("xl/vbaProject.bin"))
+                    risky = vba_project.risks(doc["macros"]["modules"])
+                    if risky:
+                        warnings.append(f"⛨ 엑셀에서 위험할 수 있는 매크로 {len(risky)}줄(이 편집기는 실행하지 않는다 - 내보낼 때 매크로를 뺄 수 있다): "
+                                        + ", ".join(f"{r['module']} {r['line']}행 {r['word']}" for r in risky[:6]) + (" …" if len(risky) > 6 else ""))
+                except Exception as e:  # noqa: BLE001 - 읽지 못하면 바이너리만 보관(엑셀에서는 그대로 돈다)
+                    warnings.append(f"VBA 모듈 소스를 읽지 못했다(바이너리는 보관): {e}")
+                warnings.append("매크로(VBA)를 옮겼다 - 엑셀로 내보내면 .xlsm(매크로 포함). 매크로 단추·양식 컨트롤은 옮기지 않았다")
+        if font.get("name"):
+            doc["font"] = {"name": font["name"], "size": font["size"], **({"mdw": font["mdw"]} if font.get("mdw", 7) != 7 else {}),
+                           **({"rowPx": font["rowPx"]} if font.get("rowPx", 20) != 20 else {})}  # mdw·rowPx - 열 너비 px 를 잰 숫자 폭·기본 행 높이(내보낼 때 같은 값으로)
+        return doc, warnings
+    finally:
+        z.close()
 
 
 def main():
