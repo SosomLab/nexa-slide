@@ -551,6 +551,14 @@ def dumps(o):
     return json.dumps(o, ensure_ascii=False, indent=1)
 
 
+def mermaid_pair_same(png, text):
+    """다이어그램 PNG 의 짝 .mmd 가 있고 그 글이 text 와 같은가 - 같은 그림을 다시 쓸 때 코드 짝도 맞는지(api_post_mermaid · 0.26.74). 읽지 못하면 False"""
+    try:
+        return png.with_suffix(".mmd").read_text(encoding="utf-8") == text
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def run(cmd, timeout):
     r = subprocess.run(cmd, cwd=str(WORKSPACE or STATE), capture_output=True, timeout=timeout,
                        env={**os.environ, "PYTHONIOENCODING": "utf-8"})
@@ -2981,7 +2989,9 @@ class H(BaseHTTPRequestHandler):
     IMAGE_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "image/svg+xml": ".svg"}
 
     def api_post_mermaid(self, _, q):
-        """편집기 다이어그램(코드) - {code, name?} → mermaid-cli(npx)로 PNG 를 그려 assetRoot/assets/images/diagram-<날짜-시각>.png(+.mmd)에 두고 {src, w, h} 를 돌려준다."""
+        """편집기 다이어그램(코드) - {code, name?} → mermaid-cli(npx)로 PNG 를 그려 assetRoot/assets/images/diagram-<날짜-시각>.png(+.mmd)에 두고 {src, w, h} 를 돌려준다.
+        그림은 임시 폴더에 그린 뒤, 그림 폴더에 바이트가 같은 PNG 가 있고 그 짝 .mmd 의 코드도 같으면 그 파일을 다시 쓴다(0.26.74 - 같은 다이어그램을 다시 그려도 파일이 늘지 않는다).
+        아니면 전처럼 <이름>-<날짜-시각>.png + .mmd 로 둔다."""
         if HUB:
             return self.err(404, "작업 공간 서버에서")
         b = self.body_json() or {}
@@ -2993,6 +3003,7 @@ class H(BaseHTTPRequestHandler):
         import render_mermaid
         import shutil
         import subprocess
+        import tmpfiles
         stem = re.sub(r"[^\w가-힣-]+", "_", str(b.get("name") or "diagram"))[:30].strip("._") or "diagram"
         d = ASSET_ROOT / "assets" / "images"
         d.mkdir(parents=True, exist_ok=True)
@@ -3000,23 +3011,33 @@ class H(BaseHTTPRequestHandler):
         mmd = png.with_suffix(".mmd")
         cfg = d / "_mermaid-config.json"
         cfg.write_text(json.dumps(render_mermaid.CONFIG, ensure_ascii=False, indent=1), encoding="utf-8")
-        mmd.write_text(code + "\n", encoding="utf-8")
+        text = code + "\n"
         npx = shutil.which("npx.cmd" if os.name == "nt" else "npx") or shutil.which("npx")
         if not npx:
             return self.err(400, "mermaid 렌더에 Node(npx)가 필요하다 - Node.js 를 설치한다")
-        try:
-            r = subprocess.run([npx, "-y", "@mermaid-js/mermaid-cli", "-i", str(mmd), "-o", str(png), "-s", "2", "-b", "white", "-c", str(cfg)],
-                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, cwd=str(ASSET_ROOT))
-        except subprocess.TimeoutExpired:
-            return self.err(504, "mermaid 렌더가 180초 안에 끝나지 않았다(처음 한 번은 mermaid-cli 내려받기)")
-        if r.returncode != 0 or not png.exists():
-            msg = (r.stderr or r.stdout or "").strip().splitlines()
-            return self.err(400, "mermaid 렌더 실패: " + " / ".join(msg[-4:])[:600])
-        head = png.read_bytes()[:24]
+        with tmpfiles.temp_dir("mermaid") as t:
+            tin, tout = t / mmd.name, t / png.name
+            tin.write_text(text, encoding="utf-8")
+            try:
+                r = subprocess.run([npx, "-y", "@mermaid-js/mermaid-cli", "-i", str(tin), "-o", str(tout), "-s", "2", "-b", "white", "-c", str(cfg)],
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, cwd=str(ASSET_ROOT))
+            except subprocess.TimeoutExpired:
+                return self.err(504, "mermaid 렌더가 180초 안에 끝나지 않았다(처음 한 번은 mermaid-cli 내려받기)")
+            if r.returncode != 0 or not tout.exists():
+                msg = (r.stderr or r.stdout or "").strip().splitlines()
+                return self.err(400, "mermaid 렌더 실패: " + " / ".join(msg[-4:])[:600])
+            data = tout.read_bytes()
+        same = same_bytes.same_bytes_path(d, data, ".png", accept=lambda c: mermaid_pair_same(c, text))  # 같은 그림 + 같은 코드면 그 파일(0.26.74)
+        if same is not None:
+            png, mmd = same, same.with_suffix(".mmd")
+        else:
+            png.write_bytes(data)
+            mmd.write_text(text, encoding="utf-8")
+        head = data[:24]
         w = h = None
         if head[:8] == b"\x89PNG\r\n\x1a\n":
             w, h = int.from_bytes(head[16:20], "big") // 2, int.from_bytes(head[20:24], "big") // 2  # -s 2 로 그렸으니 CSS px 는 절반
-        self._event = f"mermaid:{png.name}"
+        self._event = f"mermaid:{png.name}" + (":same" if same is not None else "")
         self.send_json({"ok": True, "src": png.resolve().relative_to(ASSET_ROOT.resolve()).as_posix(), "mmd": mmd.name, "w": w, "h": h})
 
     def api_post_clip_png(self, _, q):
