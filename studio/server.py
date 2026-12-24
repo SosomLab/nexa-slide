@@ -563,7 +563,7 @@ def export(i):
 
 def export_warnings(log):
     """내보내기 로그의 알림 줄(shape_style.NOTICE "notice: …" - export_docx · export_xlsx · 0.26.65) → {"warnings": [글, …]} | {}(없음 - 전과 같은 응답).
-    편집기는 끝 알림에 덧붙인다(nexa-export.js - 가져오기 응답의 warnings 와 같은 이름)"""
+    DOCX · XLSX · 페이지 PDF(Word 변환 - 중간 DOCX 로그 · 0.26.67) 응답에 싣는다. 편집기는 끝 알림에 덧붙인다(nexa-export.js - 가져오기 응답의 warnings 와 같은 이름)"""
     w = [m.strip()[:300] for m in re.findall(r"^notice: (.+)$", log or "", re.M)][:20]
     return {"warnings": w} if w else {}
 
@@ -3508,7 +3508,8 @@ class H(BaseHTTPRequestHandler):
                 code, log2 = run([pwsh, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(STUDIO / "render_docx.ps1"), "-Docx", str(f), "-Pdf", str(pdf)], 300)
                 if code == 0 and pdf.exists():
                     m = re.search(r"^pages (\d+)$", log2, re.M)
-                    return self.send_json({"ok": True, "path": str(pdf), "url": f"/out/{pdf.name}?v={ver(pdf)}", "name": export_name(i, ".pdf"), "method": "word", "pages": int(m.group(1)) if m else None})
+                    # 알림(warnings)은 중간 DOCX 내보내기 로그(log)의 것 - Word 는 그 DOCX 를 그대로 PDF 로 바꾸니 흐림 톤도 빠진다(0.26.67 · Chrome 인쇄는 편집 화면 그대로라 붙이지 않는다)
+                    return self.send_json({"ok": True, "path": str(pdf), "url": f"/out/{pdf.name}?v={ver(pdf)}", "name": export_name(i, ".pdf"), "method": "word", "pages": int(m.group(1)) if m else None, **export_warnings(log)})
                 err.append("Word: " + (log2.strip().splitlines() or ["?"])[-1][:200])
             browsers = [r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
                         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
