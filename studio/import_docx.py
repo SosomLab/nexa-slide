@@ -36,6 +36,7 @@ WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
 PR = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 WPS = "{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}"
+PIC = "{http://schemas.openxmlformats.org/drawingml/2006/picture}"
 W14 = "{http://schemas.microsoft.com/office/word/2010/wordml}"
 W15 = "{http://schemas.microsoft.com/office/word/2012/wordml}"
 W16CID = "{http://schemas.microsoft.com/office/word/2016/wordml/cid}"
@@ -87,6 +88,7 @@ LOST = {
     "xref": "상호 참조 {n}곳은 결과 글로 옮겼다(없는 책갈피 · 번호 참조 등 - 필드로 옮기지 않음)",
     "font": "글꼴 이름 {n}곳은 옮기지 않았다(작업 공간 글꼴로)",
     "numfmt": "지원하지 않는 번호 꼴 {n}곳은 숫자로 옮겼다",
+    "pic_border": "그림 테두리 {n}개는 옮기지 않았다(테마 색 · 그라데이션 · 무늬 선 - 색을 정해 다시 고를 수 있다)",
 }
 
 
@@ -918,6 +920,13 @@ class Reader:
         if crop:
             o["crop"] = crop
         o.update(shape_style.fx_of_pic(an, w * 96 / 25.4, h * 96 / 25.4))  # 효과(모양 · 부드러운 가장자리 · 빛 - 0.26.63) · 톤(a:blip 의 a:grayscl · a:lum · a:duotone) - 크기 = 내보내기와 같은 개체 mm → px(96dpi)
+        # 테두리(pic:spPr 의 a:ln → border {c, w pt, dash} - 0.26.66 · 내보내기 shape_style.line_xml 의 역 · 시트 XLSX 그림과 같은 함수). 테마 색 · 그라데이션 선은 옮기지 않고 센다(lost pic_border)
+        miss = []
+        bd = shape_style.border_from_ln(an.find(f".//{PIC}spPr/{A}ln"), lost=miss)
+        if bd:
+            o["border"] = bd
+        elif miss:
+            self._lose("pic_border")
         if ph is not None and ph.get("relativeFrom") in ("margin", "column") and not para:
             self._warn("일부 그림은 여백 기준 자리라 조금 어긋날 수 있다")
         alt = (an.find(WP + "docPr").get("descr") if an.find(WP + "docPr") is not None else "") or ""
