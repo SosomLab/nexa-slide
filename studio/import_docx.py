@@ -733,7 +733,7 @@ class Reader:
         """떠 있는 묶음(wp:anchor 안의 wpg:wgp) → 글 조각 표지 목록({"__obj"} · {"__textbox"}) | None(0.26.70 - 묶음이 아니다 · 변형이 없다 ·
         돌리거나 뒤집은 묶음 · 하나도 못 옮겼다 = 부르는 쪽이 전과 같은 길로).
         평탄화: 안의 wps:wsp → 도형 개체(_wsp_obj) · pic:pic → 그림 개체(_pic_obj) · 안쪽 wpg:grpSp 는 좌표를 합성해 그 안을 차례로(페이지 개체에는 묶음이 없다).
-        좌표 = _GrpXf(앵커 posOffset · extent ↔ 맨 위 grpSpPr 의 chOff · chExt). rel · 글 뒤 · 둘러싸기는 자식 모두 묶음 앵커의 것 ·
+        좌표 = _GrpXf(앵커 posOffset · extent ↔ 맨 위 grpSpPr 의 chOff · chExt). rel · 글 뒤는 자식 모두 묶음 앵커의 것 · 둘러싸기(wrap · side)는 주지 않고 앵커가 wrapNone 이 아니면 경고 한 번 ·
         겹침 = 문서 차례(뒤에 온 것이 위 - objects 차례). 못 옮긴 자식: 안에 글 상자가 있으면 그 글을 문단으로(전과 같은 경고) · 없으면 lost grp_child 1"""
         an = next(iter(scope.iter(WP + "anchor")), None)
         gd = an.find(f"{A}graphic/{A}graphicData") if an is not None else None
@@ -753,6 +753,8 @@ class Reader:
         self._grp_walk(an, wgp, _GrpXf.top(ax, ay, aw, ah, parts), out, left)
         if not out:
             return None
+        if next((c for c in an if c.tag in (WP + "wrapSquare", WP + "wrapTight", WP + "wrapThrough", WP + "wrapTopAndBottom")), None) is not None:
+            self._warn("묶음 도형의 글 배치(위아래 · 옆으로 흐름)는 옮기지 않았다(풀어 옮긴 개체는 글 앞 · 글 뒤로만 놓인다)")  # 자식에는 wrap · side 를 주지 않는다(_pic_obj)
         for node in left:
             boxes = list(node.iter(W + "txbxContent"))
             if boxes:
@@ -1027,7 +1029,7 @@ class Reader:
         """떠 있는 그림 하나 → 그림 개체 dict | None(_float_image 의 몸 - 0.26.70 에서 나눔 · 규칙은 _float_image 그대로).
         node = 그림 속성(회전 · 그림자 · 투명도 · 자르기 · 효과 · 톤 · 테두리 · 그림 파일)을 읽을 요소 - None 이면 앵커 전체(전과 같다) · 묶음 자식은 그 pic:pic.
         box = None 이면 상자를 앵커(posOffset · extent)에서 · (x, y, w, h) mm 를 주면 그것(묶음 자식 - _GrpXf.box).
-        rel · 글 뒤 · 둘러싸기 · 여백 기준 경고는 늘 앵커에서 · 대체 글 · 링크는 node 가 없으면 앵커 wp:docPr · 있으면 pic:cNvPr"""
+        rel · 글 뒤 · 여백 기준 경고는 늘 앵커에서 · 둘러싸기는 node 가 없을 때만(묶음 자식은 wrapNone 꼴) · 대체 글 · 링크는 node 가 없으면 앵커 wp:docPr · 있으면 pic:cNvPr"""
         el = an if node is None else node
         if box is None:
             ext = an.find(WP + "extent")
@@ -1091,7 +1093,9 @@ class Reader:
         if alt:
             o["alt"] = alt
         self._obj_link(an, o, dp)  # 개체 링크(0.26.61 - 도형과 같은 자리 wp:docPr 의 a:hlinkClick)
-        if an.find(WP + "wrapTopAndBottom") is not None and para and o["y"] >= 0:
+        if node is not None:  # 묶음 자식(0.26.70) - 둘러싸기 · 놓는 쪽은 주지 않는다(wrapNone 그림과 같은 꼴 · 변환한 자리 그대로 - 알림은 _group 이 한 번)
+            pass
+        elif an.find(WP + "wrapTopAndBottom") is not None and para and o["y"] >= 0:
             o["wrap"] = "topbottom"  # 위아래 둘러싸기(문단 기준) - 그 문단 위에 자리를 차지한다
             o.pop("z", None)
         elif para and next((c for c in an if c.tag in (WP + "wrapSquare", WP + "wrapTight", WP + "wrapThrough")), None) is not None:

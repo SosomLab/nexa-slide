@@ -227,6 +227,19 @@ doc, _, _ = imp(para(anchor(5, 5, 100, 50, 0, 0, 100, 50, wsp(0, 0, 10, 10) + pi
 ob = doc.get("objects") or []
 check("문단 기준 묶음 - 자식 모두 rel para", [o.get("rel") for o in ob] == ["para", "para"] and [box(o)[:2] for o in ob] == [(5.0, 5.0), (25.0, 5.0)], ob)
 
+# 옆으로 흐르는(square) · 위아래(topbottom) 묶음 - 자식에 wrap · side 를 주지 않고 변환한 자리 그대로 · 경고 한 번
+WRAP_W = "묶음 도형의 글 배치"
+for wr in ('<wp:wrapSquare wrapText="bothSides"/>', "<wp:wrapTopAndBottom/>"):
+    doc, _, warn = imp(para(anchor(5, 5, 100, 50, 0, 0, 100, 50, wsp(0, 0, 10, 10) + pic(70, 20, 20, 10) + wsp(40, 0, 10, 10, prst="ellipse"), rel="column", wrap=wr)))
+    ob = doc.get("objects") or []
+    nm = wr.split()[0].split(":")[1].rstrip("/>")
+    check(f"{nm} 묶음 - 그림 · 도형 자리가 변환 식대로(그림이 x=0 으로 붙지 않음)", [box(o) for o in ob] == [(5.0, 5.0, 10.0, 10.0), (75.0, 25.0, 20.0, 10.0), (45.0, 5.0, 10.0, 10.0)], [box(o) for o in ob])
+    check(f"{nm} 묶음 - 자식에 wrap · side 키 없음 · rel para", all("wrap" not in o and "side" not in o and o.get("rel") == "para" for o in ob), ob)
+    check(f"{nm} 묶음 - 글 배치 경고 한 번 · 그림 둘러싸기 경고는 없음 · 검사 통과",
+          sum(w.startswith(WRAP_W) for w in warn) == 1 and not any(w.startswith("그림의 글 둘러싸기") for w in warn) and ok_doc(doc) is None, (warn, ok_doc(doc)))
+doc, _, warn = imp(para(anchor(5, 5, 100, 50, 0, 0, 100, 50, wsp(0, 0, 10, 10) + pic(70, 20, 20, 10), rel="column")))
+check("wrapNone 묶음 - 글 배치 경고 없음", not any(w.startswith(WRAP_W) for w in warn), warn)
+
 # ---- 10. 묶음 없는 문서는 그대로(도형 하나)
 doc, _, _ = imp(para(lone))
 check("묶음 없는 문서 - 도형 하나 그대로(앵커 상자)", [box(o) for o in doc.get("objects") or []] == [(5.0, 5.0, 10.0, 10.0)], doc.get("objects"))
