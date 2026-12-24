@@ -1100,13 +1100,18 @@ def _pic_link(pic, d, hrels):
 
 
 def _anchor_box(tab, anc, node, A):
-    """앵커(twoCellAnchor · oneCellAnchor) + 개체(xdr:pic · xdr:sp · xdr:cxnSp · xdr:grpSp) → (행, 열, dx, dy, w, h) px | None(from 이 없다 = absoluteAnchor · 크기를 모른다).
+    """앵커(twoCellAnchor · oneCellAnchor · absoluteAnchor) + 개체(xdr:pic · xdr:sp · xdr:cxnSp · xdr:grpSp) → (행, 열, dx, dy, w, h) px | None(자리 · 크기를 모른다).
     자리 = from 칸 + 오프셋(EMU ÷ 9525 내림) · 크기 = oneCellAnchor 의 ext(없으면 개체 spPr · 묶음 grpSpPr 의 a:xfrm a:ext) 또는 to 칸 + 오프셋 - from.
+    absoluteAnchor(0.26.69) = pos(EMU ÷ 9525 내림) px 를 _px_cell 로 칸 + dx · dy(숨긴 열 · 행 = 0 폭 · _offset_px 의 거꾸로) · 크기 = ext.
     그림(_import_pictures)과 도형(_sp_drawing - 0.26.68) · 묶음(0.26.69)이 같이 쓴다(그림 계산은 전과 같다 - 돌린 상자 되돌리기 _pic_unrot 은 부르는 쪽)"""
     XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
     fr = anc.find(XD + "from")
     if fr is None:
-        return None
+        pos, ext = anc.find(XD + "pos"), anc.find(XD + "ext")
+        if pos is None or ext is None or not ext.get("cx"):
+            return None
+        r0, c0, dx, dy = _px_cell(tab, int(pos.get("x") or 0) // 9525, int(pos.get("y") or 0) // 9525)
+        return r0, c0, dx, dy, int(ext.get("cx")) // 9525, int(ext.get("cy") or 0) // 9525
     c0, r0 = int(fr.find(XD + "col").text), int(fr.find(XD + "row").text)
     dx, dy = int(fr.find(XD + "colOff").text) // 9525, int(fr.find(XD + "rowOff").text) // 9525
     ext = anc.find(XD + "ext")  # oneCellAnchor 의 ext · 없으면 그림 · 도형 변형 크기 · 묶음 변형 크기(0.26.69 - 그림 · 도형에는 grpSpPr 가 없어 전과 같다)
@@ -1513,8 +1518,8 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
     """Excel 이 없을 때 - drawing XML 의 그림(pic), 앵커 칸 + 오프셋(EMU → px).
     도형(xdr:sp) · 연결선(xdr:cxnSp)은 벡터 도형(type shape)으로(0.26.68 - _sp_drawing · 못 바꾸는 모양 · 대체 내용 등은 전처럼 건너뛴다).
     묶음(xdr:grpSp)은 풀어 안의 도형 · 연결선 · 그림 · 안쪽 묶음을 하나씩(0.26.69 - 좌표 = _GrpXf · 돌리거나 뒤집은 묶음 = 통째 건너뜀 1 ·
-    못 옮긴 자식은 하나씩 세고 하나도 못 옮기면 1).
-    그림 파일 이름 = 전처럼 dNN-MM(앵커 칸 그림만 센다) · 묶음 안 그림 = dNN-gMM(묶음 밖 그림 번호가 전과 같게)"""
+    못 옮긴 자식은 하나씩 세고 하나도 못 옮기면 1) · 절대 자리 앵커(absoluteAnchor)도 옮긴다(_anchor_box).
+    그림 파일 이름 = 전처럼 dNN-MM(앵커 칸 그림만 센다) · 묶음 안 그림 = dNN-gMM · 절대 자리 그림 = dNN-aMM(묶음 밖 그림 번호가 전과 같게)"""
     XD = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
     A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     moved = skipped = 0
@@ -1522,7 +1527,7 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
     scheme = _theme_rgb(th) if th else {}  # 그림 테두리의 테마 색(0.26.66)
     lost = []  # 못 옮긴 그림 테두리(_pic_props - 색 변형 있는 테마 색 · 그라데이션 선)
     ctx = _sp_ctx(th)  # 도형의 테마 색 · 스타일(fillRef · lnRef) 표(0.26.68)
-    near_n, shapes_in, extra_in = 0, {}, {}  # 비슷하게 옮긴 도형 수 · 탭마다 옮긴 벡터 도형 수 · 새 이름(g)으로 옮긴 그림 수(그림 파일 번호를 전과 같게)
+    near_n, shapes_in, extra_in = 0, {}, {}  # 비슷하게 옮긴 도형 수 · 탭마다 옮긴 벡터 도형 수 · 새 이름(g · a)으로 옮긴 그림 수(그림 파일 번호를 전과 같게)
 
     def put_shape(ti, tab, node, get_box, hrels, unrot):
         """도형 · 연결선 하나 → 탭 drawings(id = "shape"+n · 탭 안에서 겹치지 않게) · 옮겼으면 True. 못 바꾸면(None · 예외) False"""
@@ -1543,7 +1548,7 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
         return True
 
     def put_pic(ti, tab, pic, get_box, rels, hrels, tag, unrot):
-        """그림 하나 → 자산 파일 + 탭 drawings · 옮겼으면 True. tag = "" (전과 같은 번호) · "g"(묶음 안) - 새 이름은 따로 센다"""
+        """그림 하나 → 자산 파일 + 탭 drawings · 옮겼으면 True. tag = "" (전과 같은 번호) · "g"(묶음 안) · "a"(절대 자리) - 새 이름은 따로 센다"""
         nonlocal moved
         blip = pic.find(f".//{A}blip")
         media = rels.get(blip.get(R + "embed")) if blip is not None else None
@@ -1636,7 +1641,8 @@ def _import_pictures(z, tabs, dest, dest_rel, warnings):
                 if anc.find(XD + "graphicFrame") is None or not chart_done(tab, nm.get("name") if nm is not None else "", cell, used):  # 차트 개체로 읽은 차트는 세지 않는다
                     skipped += 1
                 continue
-            skipped += not put_pic(ti, tab, pic, lambda anc=anc, pic=pic: _anchor_box(tab, anc, pic, A), rels, hrels, "", True)
+            absolute = anc.tag.split("}")[-1] == "absoluteAnchor"
+            skipped += not put_pic(ti, tab, pic, lambda anc=anc, pic=pic: _anchor_box(tab, anc, pic, A), rels, hrels, "a" if absolute else "", True)
     if skipped:
         warnings.append(f"도형·글 상자·그 밖의 그림 {skipped}개는 옮기지 않았다(Excel 이 있는 PC 에서 가져오면 그림으로 옮긴다)")
     if near_n:
