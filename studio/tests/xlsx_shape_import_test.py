@@ -394,10 +394,14 @@ class FakeDest:
 
 PIC = ('<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="3" name="Picture 1"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId5"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>'
        f'<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{128 * EMU}" cy="{60 * EMU}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>')
-DRELS5 = DRELS.replace("</Relationships>", '<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/></Relationships>')
+DRELS5 = DRELS.replace("</Relationships>", '<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/>'
+                      '<Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image2.png"/>'
+                      '<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image3.png"/></Relationships>')
+PIC2, PIC3 = PIC.replace('r:embed="rId5"', 'r:embed="rId6"'), PIC.replace('r:embed="rId5"', 'r:embed="rId7"')  # 다른 media 파트(0.26.74 - 같은 파트는 파일을 한 번만 쓴다)
+MEDIA = {"xl/media/image1.png": b"\x89PNG-", "xl/media/image2.png": b"\x89PNG-2", "xl/media/image3.png": b"\x89PNG-3"}
 tab3, w3 = {"id": "t1", "name": "S", "cells": {}, "_part": "xl/worksheets/sheet1.xml", "cols": {}, "_defW": 64, "_defH": 20}, []
-SI._import_pictures(mem_zip({"xl/worksheets/_rels/sheet1.xml.rels": RELS, "xl/drawings/_rels/drawing1.xml.rels": DRELS5, "xl/media/image1.png": b"\x89PNG-",
-                             "xl/drawings/drawing1.xml": f'<xdr:wsDr {NSD}>' + ANCS[0] + anchor_xml(PIC) + ANCS[2] + anchor_xml(PIC, fr=(4, 2, 1, 3), to=(6, 0, 5, 0)) + "</xdr:wsDr>"}),
+SI._import_pictures(mem_zip({"xl/worksheets/_rels/sheet1.xml.rels": RELS, "xl/drawings/_rels/drawing1.xml.rels": DRELS5, **MEDIA,
+                             "xl/drawings/drawing1.xml": f'<xdr:wsDr {NSD}>' + ANCS[0] + anchor_xml(PIC) + ANCS[2] + anchor_xml(PIC2, fr=(4, 2, 1, 3), to=(6, 0, 5, 0)) + "</xdr:wsDr>"}),
                     [tab3], FakeDest(), "assets/sheets/x", w3)
 imgs = [o for o in tab3.get("drawings") or [] if o.get("type") == "image"]
 check("도형 사이의 그림 - 파일 이름 번호는 전처럼 그림만 센다(d01-01 · d01-02) · 자리 · 크기는 같은 _anchor_box",
@@ -536,7 +540,7 @@ def run(*ancs, tab_extra=None):
     FakeDest.store = {}
     t = {"id": "t1", "name": "S", "cells": {}, "_part": "xl/worksheets/sheet1.xml", "cols": {}, "_defW": 64, "_defH": 20, **(tab_extra or {})}
     w = []
-    SI._import_pictures(mem_zip({"xl/worksheets/_rels/sheet1.xml.rels": RELS, "xl/drawings/_rels/drawing1.xml.rels": DRELS5, "xl/media/image1.png": b"\x89PNG-",
+    SI._import_pictures(mem_zip({"xl/worksheets/_rels/sheet1.xml.rels": RELS, "xl/drawings/_rels/drawing1.xml.rels": DRELS5, **MEDIA,
                                  "xl/drawings/drawing1.xml": f'<xdr:wsDr {NSD}>' + "".join(ancs) + "</xdr:wsDr>", "xl/theme/theme1.xml": THEME}),
                         [t], FakeDest(), "assets/sheets/x", w)
     return t, w
@@ -592,8 +596,8 @@ check("묶음 안 화살표 flip · 회전 90° 사각형(돌리기 전 상자 �
 
 # 묶음 안 그림 - 그림 길과 같은 처리(_pic_props · _pic_link) · 이름 dNN-gMM · 묶음 밖 그림 번호는 전과 같다
 GPIC = at_off(PIC.replace('<xdr:cNvPr id="3" name="Picture 1"/>', '<xdr:cNvPr id="3" name="Picture 1"><a:hlinkClick r:id="rId1"/></xdr:cNvPr>')
-              .replace('<a:blip r:embed="rId5"/>', '<a:blip r:embed="rId5"><a:alphaModFix amt="50000"/></a:blip>'), 192, 80)
-t, w = run(anchor_xml(PIC), anchor_xml(grp_xml(at_off(RECT, 64, 40) + GPIC), **GA), anchor_xml(PIC, fr=(4, 2, 1, 3), to=(6, 0, 5, 0)))
+              .replace('<a:blip r:embed="rId5"/>', '<a:blip r:embed="rId6"><a:alphaModFix amt="50000"/></a:blip>'), 192, 80)
+t, w = run(anchor_xml(PIC), anchor_xml(grp_xml(at_off(RECT, 64, 40) + GPIC), **GA), anchor_xml(PIC3, fr=(4, 2, 1, 3), to=(6, 0, 5, 0)))
 check("묶음 안 그림 - 차례(그림 · 도형 · 그림 · 그림) · 자리 D5 128×60",
       [o["type"] for o in t.get("drawings") or []] == ["image", "shape", "image", "image"] and boxes(t)[2] == ("image", None, "D5", 0, 0, 128, 60) and w == [], (boxes(t), w))
 check("묶음 안 그림 - 파일 이름 d01-g01 · 묶음 밖 그림은 전처럼 d01-01 · d01-02",
@@ -625,7 +629,7 @@ t, w = run(anchor_xml(grp_xml(grp_xml(at_off(RECT, 64, 40) + at_off(ELL, 64, 40)
 check("뒤집은 안쪽 묶음 = 1 · 바깥 자식은 옮김", [o["shape"] for o in t.get("drawings") or []] == ["ellipse"] and w == [skip_warn(1)], (t.get("drawings"), w))
 
 # 절대 자리 앵커(absoluteAnchor) - pos px → _px_cell 칸 + dx · dy · ext → w · h
-t, w = run(abs_xml(PIC), abs_xml(RECT), abs_xml(grp_xml(at_off(RECT, 64, 40) + at_off(ELL, 192, 80)), pos=(64, 40), ext=(256, 100)), anchor_xml(PIC))
+t, w = run(abs_xml(PIC), abs_xml(RECT), abs_xml(grp_xml(at_off(RECT, 64, 40) + at_off(ELL, 192, 80)), pos=(64, 40), ext=(256, 100)), anchor_xml(PIC2))
 check("절대 자리 그림 · 도형 = B3 dx 36 · dy 10 · 128×60 · 묶음 = 1단과 같은 자리 · 문서 차례",
       boxes(t) == [("image", None, "B3", 36, 10, 128, 60), ("shape", "rect", "B3", 36, 10, 128, 60), ("shape", "rect", "B3", 0, 0, 128, 60), ("shape", "ellipse", "D5", 0, 0, 128, 60),
                    ("image", None, "B3", 0, 0, 128, 60)] and w == [], (boxes(t), w))
@@ -647,6 +651,16 @@ t, w = run(anchor_xml(RECT), anchor_xml(grp_xml(at_off(RECT, 64, 40) + at_off(EL
            tab_extra={"drawings": [{"type": "shape", "id": "shape2", "shape": "rect", "at": "A1", "w": 10, "h": 10}]})
 check("섞인 문서 - id shape1 · shape3 · shape4 · shape5(있던 shape2 와 안 겹침) · validate", [o["id"] for o in t["drawings"]] == ["shape2", "shape1", "shape3", "shape4", "shape5"]
       and valid(t) is None, ([o["id"] for o in t["drawings"]], valid(t)))
+
+# 같은 media 파트를 여러 그림이 가리킴(0.26.74) - 파일은 처음 한 번만 · 뒤 그림은 같은 src · 다른 그림 이름 · 번호는 전처럼(그 자리 번호는 빈다)
+t, w = run(anchor_xml(PIC), anchor_xml(PIC2, fr=(4, 2, 1, 3), to=(6, 0, 5, 0)), anchor_xml(PIC, fr=(8, 0, 1, 0), to=(10, 0, 3, 0)),
+           anchor_xml(grp_xml(at_off(RECT, 64, 40) + GPIC), **GA), abs_xml(PIC), abs_xml(PIC3), anchor_xml(PIC3, fr=(8, 0, 9, 0), to=(10, 0, 11, 0)))
+srcs = [o.get("src", "").rsplit("/", 1)[-1] for o in t.get("drawings") or [] if o["type"] == "image"]
+check("같은 media 파트 = 파일 한 번(셋 = d01-01 · d01-02 · d01-a02) · 묶음 안 · 절대 자리 그림도 같은 파트면 처음 src · 번호는 전처럼 세어 03 · g01 · a01 · 04 는 빈다",
+      srcs == ["d01-01.png", "d01-02.png", "d01-01.png", "d01-02.png", "d01-01.png", "d01-a02.png", "d01-a02.png"]
+      and sorted(FakeDest.store) == ["d/d01-01.png", "d/d01-02.png", "d/d01-a02.png"] and w == [], (srcs, FakeDest.store, w))
+check("같은 파트 그림도 자리 · 속성은 제 것(투명도 · 링크 · 자리)", [o["at"] for o in t["drawings"] if o["type"] == "image"][:3] == ["B3", "E2", "I2"] and t["drawings"][4].get("opacity") == 0.5, boxes(t))
+check("중복 결과 validate 통과", valid(t) is None, valid(t))
 
 print(f"\n{'실패 ' + str(len(fails)) if fails else '통과'} {n - len(fails)}/{n}")
 sys.exit(1 if fails else 0)

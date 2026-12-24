@@ -117,6 +117,7 @@ import sheet_struct  # noqa: E402
 import ledger  # noqa: E402
 import hub  # noqa: E402
 import share  # noqa: E402
+import same_bytes  # noqa: E402 - 같은 바이트의 그림 파일 다시 쓰기(0.26.74)
 import agents  # noqa: E402 - 세션 권한 목록(SESSION_GRANTS · GRANT_SWITCHES)
 sys.path.insert(0, str(STUDIO.parent / "docs" / "research" / "review"))
 try:  # 템플릿 검토(검토 등록부) — 시작 페이지 메뉴 "템플릿 검토"(/review)
@@ -548,6 +549,14 @@ def detect(i, immediate=False):
 
 def dumps(o):
     return json.dumps(o, ensure_ascii=False, indent=1)
+
+
+def mermaid_pair_same(png, text):
+    """다이어그램 PNG 의 짝 .mmd 가 있고 그 글이 text 와 같은가 - 같은 그림을 다시 쓸 때 코드 짝도 맞는지(api_post_mermaid · 0.26.74). 읽지 못하면 False"""
+    try:
+        return png.with_suffix(".mmd").read_text(encoding="utf-8") == text
+    except (OSError, UnicodeDecodeError):
+        return False
 
 
 def run(cmd, timeout):
@@ -1577,8 +1586,13 @@ class H(BaseHTTPRequestHandler):
                 _keep_base(i, v, json.loads(data.decode("utf-8")))
             except ValueError:
                 pass
+        z = self._gz(data, "application/json")  # 다른 JSON 응답(send_json)과 같은 압축 - 풀면 파일 바이트 그대로(0.26.74)
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if z is not None:
+            data = z
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Deck-Version", v)
@@ -2972,7 +2986,9 @@ class H(BaseHTTPRequestHandler):
     IMAGE_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "image/svg+xml": ".svg"}
 
     def api_post_mermaid(self, _, q):
-        """편집기 다이어그램(코드) - {code, name?} → mermaid-cli(npx)로 PNG 를 그려 assetRoot/assets/images/diagram-<날짜-시각>.png(+.mmd)에 두고 {src, w, h} 를 돌려준다."""
+        """편집기 다이어그램(코드) - {code, name?} → mermaid-cli(npx)로 PNG 를 그려 assetRoot/assets/images/diagram-<날짜-시각>.png(+.mmd)에 두고 {src, w, h} 를 돌려준다.
+        그림은 임시 폴더에 그린 뒤, 그림 폴더에 바이트가 같은 PNG 가 있고 그 짝 .mmd 의 코드도 같으면 그 파일을 다시 쓴다(0.26.74 - 같은 다이어그램을 다시 그려도 파일이 늘지 않는다).
+        아니면 전처럼 <이름>-<날짜-시각>.png + .mmd 로 둔다."""
         if HUB:
             return self.err(404, "작업 공간 서버에서")
         b = self.body_json() or {}
@@ -2984,6 +3000,7 @@ class H(BaseHTTPRequestHandler):
         import render_mermaid
         import shutil
         import subprocess
+        import tmpfiles
         stem = re.sub(r"[^\w가-힣-]+", "_", str(b.get("name") or "diagram"))[:30].strip("._") or "diagram"
         d = ASSET_ROOT / "assets" / "images"
         d.mkdir(parents=True, exist_ok=True)
@@ -2991,23 +3008,33 @@ class H(BaseHTTPRequestHandler):
         mmd = png.with_suffix(".mmd")
         cfg = d / "_mermaid-config.json"
         cfg.write_text(json.dumps(render_mermaid.CONFIG, ensure_ascii=False, indent=1), encoding="utf-8")
-        mmd.write_text(code + "\n", encoding="utf-8")
+        text = code + "\n"
         npx = shutil.which("npx.cmd" if os.name == "nt" else "npx") or shutil.which("npx")
         if not npx:
             return self.err(400, "mermaid 렌더에 Node(npx)가 필요하다 - Node.js 를 설치한다")
-        try:
-            r = subprocess.run([npx, "-y", "@mermaid-js/mermaid-cli", "-i", str(mmd), "-o", str(png), "-s", "2", "-b", "white", "-c", str(cfg)],
-                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, cwd=str(ASSET_ROOT))
-        except subprocess.TimeoutExpired:
-            return self.err(504, "mermaid 렌더가 180초 안에 끝나지 않았다(처음 한 번은 mermaid-cli 내려받기)")
-        if r.returncode != 0 or not png.exists():
-            msg = (r.stderr or r.stdout or "").strip().splitlines()
-            return self.err(400, "mermaid 렌더 실패: " + " / ".join(msg[-4:])[:600])
-        head = png.read_bytes()[:24]
+        with tmpfiles.temp_dir("mermaid") as t:
+            tin, tout = t / mmd.name, t / png.name
+            tin.write_text(text, encoding="utf-8")
+            try:
+                r = subprocess.run([npx, "-y", "@mermaid-js/mermaid-cli", "-i", str(tin), "-o", str(tout), "-s", "2", "-b", "white", "-c", str(cfg)],
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, cwd=str(ASSET_ROOT))
+            except subprocess.TimeoutExpired:
+                return self.err(504, "mermaid 렌더가 180초 안에 끝나지 않았다(처음 한 번은 mermaid-cli 내려받기)")
+            if r.returncode != 0 or not tout.exists():
+                msg = (r.stderr or r.stdout or "").strip().splitlines()
+                return self.err(400, "mermaid 렌더 실패: " + " / ".join(msg[-4:])[:600])
+            data = tout.read_bytes()
+        same = same_bytes.same_bytes_path(d, data, ".png", accept=lambda c: mermaid_pair_same(c, text))  # 같은 그림 + 같은 코드면 그 파일(0.26.74)
+        if same is not None:
+            png, mmd = same, same.with_suffix(".mmd")
+        else:
+            png.write_bytes(data)
+            mmd.write_text(text, encoding="utf-8")
+        head = data[:24]
         w = h = None
         if head[:8] == b"\x89PNG\r\n\x1a\n":
             w, h = int.from_bytes(head[16:20], "big") // 2, int.from_bytes(head[20:24], "big") // 2  # -s 2 로 그렸으니 CSS px 는 절반
-        self._event = f"mermaid:{png.name}"
+        self._event = f"mermaid:{png.name}" + (":same" if same is not None else "")
         self.send_json({"ok": True, "src": png.resolve().relative_to(ASSET_ROOT.resolve()).as_posix(), "mmd": mmd.name, "w": w, "h": h})
 
     def api_post_clip_png(self, _, q):
@@ -3237,12 +3264,14 @@ class H(BaseHTTPRequestHandler):
             if m and m in r["media"]:
                 if m not in saved:
                     d.mkdir(parents=True, exist_ok=True)
-                    p = d / f"{stamp}-clip-{len(saved) + 1}{Path(m).suffix}"
-                    n = 1
-                    while p.exists():
-                        n += 1
-                        p = d / f"{stamp}-clip-{len(saved) + 1}-{n}{Path(m).suffix}"
-                    p.write_bytes(r["media"][m])
+                    p = same_bytes.same_bytes_path(d, r["media"][m], Path(m).suffix)  # 바이트가 같은 그림이 이미 있으면 그 파일(0.26.74)
+                    if p is None:
+                        p = d / f"{stamp}-clip-{len(saved) + 1}{Path(m).suffix}"
+                        n = 1
+                        while p.exists():
+                            n += 1
+                            p = d / f"{stamp}-clip-{len(saved) + 1}-{n}{Path(m).suffix}"
+                        p.write_bytes(r["media"][m])
                     saved[m] = p.resolve().relative_to(ASSET_ROOT.resolve()).as_posix()
                     srcs.append(saved[m])
                 el["src"] = saved[m]
@@ -3385,12 +3414,14 @@ class H(BaseHTTPRequestHandler):
                 continue
             data, ext = got
             d.mkdir(parents=True, exist_ok=True)
-            p = d / f"{stamp}-word-{len(out) + 1}{ext}"
-            n = 1
-            while p.exists():
-                n += 1
-                p = d / f"{stamp}-word-{len(out) + 1}-{n}{ext}"
-            p.write_bytes(data)
+            p = same_bytes.same_bytes_path(d, data, ext)  # 바이트가 같은 그림이 이미 있으면 그 파일(0.26.74)
+            if p is None:
+                p = d / f"{stamp}-word-{len(out) + 1}{ext}"
+                n = 1
+                while p.exists():
+                    n += 1
+                    p = d / f"{stamp}-word-{len(out) + 1}-{n}{ext}"
+                p.write_bytes(data)
             out[u] = p.resolve().relative_to(ASSET_ROOT.resolve()).as_posix()
         self._event = f"clip-file:{len(out)}"
         return self.send_json({"ok": True, "srcs": out})
@@ -3417,13 +3448,17 @@ class H(BaseHTTPRequestHandler):
         stem = re.sub(r"[^\w가-힣.-]+", "_", Path(name).stem)[:40].strip("._") or "image"
         d = ASSET_ROOT / "assets" / "images"
         d.mkdir(parents=True, exist_ok=True)
-        p = d / f"{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}-{stem}{ext}"
-        n = 1
-        while p.exists():
-            n += 1
-            p = d / f"{p.stem.rsplit('-', 1)[0] if n > 2 else p.stem}-{n}{ext}"
-        p.write_bytes(data)
-        self._event = f"image:{p.name}"
+        same = same_bytes.same_bytes_path(d, data, ext)  # 바이트가 같은 그림이 이미 있으면 새로 쓰지 않고 그 경로(0.26.74 - 같은 그림을 여러 번 넣어도 파일 하나)
+        if same is not None:
+            p = same
+        else:
+            p = d / f"{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}-{stem}{ext}"
+            n = 1
+            while p.exists():
+                n += 1
+                p = d / f"{p.stem.rsplit('-', 1)[0] if n > 2 else p.stem}-{n}{ext}"
+            p.write_bytes(data)
+        self._event = f"image:{p.name}" + (":same" if same is not None else "")
         self.send_json({"ok": True, "src": p.resolve().relative_to(ASSET_ROOT.resolve()).as_posix(), "name": p.name, "size": len(data)})
 
     def api_post_attach(self, i, q):
