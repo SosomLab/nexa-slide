@@ -1080,12 +1080,18 @@ class Reader:
         o.update(shape_style.fx_of_pic(el, w * 96 / 25.4, h * 96 / 25.4))  # 효과(모양 · 부드러운 가장자리 · 빛 - 0.26.63) · 톤(a:blip 의 a:grayscl · a:lum · a:duotone) - 크기 = 내보내기와 같은 개체 mm → px(96dpi)
         # 테두리(pic:spPr 의 a:ln → border {c, w pt, dash} - 0.26.66 · 내보내기 shape_style.line_xml 의 역 · 시트 XLSX 그림과 같은 함수).
         #   테마 색은 문서 테마 표(self.scheme - 0.26.67)로 푼다 · 색 변형(lumMod 등)이 붙은 테마 색 · 테마가 없는 테마 색 · 그라데이션 선은 옮기지 않고 센다(lost pic_border)
-        miss = []
-        bd = shape_style.border_from_ln(el.find(f".//{PIC}spPr/{A}ln"), self.scheme, miss)
-        if bd:
-            o["border"] = bd
-        elif miss:
-            self._lose("pic_border")
+        #   액자(0.26.73) - 내보내기가 액자에 쓰는 꼴(흰 실선 + 액자 기본 그림자)과 정확히 같으면 테두리 · 그림자 대신 effect frame(shape_style.frame_from)
+        fr = shape_style.frame_from(el.find(f".//{PIC}spPr")) if "effect" not in o else None
+        if fr:
+            o.pop("shadow", None)
+            o.update(fr)
+        else:
+            miss = []
+            bd = shape_style.border_from_ln(el.find(f".//{PIC}spPr/{A}ln"), self.scheme, miss)
+            if bd:
+                o["border"] = bd
+            elif miss:
+                self._lose("pic_border")
         if ph is not None and ph.get("relativeFrom") in ("margin", "column") and not para:
             self._warn("일부 그림은 여백 기준 자리라 조금 어긋날 수 있다")
         dp = an.find(WP + "docPr") if node is None else node.find(f"{PIC}nvPicPr/{PIC}cNvPr")  # 묶음 자식은 pic:cNvPr(0.26.70)

@@ -44,6 +44,7 @@
 """
 import math
 import re
+from xml.etree import ElementTree as _ET
 
 MAX_STOPS = 8
 # 선 모양(dash) - 0.26.62 부터 슬라이드 common.LINE_DASHES 와 같은 9가지(nexa-shape.js DASH_PAT · 시험이 common 과 대조). dash · dot 은 옛 값 그대로(DrawingML dash · sysDot)
@@ -381,6 +382,56 @@ def pic_fx_xml(o, rgb):
     return line + effects_xml(shadow, o.get("effect"), o.get("effectLevel"), o.get("effectColor"))
 
 
+# 액자 기본 그림자의 a:effectLst 요소(frame_from 이 대조한다 - pic_fx_xml 이 액자에 쓰는 글 그대로)
+_FRAME_SHADOW_EL = _ET.fromstring(f'<a:effectLst xmlns:a="{_A[1:-1]}"{shadow_xml(FRAME_SHADOW)[len("<a:effectLst"):]}')
+
+
+def _same_el(a, b):
+    """두 XML 요소가 이름 · 속성 · 자식(차례대로) · 글까지 같은가(ElementTree · lxml 어느 쪽이든 - frame_from 의 그림자 대조)"""
+    if a.tag != b.tag or dict(a.attrib) != dict(b.attrib) or (a.text or "").strip() != (b.text or "").strip() or len(a) != len(b):
+        return False
+    return all(_same_el(x, y) for x, y in zip(a, b))
+
+
+def frame_from(sp_pr):
+    """가져오기 - 그림 spPr 요소(DOCX pic:spPr · XLSX xdr:spPr · PPTX p:spPr - ElementTree · lxml) → 액자 필드 {effect "frame", effectLevel?, frameColor?, frameWidth?} 또는 None
+    (0.26.73 - pic_fx_xml 의 액자 몫 · export_pptx.apply_effect frame 의 역). 우리 내보내기가 액자에 쓰는 꼴과 정확히 같을 때만 액자로 본다:
+    a:prstGeom 없음 또는 rect · a:ln = 속성 w 하나 · 자식 a:solidFill 하나 · 그 안 a:srgbClr 하나(6자리 · 자식 없음 = 불투명) ·
+    굵기 = int(fw × 0.75 × 12700) EMU 가 되는 fw px(소수 둘째 자리까지 · 0 < fw ≤ 40 - check_effect 범위) ·
+    a:effectLst = 자식 a:outerShdw 하나 = shadow_xml(FRAME_SHADOW) 와 속성 · 색 · 투명도까지 같다(액자 기본 그림자 - 자기 그림자를 준 액자는 테두리 + 그림자로 읽힌다).
+    fw 가 수준 px(EFFECT_PX frame 3 · 6 · 10)면 effectLevel(6 = 기본 - 키 없음) · 아니면 frameWidth · 색이 흰색(FRAME_DEF)이면 frameColor 없음.
+    하나라도 다르면 None(부르는 쪽이 전처럼 테두리 · 그림자로 읽는다). 흰 실선 테두리 + 같은 그림자를 따로 준 그림도 같은 XML 이라 액자로 읽힌다(화면이 같다)"""
+    if sp_pr is None:
+        return None
+    geom = sp_pr.find(f"{_A}prstGeom")
+    if geom is not None and geom.get("prst") != "rect":
+        return None
+    ln, eff = sp_pr.find(f"{_A}ln"), sp_pr.find(f"{_A}effectLst")
+    if ln is None or eff is None or set(ln.attrib) != {"w"} or not (ln.get("w") or "").isdigit() or len(ln) != 1 or ln[0].tag != f"{_A}solidFill":
+        return None
+    fill = ln[0]
+    if len(fill) != 1 or fill[0].tag != f"{_A}srgbClr" or len(fill[0]) or set(fill[0].attrib) != {"val"} or not re.fullmatch(r"[0-9A-Fa-f]{6}", fill[0].get("val") or ""):
+        return None
+    want = _FRAME_SHADOW_EL[0]
+    if len(eff) != 1 or eff.attrib or not _same_el(eff[0], want):
+        return None
+    emu = int(ln.get("w"))
+    fw = round(emu / _EMU_PX, 2)
+    fw = int(fw) if fw == int(fw) else fw
+    if not 0 < fw <= 40 or int(float(fw) * 0.75 * 12700) != emu:  # frame_line → line_xml 의 굵기 수식 그대로 되짚어 같은 EMU 일 때만
+        return None
+    out = {"effect": "frame"}
+    lv = next((i + 1 for i, px in enumerate(EFFECT_PX["frame"]) if fw == px), None)
+    if lv is None:
+        out["frameWidth"] = fw
+    elif lv != 2:
+        out["effectLevel"] = lv
+    c = "#" + fill[0].get("val").upper()
+    if c != FRAME_DEF:
+        out["frameColor"] = c
+    return out
+
+
 def shape_fx_xml(o):
     """도형 spPr 의 a:effectLst 글 - 그림자 + 도형 효과(glow · softEdge · 슬라이드 도형과 같은 값) · 효과가 없으면 shadow_xml 과 같은 글"""
     e = o.get("effect")
@@ -405,7 +456,7 @@ def glow_of(node):
 def fx_of_pic(node, w_px, h_px):
     """가져오기 - 그림 하나의 XML 요소 → 효과 · 톤 필드 dict(effect · effectLevel · effectColor · tone - 없는 것은 키 없음).
     effect_of_pic(모양 · 부드러운 가장자리)을 먼저 보고 아니면 빛(glow_of - 색이 GLOW_DEF 면 적지 않는다) · 톤은 a:blip(tone_from_blip).
-    액자는 되읽지 않는다(테두리 + 그림자로 읽힌다 - 페이지 DOCX(import_docx) · 시트 XLSX(sheet_import._pic_props) 공용"""
+    액자는 여기서 보지 않는다(부르는 쪽이 효과가 없을 때 spPr 로 frame_from 을 부른다 - 0.26.73) - 페이지 DOCX(import_docx) · 시트 XLSX(sheet_import._pic_props) 공용"""
     out = {}
     eff = effect_of_pic(node, w_px, h_px)
     if eff:
