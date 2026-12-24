@@ -731,7 +731,15 @@ eq("i18n - 새 글이 영어 사전에(빠진 것 없음)", miss, []);
     [true, ["none", ...S.DASH_LIST.map((x) => x[0])], ["lgDashDot"], ["none"], ["dot"], false]);
   eq("dashRow - key · group 없이는 전과 같은 글(data-ns=\"dash\" · aria 선 모양)", [/data-ns="dash"/.test(S.dashRow({ shape: "rect" })), /aria-label="선 모양"/.test(S.dashRow({ shape: "rect" })), /bdash/.test(S.dashRow({ shape: "rect" }))], [true, true, false]);
   const m = S.menu({ type: "image", w: 10, h: 10, border: { w: 1, dash: "lgDash" } }, { title: "그림", kind: "image" }).filter((x) => x && /^테두리/.test(x.label || ""));
-  eq("메뉴 - 테두리 네 항목 그대로(없음 · 실선 · 긴 점선 · 점선) · 새 값이면 켜진 것 없음", [m.map((x) => x.label), m.filter((x) => x.on).length], [["테두리 없음", "테두리 실선", "테두리 긴 점선", "테두리 점선"], 0]);
+  eq("메뉴 - 테두리 9항목(0.26.67 - 속성 칸 단추와 같은 값 · 낱말 = '테두리 ' + 풍선말) · 켜짐 lgDash 하나", [m.map((x) => x.label), m.filter((x) => x.on).map((x) => x.label)], [["테두리 없음", "테두리 실선", "테두리 파선", "테두리 점선", "테두리 짧은 파선", "테두리 파선-점선", "테두리 긴 파선", "테두리 긴 파선-점선", "테두리 긴 파선-점선-점선"], ["테두리 긴 파선"]]);
+  const mv = []; for (const x of m) S.menu({ type: "image", w: 10, h: 10 }, { title: "그림", kind: "image", set: (fn) => { mv.push(fn({ type: "image", w: 10, h: 10 })); } }).find((y) => y && y.label === x.label).act();
+  eq("메뉴 - 항목 act = 속성 칸과 같은 bdash 값(없음 → border 없음 · 실선 → dash 키 없음 · 나머지 = DASH_LIST 이름)", mv.map((y) => (y.border ? y.border.dash || "solid" : "none")), ["none", ...S.DASH_LIST.map((x) => x[0])]);
+  const ms = S.menu({ type: "image", w: 10, h: 10, border: { w: 1, dash: "sysDot" } }, { title: "그림", kind: "image" }).filter((x) => x && /^테두리/.test(x.label || ""));
+  eq("메뉴 - sysDot 은 점선이 켜진다(dashRow 와 같다) · 항목 앞 그림 = dashIcon", [ms.filter((x) => x.on).map((x) => x.label), m.every((x, i) => x.svg === S.dashIcon(["none", ...S.DASH_LIST.map((y) => y[0])][i]))], [["테두리 점선"], true]);
+  const titles = [...S.rows({ type: "image", border: { w: 1 } }, { kind: "image", only: ["border"] }).matchAll(/data-ns="bdash" data-v="[^"]+" class="[^"]*" title="([^"]+)"/g)].map((x) => "테두리 " + x[1]);
+  eq("메뉴 낱말 = 속성 칸 단추 title 앞에 '테두리 '(새 낱말 없음)", titles, m.map((x) => x.label));
+  const en0 = read("i18n/en.js");
+  eq("i18n - 메뉴 9항목 모두 사전에(영어) · 쓰지 않는 '테두리 긴 점선' 없음", [m.filter((x) => !en0.includes(`"${x.label}": "`)).map((x) => x.label), en0.includes('"테두리 긴 점선"')], [[], false]);
   const en = read("i18n/en.js");
   eq("i18n - 테두리 모양 사전", en.includes('"테두리 모양": "Border style"'), true);
 }

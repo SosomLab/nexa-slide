@@ -104,7 +104,7 @@
     // ---- 0.22.11 글 표기·도형 테두리 선·액자 색·숨김 슬라이드·구분(섹션)
     "표·차트는 묶을 수 없습니다 - PPTX 묶음에 넣지 못합니다": "Tables and charts cannot be grouped - PPTX groups cannot contain them",
     // ---- 그림 테두리(공용 칸 nexa-shape.js - 슬라이드 그림 속성 · 오른쪽 메뉴 · 색 창. 도형 선 칸과 같이 쓰는 문구 포함)
-    "테두리 없음": "No border", "테두리 실선": "Border solid", "테두리 긴 점선": "Border dashed", "테두리 점선": "Border dotted", "테두리 굵기": "Border width", "테두리 투명도(%)": "Border transparency (%)",
+    "테두리 없음": "No border", "테두리 실선": "Border solid", "테두리 점선": "Border dotted", "테두리 파선": "Border dashed", "테두리 짧은 파선": "Border short dash", "테두리 파선-점선": "Border dash-dot", "테두리 긴 파선": "Border long dash", "테두리 긴 파선-점선": "Border long dash-dot", "테두리 긴 파선-점선-점선": "Border long dash-dot-dot", "테두리 굵기": "Border width", "테두리 투명도(%)": "Border transparency (%)",
     "굵기(pt)": "Width (pt)", "긴 점선": "Dashed (long)", "가늘게": "Thin", "검정": "Black", "회색": "Gray", "지금 색": "Current color", "색…": "Color…", "검정(기본)": "Black (default)",
     "다른 색 고르기(표준 색 · 직접 고르기)": "Pick another color (standard colors · custom)",
     // ---- 그림자 값 칸(공용 칸 nexa-shape.js - 슬라이드 도형 · 글 상자 · 그림 속성)
