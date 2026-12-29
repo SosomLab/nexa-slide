@@ -5,7 +5,7 @@
      NexaReqStage.engineSession(s, n)    허브 /api/engine 의 session 과 처리 중 건수 → ctx.session
      NexaReqStage.startTicker()          문서에 1초 타이머 하나 - [data-since] 의 글만 고친다(여러 번 불러도 하나)
    ctx = {now(ms), kind: "A"(서버 작업 요청) | "B"(편집기 요청), session: {connected, kind, state, busy}} - session 을 모르면 비운다("세션 없음"이라고 쓰지 않는다)
-   항목의 칸(시각 = created 와 같은 ISO): created · updated · sentAt(B) · deliveredAt · deliveredTo{kind,label} · startedAt · doneAt · live{text,step,total,t} · history(A) · awaiting(A).
+   항목의 칸(시각 = created 와 같은 ISO): created · updated · sentAt(B) · deliveredAt · deliveredTo{kind,label} · startedAt · doneAt · reopenedAt(다시 연 때) · askedAt(B - 세션이 되물은 때) · live{text,step,total,t} · history(A) · awaiting(A).
      옛 항목에는 새 칸이 없다 - A 는 history 에서 되살리고, B 는 created · updated · status 로 아는 것만 그린다(모르는 시각은 비운다). */
 (function (root) {
   "use strict";
@@ -45,10 +45,12 @@
     const x = item || {}, c = ctx || {}, now = c.now == null ? Date.now() : c.now, s = c.session || null, A = c.kind === "A";
     const status = x.status || "open", h = A ? fromHistory(x) : {};
     const over = END.includes(status), working = status === "working";
-    // 답을 기다리는가 - A 는 awaiting, B 는 카드가 답을 질문으로 보는 기준(끝나지 않은 요청의 reply). 전달 뒤에 적힌 답만(다시 전달된 옛 답은 아니다)
-    const asked = status === "open" && (A ? !!x.awaiting : !!x.reply && (!x.deliveredAt || (ms(x.updated) || 0) > ms(x.deliveredAt)));
+    // 답을 기다리는가 - A 는 awaiting, B 는 askedAt. 새 칸(askedAt · reopenedAt · sentAt)이 하나도 없는 옛 B 항목만 끝나지 않은 요청의 답을 질문으로 짐작한다(전달 뒤에 적힌 답만)
+    const old = !x.askedAt && !x.reopenedAt && !x.sentAt;
+    const asked = status === "open" && (A ? !!x.awaiting : !!x.askedAt || (old && !!x.reply && (!x.deliveredAt || (ms(x.updated) || 0) > ms(x.deliveredAt))));
     // 단계별 시각
-    const received = status === "draft" ? null : A ? h.received || x.created : x.sentAt || x.created;
+    // 접수 = 만든 때 · 보낸 때 · 다시 연 때 가운데 가장 늦은 것 - 다시 연 요청의 구간과 총 소요는 이번 차례만
+    const received = status === "draft" ? null : [x.created, A ? h.received : x.sentAt, x.reopenedAt].reduce((a, t) => (ms(t) !== null && (ms(a) === null || ms(t) > ms(a)) ? t : a), null);
     const delivered = x.deliveredAt || null;
     let started = null, ended = null;
     if (working || over || asked) started = x.startedAt || h.working || (working ? x.updated : null) || null;

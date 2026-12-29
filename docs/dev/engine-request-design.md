@@ -58,6 +58,8 @@
 접수(`created`) → 전달(`deliveredAt`·`deliveredTo {kind: manual|web, label}`) → 착수(`startedAt`) → 진행(`live`) → 완료(`doneAt`). 공용 규칙은 `studio/reqlive.py`(작업 공간 요청과 같이 쓴다).
 
 - `startedAt`·`doneAt` 은 `update()` 가 전이 때 찍고, 다시 `open` 이 되면 네 필드를 지운다(이전 값은 `history`).
+- `reopenedAt` = 끝난 요청(`done`·`rejected`)을 사람이 다시 연 때 - 지우지 않고 다음에 다시 열 때 덮어쓴다. 세션의 되물음은 기존 `awaiting` 그대로다(작업 공간 요청은 `askedAt`).
+- 첫 전달 시각을 지킨다: 감시를 다시 걸어 열린 요청이 또 나가도 `deliveredAt` 은 그대로, 받은 세션이 바뀌면 `deliveredTo` 만 고친다(값이 같으면 큐 파일을 쓰지 않는다).
 - 전달 표시는 `mark()`/`mark_delivered()` 로만 쓴다 - `updated`·`history`·`awaiting` 을 건드리지 않는다. `update()` 를 쓰면 `updated` 가 바뀌어 수동 감시가 같은 요청을 다시 내보내고,
   `awaiting` 이 지워져 세션이 되돌린 요청이 다시 돈다. 웹 엔진 세션은 큐가 꺼내면서 바로 `working` 이 되므로 `deliveredAt` = `startedAt`.
 - 진행 메모: `engine_request.py progress <id> "2/3 · 검사 중" [--step n --total N]` → `hub/engine/.studio/live.json`(큐 파일은 그대로). `open`·`working` 에만 적히고, 끝나거나 되돌리면 지워진다.

@@ -78,12 +78,21 @@ def engine(env):
     check("A done → doneAt · startedAt 남음 · live 지워짐", x["doneAt"] == x["history"][-1]["t"] and x["startedAt"] == OLD and not reqlive.read(q.LIVE), x)
     check("A 끝난 요청의 진행은 거부", raises(q.progress, a, "늦은 메모"))
     x = q.update(a, status="open", by="t")
+    check("A done → open(사람) → reopenedAt", x.get("reopenedAt") == x["history"][-1]["t"], x)
     check("A 다시 open → 단계 시각 모두 지움 · history 는 남음", not [k for k in reqlive.STAGE_FIELDS if k in x] and [h["status"] for h in x["history"]] == ["open", "working", "done", "open"], x)
     x = q.update(a, status="working", by="t")
     check("A 재작업 → 새 startedAt", x["startedAt"] != OLD, x)
     q.progress(a, "하나")
     q.update(a, status="open", by="engine-session")
+    poke(a, reopenedAt=OLD)
     q.mark_delivered([a], "manual", "s")
+    poke(a, deliveredAt=OLD)
+    v0 = q.QUEUE.stat().st_mtime_ns
+    q.mark_delivered([a], "manual", "s")
+    check("A 같은 세션에 다시 전달 - 첫 시각 그대로 · 큐 파일을 안 씀", q.get(a)["deliveredAt"] == OLD and q.QUEUE.stat().st_mtime_ns == v0, q.get(a))
+    q.mark_delivered([a], "manual", "s2")
+    check("A 다른 세션에 다시 전달 - 첫 시각 그대로 · deliveredTo 만", q.get(a)["deliveredAt"] == OLD and q.get(a)["deliveredTo"]["label"] == "s2", q.get(a))
+    check("A 세션이 working → open 으로 되돌림은 다시 열기가 아니다", q.get(a)["reopenedAt"] == OLD, q.get(a))
     check("A 세션이 되돌린 요청(awaiting) - 전달 표시 뒤에도 awaiting 유지 · live 지워짐", q.get(a).get("awaiting") is True and not reqlive.read(q.LIVE), q.get(a))
 
     # 웹 엔진 세션 - 큐가 꺼내며 working 으로 바꾼 뒤 전달 표시
@@ -209,6 +218,13 @@ def workspace(ws, env):
         check("B 전달(서버 길) - deliveredAt · deliveredTo · status open · updated 그대로", len(sent) == 1 and c[a].get("deliveredAt") and c[a]["deliveredTo"] == {"kind": "manual", "label": "터미널"}
               and c[a]["status"] == "open" and c[a]["updated"] == OLD and c[b].get("deliveredAt"), c)
         check("B 전달 뒤 지문 불변 · 감시가 다시 내보내지 않음", keys == [rc.request_key(r) for r in rc.open_requests()] and [track.poll()[0] for _ in range(3)] == [None] * 3)
+        poke(a, deliveredAt=OLD)
+        v0 = server.ver(rq)
+        rs.mark_delivered([r for r in batch if r["id"] == a], "manual", "터미널")
+        check("B 같은 세션에 다시 전달 - 첫 시각 그대로 · 요청 파일 판 그대로", cur()[a]["deliveredAt"] == OLD and server.ver(rq) == v0)
+        rs.mark_delivered([r for r in batch if r["id"] == a], "web", "web:claude")
+        check("B 다른 세션에 다시 전달 - 첫 시각 그대로 · deliveredTo 만", cur()[a]["deliveredAt"] == OLD and cur()[a]["deliveredTo"]["kind"] == "web", cur()[a])
+        poke(a, deliveredAt="2026-02-02T00:00:00")
         text0 = rq.read_text(encoding="utf-8")
         rs.post = lambda *x, **k: (_ for _ in ()).throw(OSError("옛 서버"))
         rs.mark_delivered(batch, "web", "web:claude")
@@ -245,11 +261,43 @@ def workspace(ws, env):
     s0 = c["sentAt"]
     post({"action": "update", "id": a, "status": "open"})
     c = cur()[a]
+    check("B 사용자가 done → open → reopenedAt · askedAt 없음", c.get("reopenedAt") and "askedAt" not in c, c)
+    post({"action": "update", "id": a, "status": "done"})
+    check("B 다시 done 이어도 reopenedAt 남음", cur()[a].get("reopenedAt") == c["reopenedAt"])
+    poke(a, reopenedAt=OLD)
+    post({"action": "update", "id": a, "status": "open"})
+    c = cur()[a]
+    check("B 또 다시 열면 reopenedAt 새 값", c["reopenedAt"] != OLD, c)
     check("B 다시 open → 단계 시각 지움 · sentAt 은 남음", not [k for k in reqlive.STAGE_FIELDS if k in c] and c["sentAt"] == s0, c)
     post({"action": "update", "id": b, "reply": "답만"})
     check("B 상태 없는 update → 전달 시각 그대로", cur()[b].get("deliveredAt"), cur()[b])
 
+    # 되물음 - 세션 도구가 답을 적어 open 으로(서버 길 = by session)
+    ask = {"action": "update", "id": b, "status": "open", "reply": "어느 표인가요?", "by": "session"}
+    post({**ask, "status": "working"})
+    post(ask)
+    c = cur()[b]
+    check("B 세션이 open + 답 → askedAt · reopenedAt 없음", c.get("askedAt") and "reopenedAt" not in c, c)
+    rs.stamp_delivered([c], [b], {"kind": "manual", "label": "x"})
+    check("B 다시 전달되어도 askedAt 은 남음(감시가 저절로 다시 내보낸다)", c.get("askedAt") and c.get("deliveredAt"))
+    post({**ask, "status": "working"})
+    check("B 착수 → askedAt 지움", "askedAt" not in cur()[b])
+    post(ask)
+    poke(b, sentAt=None)
+    items = list(cur().values())
+    next(r for r in items if r["id"] == b).pop("sentAt")
+    rq.write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
+    _, items = post({"action": "add", "text": "둘째 표요", "parent": b})
+    c = cur()[b]
+    check("B 후속 요청으로 답하면 원 요청의 askedAt 지움 · 옛 항목이면 sentAt = created", "askedAt" not in c and c["sentAt"] == c["created"] and c["status"] == "open", c)
+    post({"action": "delete", "id": items[-1]["id"]})
+    post(ask)
+    post({"action": "update", "id": b, "status": "open"})
+    check("B 사용자가 다시 보내면(open) askedAt 지움 · 끝난 적이 없으니 reopenedAt 없음", "askedAt" not in cur()[b] and "reopenedAt" not in cur()[b], cur()[b])
+
     # request_status 파일 길(서버 없음)
+    code, o, e = tool(env, "request_status.py", "d1", b, "open", "--reply", "어느 쪽?")
+    check("B 파일 길 open --reply → askedAt", cur()[b].get("askedAt"), (o, e, cur()[b]))
     code, o, e = tool(env, "request_status.py", "d1", a, "working")
     check("B 파일 길 working → startedAt", "(파일)" in o and cur()[a].get("startedAt"), (o, e))
     tool(env, "request_status.py", "d1", a, "--progress", "하는 중")
@@ -263,6 +311,7 @@ def workspace(ws, env):
     un = p.reconcile([{"deck": "d1", "id": b}], None, 1, lambda *x, **k: None)
     c = cur()[b]
     check("B reconcile → open · 단계 시각 지움 · live 지워짐", un == [b] and c["status"] == "open" and not [k for k in reqlive.STAGE_FIELDS if k in c] and server.live_ver("d1") == "0", c)
+    check("B reconcile 의 방치 사유는 되물음이 아니다(askedAt 없음 · sentAt 있음)", "askedAt" not in c and c.get("sentAt"), c)
 
     # 감시 실물(파일 길) - 전달 표시 뒤 한 번만
     code, o, e = tool(env, "watch_requests.py", "--stream", "--quiet", "0.3", "--interval", "0.3", "--ttl", "4", "--label", "감시 B")
@@ -273,9 +322,10 @@ def workspace(ws, env):
 
     # 적용된 엔진 요청이 원 요청을 다시 연다(서버 꺼짐 - 파일 직접)
     import engine_requests as q
+    poke(a, reopenedAt=OLD)
     ok = q._origin_update(str(ws), "d1", a, {"status": "open", "engineNote": "n"})
     c = cur()[a]
-    check("엔진 요청 적용 → 원 요청 open · 단계 시각 지움", ok and c["status"] == "open" and "doneAt" not in c and "startedAt" not in c, c)
+    check("엔진 요청 적용 → 원 요청 open · 단계 시각 지움", ok and c["status"] == "open" and "doneAt" not in c and "startedAt" not in c and c["reopenedAt"] != OLD, c)
 
 
 def main():

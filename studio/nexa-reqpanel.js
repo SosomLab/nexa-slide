@@ -32,6 +32,7 @@
     function refreshSession() { if (!RQ) return; $("#reqHint").innerHTML = RQ.sessionHint(); RQ.refreshStages(); }
     function render() {
       if (!RQ || !ready()) return;
+      RQ.beforeRender();
       const recent = st.reqs.filter(RQ.recent), older = st.reqs.length - recent.length, list = o.filter ? recent.filter(o.filter.test) : recent;
       $("#reqFilter").innerHTML = (o.filter ? o.filter.html(recent) : `<span class="hint">최근 요청 ${recent.length}건</span>`)
         + `<span style="flex:1"></span><button class="chip sm" id="reqMore" title="이전 요청까지 모두 찾아보기(편집 화면 위에 뜹니다)">더보기${older ? ` · 이전 ${older}` : ""}</button>`;

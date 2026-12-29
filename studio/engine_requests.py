@@ -5,6 +5,7 @@ docs/dev/engine-request-design.md. 큐는 사용자 설정 폴더 hub/engine/req
 항목  {id, status, title, body, from: {kind: user|session|cli, ws, wsId, user, request, deck, slide}, evidence: [경로…], priority,
        created, updated, reply, branch, commit, test, appliedCommit, appliedAt, engineVersion, history: [{t, status, by}],
        deliveredAt?, deliveredTo?: {kind: manual|web, label}, startedAt?, doneAt?}  - 단계 시각(reqlive.py). 다시 open 이 되면 지운다(이전 값은 history)
+       reopenedAt?  - 끝난 요청을 사람이 다시 연 때(남는다). 세션의 되물음은 awaiting
 진행  처리 중 메모는 큐가 아니라 곁 파일 .studio/live.json(progress · reqlive.py)
 상태  triage(세션이 넣음 - 관리자 승인 대기) → open → working → done → applied · rejected
       사람·CLI 가 넣은 것은 바로 open. 개발 세션이 꺼내면 working, 끝내면 done(+reply·commit) 또는 rejected. 관리자가 병합·재시작 뒤 applied.
@@ -291,6 +292,8 @@ def update(rid, status=None, by=None, **fields):
             if status != x["status"]:
                 changed = status
                 reqlive.stamp_status(x, x["status"], status, now)  # startedAt · doneAt · 다시 열리면 단계 시각을 지움
+                if status == "open" and x["status"] in ("done", "rejected") and by != "engine-session":
+                    x["reopenedAt"] = now
                 x["status"] = status
                 x["history"].append({"t": now, "status": status, "by": by or "?"})
                 if status == "applied":
@@ -336,11 +339,15 @@ def mark(rid, **fields):
 
 
 def mark_delivered(ids, kind, label, at=None):
-    """감시·웹 세션이 요청을 세션에 넘긴 직후 - deliveredAt · deliveredTo(다시 넘기면 새 값). 표시는 부가 정보라 실패해도 예외를 내지 않는다(감시가 멈추지 않게)."""
+    """감시·웹 세션이 요청을 세션에 넘긴 직후 - deliveredAt · deliveredTo(이미 있으면 첫 시각을 두고 받은 세션만 - reqlive.set_delivered). 표시는 부가 정보라 실패해도 예외를 내지 않는다(감시가 멈추지 않게)."""
     ok = []
     for rid in ids:
         try:
-            mark(rid, deliveredAt=at or _now(), deliveredTo=reqlive.delivered_to(kind, label))
+            x = get(rid)
+            if not x:
+                raise ValueError(f"없는 요청: {rid}")
+            if reqlive.set_delivered(x, reqlive.delivered_to(kind, label), at):  # 값이 같으면 큐 파일을 쓰지 않는다
+                mark(rid, deliveredAt=x["deliveredAt"], deliveredTo=x["deliveredTo"])
             ok.append(rid)
         except (OSError, ValueError) as e:
             print(f"전달 표시 실패(계속) #{rid}: {e}", file=sys.stderr, flush=True)
@@ -382,6 +389,7 @@ def _origin_update(ws, deck, rid, fields):
             if r.get("id") == rid:
                 if fields.get("status"):  # 서버가 찍는 것과 같은 규칙(server.api_post_requests update)
                     reqlive.stamp_sent(r, r.get("status"), fields["status"])
+                    reqlive.stamp_open(r, r.get("status"), fields["status"])
                     reqlive.stamp_status(r, r.get("status"), fields["status"])
                 for k, v in fields.items():
                     if v is None:

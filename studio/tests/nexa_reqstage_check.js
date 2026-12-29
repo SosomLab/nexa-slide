@@ -55,6 +55,18 @@ eq("처리 중 · 오래 걸려도 진행 글이 새로우면 괜찮다", B({ st
 m = B({ status: "done", sentAt: at(-100), deliveredAt: at(-98), startedAt: at(-72), doneAt: at(0) });
 eq("완료 - 총 소요 · 구간 · 흐르지 않음", [m.headline, m.since, m.signal, states(m), deltas(m)], ["접수 → 완료 1분 40초", null, null, "done done done done", [null, 2, 26, 72]]);
 
+// ---- 다시 열기 · 되물음(새 칸)
+m = B({ status: "working", created: at(-9000), sentAt: at(-9000), reopenedAt: at(-50), deliveredAt: at(-40), startedAt: at(-30) });
+eq("다시 연 요청(B) - 구간은 다시 연 때부터", [m.steps[0].t, deltas(m)], [at(-50), [null, 10, 10, null]]);
+eq("다시 연 요청(B) - 총 소요도", B({ status: "done", created: at(-9000), sentAt: at(-9000), reopenedAt: at(-50), doneAt: at(0) }).headline, "접수 → 완료 50초");
+eq("다시 연 요청(A)", A({ status: "done", created: at(-9000), reopenedAt: at(-50), doneAt: at(0) }).headline, "접수 → 완료 50초");
+eq("접수 = 가장 늦은 값(다시 연 뒤 보낸 시각이 더 늦으면 그것)", B({ status: "done", created: at(-90), sentAt: at(-20), reopenedAt: at(-50), doneAt: at(0) }).headline, "접수 → 완료 20초");
+eq("다시 연 요청에 옛 답이 있어도 되물음이 아니다", B({ status: "open", reply: "끝냈습니다", reopenedAt: at(-4), updated: at(-4) }).headline, "전달 대기 4초");
+eq("되물음(askedAt) - 다시 전달된 뒤에도", [B({ status: "open", reply: "?", sentAt: at(-90), askedAt: at(-5), updated: at(-5) }).stage, B({ status: "open", reply: "?", sentAt: at(-90), askedAt: at(-5), updated: at(-5), deliveredAt: at(-1) }).stage], ["asked", "asked"]);
+eq("다시 연 적이 있는 요청의 되물음", B({ status: "open", reply: "?", reopenedAt: at(-50), askedAt: at(-5) }).stage, "asked");
+eq("새 항목의 답은 askedAt 이 없으면 되물음이 아니다(방치 사유 · 이미 답한 질문)", B({ status: "open", reply: "세션이 처리하지 못했습니다", sentAt: at(-90), updated: at(-5) }).stage, "received");
+eq("착수한 뒤에는 되물음이 아니다", B({ status: "working", askedAt: at(-5), startedAt: at(-2) }).stage, "working");
+
 // ---- 옛 항목(새 칸 없음)
 eq("옛 B 대기", B({ status: "open" }).headline, "전달 대기 1분 40초");
 m = B({ status: "working", updated: at(-30) });
@@ -151,6 +163,52 @@ load("wsession.js"); load("nexa-requests.js");
   const press = async (rs, id) => { posts.length = 0; const b = btn(rs, id); await RQ.click({ target: { closest: (q) => (q === "button, a" ? b : null) }, preventDefault() {} }); return posts.map((p) => p[0].split("/")[2]); };
   eq("[다시 열기] = 바꾸기 + 보내기 신호", await press("open", "r1"), ["requests", "flush"]);
   eq("[완료로 표시] 는 신호 없음", await press("done", "r2"), ["requests"]);
+
+  // ---- 진행 메모(live)만 바뀌면 목록만 다시 읽는다 · 늦게 온 옛 목록은 버린다
+  {
+    const calls = []; let list = [], renders = 0, ver = { requests: "1", live: "0" }, gate = null, fail = false;
+    const api2 = async (method, url) => {
+      const k = url.split("/")[2]; calls.push(`${method} ${k}`);
+      if (k === "version") return { ok: true, data: { ...ver } };
+      const data = [{ id: "r1", status: "working", text: "글", mark: calls.length }];
+      if (k === "requests" && gate) await gate;
+      return k === "requests" ? { ok: !fail, data } : { ok: true, data: [] };
+    };
+    const Q = win.NexaRequests.create({ api: api2, toast() {}, esc, deckId: () => "d", getReqs: () => list, setReqs: (l) => { list = l; }, onChange: () => renders++, target: { key: () => "", current: () => "", label: () => "", num: () => 1, scope: "탭", goto() {} } });
+    const sync = async (v) => { calls.length = 0; renders = 0; await Q.sync(v); return [calls.slice(), renders]; };
+    await Q.load();
+    eq("판이 그대로 - 아무것도 읽지 않음", await sync({ requests: "1", live: "0" }), [[], 0]);
+    eq("옛 서버(live 없음) - 읽지 않음", await sync({ requests: "1" }), [[], 0]);
+    eq("live 만 바뀜 - 요청 목록만 · 카드를 다시 그리지 않음", await sync({ requests: "1", live: "a" }), [["GET requests"], 0]);
+    fail = true; await sync({ requests: "1", live: "b" }); fail = false;
+    eq("읽기 실패 - 다음 확인 때 다시", (await sync({ requests: "1", live: "b" }))[0], ["GET requests"]);
+    ver = { requests: "2", live: "c" };
+    eq("요청 파일도 바뀜 - 통째로 한 번(live 를 또 읽지 않음)", [await sync({ ...ver }), await sync({ ...ver })], [[["GET version", "GET requests", "GET proposals"], 1], [[], 0]]);
+    let open; gate = new Promise((r) => { open = r; });
+    const slow = Q.sync({ requests: "2", live: "d" }); gate = null;
+    await Q.post({ action: "update", id: "r1", status: "done" }); const after = list; open(); await slow;
+    ok("그 사이 바꾼 목록을 늦게 온 옛 목록이 덮지 않는다", list === after, list);
+  }
+
+  // ---- 후속 입력칸 - 다시 그려도 글 · 포커스 · 커서가 남는다
+  {
+    const doc = win.document, body = {}; doc.body = body; doc.activeElement = body;
+    const area = (rid) => { const e = { id: "fuText", value: "", selectionStart: 0, selectionEnd: 0, selectionDirection: "none", scrollTop: 0, dataset: {}, addEventListener() {}, closest: (q) => (q === ".req" ? { dataset: { rid } } : null),
+      focus() { doc.activeElement = e; }, setSelectionRange(a, b, d) { e.selectionStart = a; e.selectionEnd = b; e.selectionDirection = d; } }; return e; };
+    let box = null, fresh = null, fails = false; doc.querySelector = (q) => (q === "#fuText" ? box : null);
+    const other = {}, LIST2 = [{ id: "r1", status: "open", text: "글" }];
+    const Q = win.NexaRequests.create({ api: async () => (fails ? { ok: false, status: 500 } : { ok: true, data: LIST2 }), toast() {}, esc, deckId: () => "d", getReqs: () => LIST2, setReqs() {}, onChange: () => draw(), target: { key: () => "", current: () => "", label: () => "", num: () => 1, scope: "탭", goto() {} } });
+    function draw() { Q.beforeRender(); if (doc.activeElement === box) doc.activeElement = body; fresh = Q.fu() ? area(Q.fu()) : null; box = fresh; Q.afterRender(); }
+    Q.setFu("r1"); ok("입력칸을 열면 포커스", doc.activeElement === box && box.value === "");
+    Object.assign(box, { value: "치던 글", selectionStart: 1, selectionEnd: 3, selectionDirection: "backward", scrollTop: 7 }); const before = box; draw();
+    eq("다시 그린 뒤 글 · 커서 · 스크롤 · 포커스", [box !== before, box.value, box.selectionStart, box.selectionEnd, box.selectionDirection, box.scrollTop, doc.activeElement === box], [true, "치던 글", 1, 3, "backward", 7, true]);
+    doc.activeElement = other; draw();
+    eq("다른 칸에서 치는 중이면 포커스를 빼앗지 않는다", [box.value, doc.activeElement === other], ["치던 글", true]);
+    fails = true; await Q.fuSend("r1"); eq("보내기 실패 - 글이 남는다", [Q.fu(), box.value], ["r1", "치던 글"]);
+    fails = false; await Q.fuSend("r1"); eq("보낸 뒤 닫힘", [Q.fu(), box], [null, null]);
+    Q.setFu("r1"); eq("다시 열면 빈 칸", [box.value, doc.activeElement === box], ["", true]);
+    box.value = "r1 글"; Q.setFu("r2"); eq("다른 요청의 칸을 열면 앞의 글을 옮기지 않는다", box.value, "");
+  }
 
   console.log(`\n${n - bad}/${n} 통과`);
   process.exit(bad ? 1 : 0);

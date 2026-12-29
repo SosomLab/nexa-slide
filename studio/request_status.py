@@ -69,6 +69,7 @@ def direct(path, rid, status, reply):
         if isinstance(q, dict) and q.get("id") == rid:
             if status:
                 reqlive.stamp_status(q, q.get("status"), status)  # 서버(POST update)와 같은 규칙
+                reqlive.stamp_open(q, q.get("status"), status, session=True, reply=reply)
                 q["status"] = status
             if reply is not None:
                 q["reply"] = reply
@@ -106,12 +107,11 @@ def mark_delivered(batch, kind, label):
 
 
 def stamp_delivered(items, ids, to):
-    """항목 목록에 전달 표시 - 아직 끝나지 않은(open · working) 것만. 찍은 수."""
+    """항목 목록에 전달 표시 - 아직 끝나지 않은(open · working) 것만. 바뀐 수(0 이면 파일을 쓰지 않는다)."""
     n, t = 0, reqlive.now()
     for q in items:
         if isinstance(q, dict) and q.get("id") in ids and q.get("status") in reqlive.ACTIVE:
-            q["deliveredAt"], q["deliveredTo"] = t, dict(to)
-            n += 1
+            n += reqlive.set_delivered(q, to, t)
     return n
 
 
@@ -180,7 +180,7 @@ def main():
             sys.exit(f"오류: 진행 메모를 쓰지 못했다: {e}")
         print(f"요청 {a.id} 진행: " + (f"{r['step']}/{r['total'] or '?'} · " if r["step"] is not None else "") + r["text"])
         return
-    payload = {"action": "update", "id": a.id}
+    payload = {"action": "update", "id": a.id, "by": "session"}  # by - 답을 적어 open 으로 두면 되물음(askedAt), 편집기의 [다시 열기]와 구분
     if a.status:
         payload["status"] = a.status
     if reply is not None:

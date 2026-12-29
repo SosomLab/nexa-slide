@@ -103,10 +103,12 @@ Word(.docx)·Excel(.xlsx/.xlsm)·PDF 첨부는 `nexa.py import_doc <파일>` —
 | 필드 | 언제 |
 |---|---|
 | `sentAt` | 초안 → 대기, 또는 처음부터 대기로 추가 |
-| `deliveredAt` · `deliveredTo {kind: manual\|web, label}` | 감시(수동)·웹 세션이 세션에 넘긴 직후. `status` 와 `updated` 는 그대로다(착수와 구분). 다시 넘기면 새 값 |
+| `deliveredAt` · `deliveredTo {kind: manual\|web, label}` | 감시(수동)·웹 세션이 세션에 넘긴 직후. `status` 와 `updated` 는 그대로다(착수와 구분). **첫 전달 시각을 지킨다** - 감시를 다시 걸어 같은 요청이 또 나가면 `deliveredTo` 만 바뀌고, 값이 같으면 파일을 쓰지 않는다 |
 | `startedAt` · `doneAt` | `working` · `done` 이 된 때 |
+| `reopenedAt` | 사용자가 `done` 을 다시 연 때([다시 열기]). 다음 완료 뒤에도 남고, 또 다시 열면 새 값 |
+| `askedAt` | 세션이 답을 적어 `open` 으로 둔 때(`request_status … open --reply "질문"`). 사용자가 후속 요청으로 답하거나 다시 보내거나, 착수·완료하면 지운다. 턴이 끝나도록 처리하지 못해 서버가 되돌린 것은 질문이 아니라 찍지 않는다 |
 
-다시 `open` 이 되면 `sentAt` 만 남기고 지운다. 이 필드들은 재전송 지문(`request_key`)에 들어가지 않는다.
+다시 `open` 이 되면 `deliveredAt`·`deliveredTo`·`startedAt`·`doneAt` 을 지운다. 화면의 접수 시각은 `created`·`sentAt`·`reopenedAt` 가운데 가장 늦은 것이다. 이 필드들은 재전송 지문(`request_key`)에 들어가지 않는다.
 
 처리 중 메모는 `python3 nexa.py request_status <deck> <요청 id> --progress "2/3 · 검사 중"`(또는 `--step 2 --total 3`)로 남긴다 - 200자 한 줄, 상태·답은 바뀌지 않는다.
 요청 파일이 아니라 `out/.studio/live.json` 에 쓰고, `done`·`open` 이 되면 지워진다. `GET /api/requests/<덱>` 의 항목에 `live {text, step, total, t, by}` 로 합쳐 나오고,

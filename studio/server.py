@@ -26,8 +26,9 @@ API
   GET  /api/reqdiff/<id>?request=<요청> 그 요청으로 AI 가 저장한 변경 - 시트면 바뀐 셀 {cells: [{tab, name, key, before, after}], count}.
                                      원장에서 그 요청의 첫 저장 직전 백업 ↔ 마지막 저장 직후(다음 원장 줄의 직전 백업 또는 지금 파일)를 비교한다
   POST /api/presence/<id>            {tab, where, editing, user?} → 함께 보는 사람(메모리, 15초) · {leave: true} 로 뺀다. 응답 {color, list}
-  GET  /api/requests/<id>            요청 메모 목록 - 단계 시각(sentAt · deliveredAt · deliveredTo · startedAt · doneAt)과 처리 중이면 live {text, step, total, t, by}
+  GET  /api/requests/<id>            요청 메모 목록 - 단계 시각(sentAt · deliveredAt · deliveredTo · startedAt · doneAt · reopenedAt · askedAt)과 처리 중이면 live {text, step, total, t, by}
   POST /api/requests/<id>            {"action": "add"|"update"|"delete"|"send"|"discard", ...} — add 는 status draft(초안)·region(영역)·attachments 가능
+                                     update 의 by: "session" = 세션 도구(request_status) - 답을 적어 open 으로 두면 되물음(askedAt), 아니면 [다시 열기](reopenedAt)
                                      {action: delivered, ids, to: {kind: manual|web, label}} - 감시·웹 세션이 넘긴 직후(로컬만). 시각은 늘 서버가 찍는다
   POST /api/attach/<id>              요청 첨부 올리기 {name, type, data(base64)} → {path, name, type, size, url} — out/attach/<덱>/ (그림·PDF·글·오피스, 12MB)
   GET  /api/history/<id>             저장 전 자동 백업 목록 · ?f=<파일> 이면 그 시점 덱 JSON
@@ -641,7 +642,7 @@ def activity():
     return {"watcher": w, "othersBusy": sum(1 for x in out if x is not w and x["state"] == "busy"), "sessions": len(out)}
 
 
-ENGINE_UI = ("index.html", "studio.js", "nexa-clip.js", "sheet.html", "sheet.js", "sheetnew.js", "sheetcalc.js", "nexa-numfmt.js", "sheetx.js", "sheetfnargs.js", "sheetpoint.js", "sheetfill.js", "sheetside.js", "nexa-side.js", "nexa-side.css", "nexa-shell.css", "nexa-color.js", "nexa-shape.js", "nexa-decktabs.js", "nexa-image.js", "nexa-export.js", "nexa-zoom.js", "nexa-dialog.js", "nexa-keys.js", "nexa-prefs.js", "nexa-cmd.js", "nexa-comments.js", "search.js", "lightbox.js", "vba.js", "vbaworker.js", "wsession.js", "nexa-requests.js", "nexa-reqpanel.js", "nexa-requests.css", "nexa-merge.js", "nexa-doc.js", "nexa-live.js", "nexa-shell.js", "nexa-text.js", "nexa-rich.js", "nexa-htmlgrid.js", "nexa-border.js", "nexa-format.js", "nexa-symbols.js", "nexa-objects.js", "nexa-table.js", "nexa-kinds.js", "nexa-newdoc.js", "page_templates.py", "page.html", "page.js", "page-render.js", "page-flow.js", "render.js", "menu.js", "fonts.css", "i18n.js", "i18n/en.js", "i18n/en.pages.js", "i18n/en.keys.js", "i18n/en.prefs.js", "i18n/en.cmd.js", "i18n/en.review.js")
+ENGINE_UI = ("index.html", "studio.js", "nexa-clip.js", "sheet.html", "sheet.js", "sheetnew.js", "sheetcalc.js", "nexa-numfmt.js", "sheetx.js", "sheetfnargs.js", "sheetpoint.js", "sheetfill.js", "sheetside.js", "nexa-side.js", "nexa-side.css", "nexa-shell.css", "nexa-color.js", "nexa-shape.js", "nexa-decktabs.js", "nexa-image.js", "nexa-export.js", "nexa-zoom.js", "nexa-dialog.js", "nexa-keys.js", "nexa-prefs.js", "nexa-cmd.js", "nexa-comments.js", "search.js", "lightbox.js", "vba.js", "vbaworker.js", "wsession.js", "nexa-requests.js", "nexa-reqpanel.js", "nexa-requests.css", "nexa-reqstage.js", "nexa-reqstage.css", "nexa-merge.js", "nexa-doc.js", "nexa-live.js", "nexa-shell.js", "nexa-text.js", "nexa-rich.js", "nexa-htmlgrid.js", "nexa-border.js", "nexa-format.js", "nexa-symbols.js", "nexa-objects.js", "nexa-table.js", "nexa-kinds.js", "nexa-newdoc.js", "page_templates.py", "page.html", "page.js", "page-render.js", "page-flow.js", "render.js", "menu.js", "fonts.css", "i18n.js", "i18n/en.js", "i18n/en.pages.js", "i18n/en.keys.js", "i18n/en.prefs.js", "i18n/en.cmd.js", "i18n/en.review.js")
 
 
 def hub_ui_stamp():
@@ -2927,6 +2928,7 @@ class H(BaseHTTPRequestHandler):
                     item["element"] = item.get("element") or els[0]
                 if par:  # 후속 요청 - 앞선 요청에 이어 묻는다. 대상(slide·element·region)은 따로 주지 않으면 물려받고, 원 요청은 그대로 둔다
                     item["parent"], item["thread"] = par["id"], par.get("thread") or par["id"]
+                    reqlive.settle_ask(par)  # 답했다 - 원 요청은 더 기다리지 않는다
                     for k in ("slide", "element", "region", "range"):
                         if item.get(k) is None and par.get(k) is not None:
                             item[k] = par[k]
@@ -2960,6 +2962,7 @@ class H(BaseHTTPRequestHandler):
                         if "status" in b:  # 단계 시각은 서버가 전이를 보고 찍는다(보낸 값은 받지 않는다)
                             reqlive.stamp_sent(r, r.get("status"), b["status"])
                             reqlive.stamp_status(r, r.get("status"), b["status"])
+                            reqlive.stamp_open(r, r.get("status"), b["status"], session=b.get("by") == "session", reply=b.get("reply"))
                             if b["status"] != "working":
                                 ended.append(r.get("id"))
                         for k in ("status", "reply", "text"):

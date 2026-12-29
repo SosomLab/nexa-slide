@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import procutil  # noqa: E402
 from filelock import FileLock  # noqa: E402
 
-STAGE_FIELDS = ("deliveredAt", "deliveredTo", "startedAt", "doneAt")  # 다시 열리면 지우는 것(sentAt 은 처음 보낸 때라 남는다)
+STAGE_FIELDS = ("deliveredAt", "deliveredTo", "startedAt", "doneAt")  # 다시 열리면 지우는 것(sentAt · reopenedAt 은 남는다)
 ACTIVE = ("open", "working")  # 진행 메모를 받고 보여 주는 상태
 MAX_TEXT = 200
 STEP_RX = re.compile(r"^\s*(\d{1,3})\s*/\s*(\d{1,3})(?:\s*[·:|–]\s*|\s+-\s+|\s*$)")  # "2/3 · 검사 중" - 구분자가 있어야 단계로 본다("12/25 회의록" 은 글)
@@ -50,6 +50,35 @@ def stamp_sent(rec, old, new, t=None):
     """작업 공간 요청만 - 초안(draft)이거나 새로 만든(None) 것이 대기(open)가 된 때."""
     if new == "open" and old in (None, "draft"):
         rec["sentAt"] = t or now()
+
+
+def stamp_open(rec, old, new, session=False, reply=None, t=None):
+    """작업 공간 요청만 - 다시 열기(reopenedAt)와 되물음(askedAt)을 가른다. status 를 준 갱신마다 부른다(old == new 여도).
+    세션이 답을 적어 open 으로 = 되물음 · 사람이 끝난 것을 open 으로 = 다시 열기(다음 완료 때도 남고, 또 다시 열면 새 값) · 그 밖의 갱신은 되물음을 끝낸다."""
+    t = t or now()
+    if new == "open" and session and str(reply or "").strip():
+        rec["askedAt"] = t
+        return
+    settle_ask(rec)
+    if new == "open" and old == "done" and not session:
+        rec["reopenedAt"] = t
+
+
+def settle_ask(rec):
+    """되물음이 끝났다(사용자가 답함 · 다시 보냄 · 착수 · 완료 · 방치되어 되돌림). sentAt 이 없는 옛 항목에는 created 로 채운다 -
+    화면이 새 칸이 없는 항목만 '답이 있으면 질문'으로 짐작하므로(nexa-reqstage.js), 답한 뒤에 다시 질문으로 보이지 않게."""
+    rec.pop("askedAt", None)
+    if rec.get("status") != "draft" and rec.get("created"):
+        rec.setdefault("sentAt", rec["created"])
+
+
+def set_delivered(rec, to, t=None):
+    """전달 표시 - 첫 전달 시각은 그대로 둔다(감시는 약 30분마다 다시 걸리며 열린 요청을 다시 내보낸다). 받은 세션이 바뀌었으면 deliveredTo 만. 바뀐 것이 있으면 True."""
+    if rec.get("deliveredAt") and rec.get("deliveredTo") == to:
+        return False
+    rec.setdefault("deliveredAt", t or now())
+    rec["deliveredTo"] = dict(to)
+    return True
 
 
 def delivered_to(kind, label):

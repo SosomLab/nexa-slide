@@ -231,6 +231,7 @@ class WorkspaceProfile:
             for q in rs:
                 if q.get("id") in ids and (q.get("status") == "working" or (q.get("status") == "open" and not (q.get("reply") or "").strip())):
                     reqlive.stamp_status(q, q.get("status"), "open")
+                    reqlive.settle_ask(q)  # 방치 사유는 질문이 아니다
                     q["status"], q["reply"] = "open", f"세션이 처리하지 못했습니다: {note}"
                     unhandled.append(q["id"])
                     changed = True
