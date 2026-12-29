@@ -43,6 +43,7 @@ TESTS = [  # (이름, 실행, 설명, claude 필요)
     ("e3", [sys.executable, "e3_manual_test.py"], "수동 엔진 세션(watch_engine_requests) 상태·거절", False),
     ("e4", [sys.executable, "e4_manual_stop_test.py"], "수동 세션 수명 - 파이프 닫힘·takeover·웹 끊기", False),
     ("share", [sys.executable, "share_test.py"], "보기 전용 공유 링크(/s/<토큰>/) - 만들기·열람(노트·숨김 장 없음)·허용 목록·비밀번호 잠금·회수·만료·로그에 토큰 없음", False),
+    ("reqstagelive", [sys.executable, "reqstage_live_test.py"], "요청 수명 주기 동작 - 실제 서버 · 감시 · 도구 · 화면: 후속 입력칸 보존 · 진행 메모 · 다시 열기(신호로 바로) · 되물음 · 감시 다시 걸기 · 세 편집기 단계 줄 · 영어 · 시작 페이지 · /engine 저절로 갱신", False),
     ("englist", [sys.executable, "englist_test.py"], "서버 작업 목록 - 카드 5건·검색 API·/engine 페이지", False),
     ("editor", [sys.executable, "editor_ui_test.py"], "편집기 UI - 그림·도형·차트·묶음·표·링크·그림자·삽입 패널·팔레트·발표자 보기(scenarios/*.json)", False),
     ("tidy", [sys.executable, "tidy_test.py"], "작업 공간 정리·보관(tidy.py) - 보고·옮김·되돌림·비움·zip, 요청 첨부 정리 API", False),
