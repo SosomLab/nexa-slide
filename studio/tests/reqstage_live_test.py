@@ -5,6 +5,7 @@ smoke.js 시나리오로 하지 않는 까닭: 화면을 연 채 밖에서 도�
   작업 공간(5667) ① 후속 입력칸의 글 · 커서 · 포커스가 밖의 상태 변경 뒤에도 남는다 ② 진행 메모 → 단계 줄만 바뀐다(카드 노드는 그대로)
     ③ [다시 열기] → reopenedAt · 전달 신호로 감시가 바로(조용함 3초 대기 없이) 내보낸다 · 소요는 다시 연 때부터 ④ 되물음 → 답을 기다리는 중 → 후속 요청을 보내면 사라진다
     ⑤ 감시를 끊고 다시 걸어도 deliveredAt 유지 · 다시 한 번만 내보냄 ⑦ 세 편집기 카드의 단계 줄 · 1초 타이머가 단계 줄 밖을 건드리지 않음 · 영어 · 콘솔 오류 없음
+    ⑧ 도구 신호(live.act)는 흐린 줄 · 세션이 적은 글이 먼저 ⑨ 엔진 요청으로 넘긴 것은 '엔진 반영 대기' ⑩ 글을 고치면 다시 전달 ⑪ 이어 남긴 요청은 한 묶음
   허브(격리 5799) ⑥ 시작 페이지 카드 · /engine 목록의 진행 글 · 막대 · 저절로 갱신 · 수동 세션 줄 '처리 중 n건'"""
 import datetime as dt
 import http.cookiejar
@@ -26,6 +27,7 @@ STUDIO = HERE.parent
 sys.path.insert(0, str(STUDIO))
 import tmpfiles  # noqa: E402
 import page_doc  # noqa: E402
+import reqlive  # noqa: E402
 import srvwait  # noqa: E402
 
 PORT, HUB_PORT, CDP_PORT = 5667, 5799, 9347
@@ -139,7 +141,7 @@ class Watch:
 # 카드 하나의 단계 줄 - {st: 단계, head, sub, bar, n, dots: [글], title}
 CARD = """const C = (rid) => { const c = document.querySelector(`#reqList .req[data-rid="${rid}"]`), s = c && c.querySelector(":scope > .nxst"); if (!s) return null;
   const t = (q) => { const e = s.querySelector(q); return e ? e.textContent : ""; };
-  return { st: [...s.classList].find((x) => x.startsWith("s-")), head: t(".nxst-now > b"), sub: t(".nxst-sub"), bar: s.querySelector(".nxst-bar > i") ? s.querySelector(".nxst-bar > i").style.width : "", n: t(".nxst-n"),
+  return { st: [...s.classList].find((x) => x.startsWith("s-")), head: t(".nxst-now > b"), sub: t(".nxst-sub"), bar: s.querySelector(".nxst-bar > i") ? s.querySelector(".nxst-bar > i").style.width : "", n: t(".nxst-n"), act: !!s.querySelector(".nxst-sub.act") && Number(getComputedStyle(s.querySelector(".nxst-sub.act")).opacity) < 1,
     dots: [...s.querySelectorAll(".nxst-p")].map((p) => p.classList[1] + ":" + p.querySelector("span").textContent) }; };"""
 
 DECKS = {
@@ -173,12 +175,17 @@ class Ws:
             (self.dir / "decks" / f"{k}.requests.json").write_text(json.dumps([
                 {**base, "id": "q_open" + TAIL[k], "status": "open", "text": "대기 요청"},
                 {**base, "id": "q_work" + TAIL[k], "status": "open", "text": "처리할 요청"},
+                {**base, "id": "q_eng" + TAIL[k], "status": "open", "text": "엔진 기능이 있어야 하는 요청", "engineRequest": 7},
                 {**base, "id": "q_done" + TAIL[k], "status": "done", "text": "끝난 요청", "reply": "했습니다", "updated": ago(3600), "deliveredAt": ago(7000), "deliveredTo": {"kind": "web", "label": "web:claude"},
                  "startedAt": ago(6900), "doneAt": ago(3600)}], ensure_ascii=False), encoding="utf-8")
 
     def reqs(self, deck="rldeck"):
         with urllib.request.urlopen(f"{B}/api/requests/{deck}", timeout=20) as r:
             return {x["id"]: x for x in json.loads(r.read())}
+
+    def post(self, body, deck="rldeck"):
+        with urllib.request.urlopen(urllib.request.Request(f"{B}/api/requests/{deck}", data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json", "Origin": B}), timeout=20) as r:
+            return json.loads(r.read())
 
     def rs(self, *a):
         """세션이 부르는 도구 - request_status.py"""
@@ -243,6 +250,41 @@ def slide_flow(ws, pg):
     check("②   완료되면 진행 글이 사라진다", c and not c["sub"] and not c["n"], c)
 
 
+def signals(ws, pg, w):
+    """3단계 - 도구 신호(live.act) · 엔진 반영 대기 · 글 고침 → 다시 전달 · 이어 남긴 요청은 한 묶음(감시가 떠 있는 동안)"""
+    def card(rid, cond):
+        return until(lambda: pg.ev(CARD + f"const c = C('{rid}'); return c && ({cond}) ? c : null;"), 8)[0]
+    ws.rs("rldeck", "q_work", "working")
+    reqlive.set_act(ws.dir / "out" / ".studio" / "live.json", ["rldeck/q_work"], "Bash", "node smoke.js a.json")  # 웹 세션(wsession.ActWriter)이 적는 것과 같은 길
+    c = card("q_work", "c.sub")
+    check("⑧ 도구 신호만 있으면 흐린 줄로 '도구 · 요약'", c and c["act"] and c["sub"] == "Bash · node smoke.js a.json", c or pg.ev(CARD + "return C('q_work');"))
+    ws.rs("rldeck", "q_work", "--progress", "1/2 · 표 고치는 중")
+    c = card("q_work", "c.n")
+    kept = (ws.reqs()["q_work"].get("live") or {}).get("act")
+    check("⑧   세션이 적은 글이 있으면 그것이 먼저(도구 신호는 남아 있다)", c and not c["act"] and c["sub"] == "표 고치는 중" and kept and kept["name"] == "Bash", {"card": c, "act": kept})
+
+    ws.rs("rldeck", "q_eng", "open", "--reply", "엔진 요청 #7 로 넘겼습니다")
+    c = card("q_eng", "c.st === 's-engine'")
+    check("⑨ 엔진 요청으로 넘긴 것은 '엔진 반영 대기 · 서버 작업 #7'(답을 기다리는 중이 아니다)", c and c["head"] == "엔진 반영 대기 · 서버 작업 #7", c or pg.ev(CARD + "return C('q_eng');"))
+
+    rid = ws.post({"action": "add", "slide": "s1", "text": "고칠 글"})[-1]["id"]
+    at, _ = until(lambda: ws.reqs()[rid].get("deliveredAt"), 12)
+    time.sleep(1.1)  # 시각은 초 단위
+    x = next(q for q in ws.post({"action": "update", "id": rid, "text": "고친 글"}) if q["id"] == rid)
+    check("⑩ 대기 중 요청의 글을 고치면 전달 표시가 지워진다", at and x["text"] == "고친 글" and not x.get("deliveredAt") and not x.get("deliveredTo"), {"at": at, "x": x})
+    at2, _ = until(lambda: ws.reqs()[rid].get("deliveredAt"), 12)
+    check("⑩   다시 전달되고 새 시각이 찍힌다(모두 두 번 내보냄)", at2 and at and at2 > at and len(w.sent(rid)) == 2, {"at": [at, at2], "sent": w.sent(rid)})
+
+    a = ws.post({"action": "add", "slide": "s1", "text": "이어 남긴 첫째"})[-1]["id"]
+    time.sleep(1)
+    b = ws.post({"action": "add", "slide": "s1", "text": "이어 남긴 둘째"})[-1]["id"]
+    t0 = time.time()
+    until(lambda: w.sent(b), 12, 0.1)
+    time.sleep(4)  # 따로 한 번 더 나가지 않는지
+    sa, sb = w.sent(a), w.sent(b)
+    check("⑪ 1초 간격으로 남긴 두 요청은 한 묶음(quiet)으로 한 번만", len(sa) == 1 and sa == sb and sa[0][1] == "quiet" and 2.5 < sa[0][0] - t0 < 7, {"a": sa, "b": sb, "t0": t0})
+
+
 def watch_flow(ws, pg):
     w = Watch("watch_requests.py", ws.env, ws.dir)
     try:
@@ -289,6 +331,7 @@ def watch_flow(ws, pg):
         kid = [q for q in x.values() if q.get("parent") == "q_open"]
         check("④   후속 요청을 보내면 사라짐 · askedAt 지움 · 입력칸 닫힘", c and "답을 기다리는" not in c["head"] and not x["q_open"].get("askedAt") and len(kid) == 1 and kid[0]["text"] == "왼쪽으로 해 주세요"
               and not pg.ev("return !!document.querySelector('#fuText');"), {"card": c, "kid": kid})
+        signals(ws, pg, w)
         errs = pg.errors()
         check("슬라이드 흐름 전체 - 콘솔 오류 없음", not errs, errs)
 
