@@ -18,7 +18,8 @@
 - **한계**: 이미 만든 작업 공간의 명령 파일은 바뀌지 않는다(`update_launcher` 는 없을 때만 씀 - PG-240) · 웹 엔진 세션의 완료는 턴이 끝나야 반영된다(PG-242) · 목록 전체를 다시 그리면 AI 제안 체크와 "앞선 답 보기" 펼침이 풀린다(PG-241) · 실제 AI 턴으로는 아직 확인하지 않았다(PG-239).
 - 렌더 규칙 그대로(render.js · common.py · export_pptx.py 안 건드림). 서버 · 감시 코드가 바뀌어 반영하려면 허브 · 작업 공간 서버 재시작이 필요하고, 떠 있던 수동 감시는 다시 걸어야 새 코드로 돈다.
 - 시험: 새 단위 `reqlife`(request_lifecycle_test) · `reqstage`(nexa_reqstage_check) - 둘 다 quick 묶음 · 새 동작 시험 `reqstagelive`(reqstage_live_test ① ~ ⑪ - 실제 서버 · 감시 · 도구 · 헤드리스 화면) · slidereq ② 는 입력 칸이 빌 때까지 기다리게 고침(c32a413 - main 에도 있던 경합 · 기대값 그대로).
-- 검증(feat/req-lifecycle · 검증 세션 전달): editor 를 뺀 묶음 전부 통과 · parity 같음 · engine_regress 33덱 1,257장 same. verify full 은 PC 메모리 부족으로 세 번 끊겨 묶음을 나눠 돌렸다. editor 묶음(시나리오 175) = **(병합 시점에 채움)**.
+- 검증(feat/req-lifecycle 132daa7): editor 시나리오 175/175 통과 · 실패 0 · 합계 7,610초 · 3단계 합본(318b6af) 뒤 다시 돌려 통과 = reqstagelive 3회 · reqlife · reqstage · 요청 · 세션 관련 묶음 · smoke · i18n · parity 같음 · engine_regress 33덱 1,257장 same(기준 origin/main) · 요청 · 세션과 관계없는 나머지 묶음은 합본 전 통과 결과(177묶음 · 실패 0). PC 메모리 부족으로 verify full / editor 가 세 번 끊겨(12-29 19:36 · 21:00 직전 · 21:40) 시나리오마다 결과를 남기며 2분 안팎 조각으로 이어 돌렸다 - 조각마다 자료 · 서버를 새로 만들어, `run_all` 의 editor 한 묶음이 한 서버로 끝까지 도는 조건은 확인하지 않았다(PG-244).
+- 확인하지 않은 것: 실제 Claude 턴(웹 세션)과 그 턴의 도구 신호 · 수동 세션 '세션 작업 중'의 실제 화면 · Office 시험(NO_OFFICE) · 요청 추가가 실패하는 경로.
 
 ## 0.26.75 - 2026-12-25 · 큰 시트 실행 취소 기록 조각 공유 - 150단계 힙 3,241MB(125단계) → 392MB
 
