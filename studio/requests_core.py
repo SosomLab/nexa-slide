@@ -21,6 +21,7 @@ from common import DECKS, STATE  # noqa: E402
 
 SESSION = STATE / "session.json"
 FLUSH = STATE / "flush.json"
+LIVE = STATE / "live.json"  # 처리 중 요청의 진행 메모(reqlive) - 키 = live_key
 STALE_FACTOR = 4  # 하트비트가 interval × 4 (+2초) 넘게 끊기면 연결 없음
 
 
@@ -45,9 +46,14 @@ def open_requests():
 
 
 def request_key(r):
-    """보낸 내용의 지문 - 이것이 바뀌면 다시 보낸다."""
+    """보낸 내용의 지문 - 이것이 바뀌면 다시 보낸다. 단계 시각(sentAt · deliveredAt …)은 넣지 않는다(전달 표시가 재전송을 부르지 않게)."""
     return hashlib.sha1(json.dumps([r.get("deck"), r.get("id"), r.get("text"), r.get("slide"), r.get("element"), r.get("elements")] + ([r["range"]] if r.get("range") else []),
                                    ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def live_key(deck, rid):
+    """진행 메모의 키 - 요청 id 는 덱 안에서만 유일하다."""
+    return f"{deck}/{rid}"
 
 
 CONTEXT_MAX, CONTEXT_CHARS = 6, 800  # 후속 요청에 붙이는 앞선 대화 - 최대 항목 수 · 항목당 글자 수

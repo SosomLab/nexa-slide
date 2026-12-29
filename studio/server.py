@@ -15,7 +15,7 @@ API
   GET  /api/deck/<id>                덱 JSON (헤더 X-Deck-Version = 파일 mtime_ns) · ?gone=ok 면 없을 때 404 대신 {gone:true}(다시 읽기용)
   PUT  /api/deck/<id>?base=<ver>     덱 저장(원자적 쓰기, .history 백업 50개). base 가 현재와 다르면 409 (force=1 이면 무시)
                      &merge=1           base 가 다르면 409 대신 3-way 병합(deckmerge.py, docs/collab.md 1단계) → {merged, conflicts, deck}. 기준본이 없으면 409 reason=no-base
-  GET  /api/version/<id>             {"deck": ver, "requests": ver}
+  GET  /api/version/<id>             {"deck": ver, "requests": ver, "live": 이 덱 요청들의 진행 메모 판(없으면 "0" - reqlive.version)}
   GET  /api/stream/<id>?tab=<탭>      실시간(동시 편집 2단계, collab.py) - SSE. event: version(= /api/version 내용, 바뀔 때만) · presence({list}) · ping(10초).
                                      파일 버전을 0.5초마다 보므로 편집기 저장·AI 의 save_deck·요청 파일 Edit 가 곧바로 간다. 끊기면 그 탭의 presence 를 지운다
   GET  /api/proposals/<id>            AI 제안 목록(동시 편집 3단계 첫 조각, proposals.py) [{request, created, items: [{id, kind, title, detail}]}]
@@ -26,8 +26,9 @@ API
   GET  /api/reqdiff/<id>?request=<요청> 그 요청으로 AI 가 저장한 변경 - 시트면 바뀐 셀 {cells: [{tab, name, key, before, after}], count}.
                                      원장에서 그 요청의 첫 저장 직전 백업 ↔ 마지막 저장 직후(다음 원장 줄의 직전 백업 또는 지금 파일)를 비교한다
   POST /api/presence/<id>            {tab, where, editing, user?} → 함께 보는 사람(메모리, 15초) · {leave: true} 로 뺀다. 응답 {color, list}
-  GET  /api/requests/<id>            요청 메모 목록
+  GET  /api/requests/<id>            요청 메모 목록 - 단계 시각(sentAt · deliveredAt · deliveredTo · startedAt · doneAt)과 처리 중이면 live {text, step, total, t, by}
   POST /api/requests/<id>            {"action": "add"|"update"|"delete"|"send"|"discard", ...} — add 는 status draft(초안)·region(영역)·attachments 가능
+                                     {action: delivered, ids, to: {kind: manual|web, label}} - 감시·웹 세션이 넘긴 직후(로컬만). 시각은 늘 서버가 찍는다
   POST /api/attach/<id>              요청 첨부 올리기 {name, type, data(base64)} → {path, name, type, size, url} — out/attach/<덱>/ (그림·PDF·글·오피스, 12MB)
   GET  /api/history/<id>             저장 전 자동 백업 목록 · ?f=<파일> 이면 그 시점 덱 JSON
   POST /api/export/<id>              PPTX 생성 → {"url": "/out/<id>.pptx"} · 시트 문서(kind sheet)는 xlsx → "/out/<id>.xlsx"
@@ -117,6 +118,8 @@ import sheet_struct  # noqa: E402
 import ledger  # noqa: E402
 import hub  # noqa: E402
 import share  # noqa: E402
+import reqlive  # noqa: E402
+import requests_core  # noqa: E402
 import same_bytes  # noqa: E402 - 같은 바이트의 그림 파일 다시 쓰기(0.26.74)
 import agents  # noqa: E402 - 세션 권한 목록(SESSION_GRANTS · GRANT_SWITCHES)
 sys.path.insert(0, str(STUDIO.parent / "docs" / "research" / "review"))
@@ -423,6 +426,11 @@ def _structs_since(i, base):
         except (TypeError, ValueError):
             continue
     return out
+
+
+def live_ver(i):
+    """이 덱 요청들의 진행 메모 판 - 요청 파일의 판과 따로 둔다(메모가 바뀔 때마다 요청 · 제안까지 다시 읽지 않게)."""
+    return reqlive.version(requests_core.LIVE, requests_core.live_key(i, ""))
 
 
 def _working_requests(i):
@@ -1724,7 +1732,7 @@ class H(BaseHTTPRequestHandler):
                 detect(i)
             except Exception as e:  # noqa: BLE001
                 sys.stderr.write(f"ledger detect {i}: {e}\n")
-        self.send_json({"deck": ver(deck_path(i)), "requests": ver(req_path(i)), "changes": ver(ledger.path(i)),
+        self.send_json({"deck": ver(deck_path(i)), "requests": ver(req_path(i)), "changes": ver(ledger.path(i)), "live": live_ver(i),
                         "session": session_status(), "activity": activity(), **workspace_stamp()})
 
     # ---------- 실시간(동시 편집 2단계, docs/collab.md) - 탭당 SSE 하나로 버전·함께 보는 사람을 밀어 준다. 폴링(/api/version)은 끊겼을 때의 안전망 ----------
@@ -1753,7 +1761,7 @@ class H(BaseHTTPRequestHandler):
             while not closed.is_set():
                 if n % 4 == 0:  # 세션·활동·작업 공간은 2초마다(파일을 더 읽는다)
                     sess, act, stamp = session_status(), activity(), workspace_stamp()
-                files = (ver(deck_path(i)), ver(req_path(i)), ver(ledger.path(i)))
+                files, lv = (ver(deck_path(i)), ver(req_path(i)), ver(ledger.path(i))), live_ver(i)
                 if last_files is not None and files[0] != last_files[0]:  # 덱이 바뀌었다 - 밖의 쓰기면 원장에 먼저 남긴다(/api/version 과 같다)
                     with WRITE_LOCK:
                         try:
@@ -1762,10 +1770,10 @@ class H(BaseHTTPRequestHandler):
                             sys.stderr.write(f"ledger detect {i}: {e}\n")
                     files = (ver(deck_path(i)), ver(req_path(i)), ver(ledger.path(i)))
                 w = (act or {}).get("watcher") or {}
-                key = json.dumps([files, {k: (sess or {}).get(k) for k in ("connected", "kind", "state", "working", "open", "turn", "agent", "model", "label", "user")},
+                key = json.dumps([files, lv, {k: (sess or {}).get(k) for k in ("connected", "kind", "state", "working", "open", "turn", "agent", "model", "label", "user")},
                                   w.get("state"), w.get("source"), (act or {}).get("othersBusy"), stamp], sort_keys=True, default=str)
                 if key != last_key:
-                    send("version", {"deck": files[0], "requests": files[1], "changes": files[2], "session": sess, "activity": act, **stamp})
+                    send("version", {"deck": files[0], "requests": files[1], "changes": files[2], "live": lv, "session": sess, "activity": act, **stamp})
                     last_key, last_files = key, files
                 pv = collab.PRESENCE.version(i)
                 if pv != last_pv:
@@ -2397,7 +2405,7 @@ class H(BaseHTTPRequestHandler):
                     vals = [x.get("title"), x.get("body"), x.get("reply"), x.get("commit"), x.get("appliedCommit"), x.get("branch"), x.get("test"), f.get("user"), f.get("wsId"), f.get("ws")] + list(x.get("evidence") or [])
                     return any(v and kw in str(v).lower() for v in vals)
                 items = [x for x in items if hit(x)]
-            return self.send_json({"ok": True, "items": items, "counts": engine_requests.counts(), "total": len(engine_requests.load())})
+            return self.send_json({"ok": True, "items": engine_requests.with_live(items), "counts": engine_requests.counts(), "total": len(engine_requests.load())})
         if what == "deploy":  # 배포 계획(들어갈 커밋·요청·막는 이유)과 마지막 배포 기록(관리자) - ?fetch=0 이면 git fetch 없이(진행 중 화면 갱신)
             if self.role != "admin":
                 return self.err(403, "관리자만")
@@ -2445,7 +2453,7 @@ class H(BaseHTTPRequestHandler):
                         "agent": hb.get("agent"), "model": hb.get("model"), "sessionId": hb.get("sessionId"), "entry": hb.get("entry")}  # 감시가 --agent/--model·CLAUDE_CODE_* 로 담은 것
         engine_requests.settle()  # 처리 커밋이 이미 이 엔진에 들어 있는 완료 요청은 적용됨으로(배포 카드를 거치지 않고 병합된 것)
         allq = engine_requests.load()
-        recent = sorted(allq, key=lambda x: -x["id"])[:5]  # 카드는 최근 5건 - 나머지는 /engine(전체 목록·검색)
+        recent = engine_requests.with_live(sorted(allq, key=lambda x: -x["id"])[:5])  # 카드는 최근 5건 - 나머지는 /engine(전체 목록·검색)
         for x in recent:  # 첨부 - 화면의 축소판·링크용(허브 /api/engine/attach/<id>/<파일> 로 본다)
             att = engine_requests.attach_files(x["id"])
             if att:
@@ -2847,7 +2855,11 @@ class H(BaseHTTPRequestHandler):
             return []
 
     def api_get_requests(self, i, q):
-        self.send_json(self._reqs(i))
+        self.send_json(self._with_live(i, self._reqs(i)))
+
+    def _with_live(self, i, items):
+        """응답용 - 처리 중 요청에 진행 메모(live)를 합친 목록(파일에는 쓰지 않는다)."""
+        return reqlive.attach(items, requests_core.LIVE, lambda r: requests_core.live_key(i, r.get("id")))
 
     def api_post_engine_request(self, _, q):
         """작업 공간 세션이 엔진 요청을 큐에 넣는 길(로컬 직접 접속만) - engine_request.py add 가 작업 공간 안에서 서버가 떠 있으면 이리로 온다.
@@ -2878,6 +2890,15 @@ class H(BaseHTTPRequestHandler):
     def api_post_requests(self, i, q):
         b = self.body_json() or {}
         act = b.get("action", "add")
+        ended = []  # 진행 메모(live)를 지울 요청 id
+        if act == "delivered":  # 감시·웹 세션이 요청을 세션에 넘긴 직후(request_status.mark_delivered)
+            if self.via_hub:
+                return self.err(403, "작업 공간 서버 로컬에서만(세션 감시)")
+            to = b.get("to") if isinstance(b.get("to"), dict) else {}
+            try:
+                to = reqlive.delivered_to(to.get("kind"), to.get("label"))
+            except ValueError as e:
+                return self.err(400, str(e))
         with WRITE_LOCK:
             items = self._reqs(i)
             if act == "add":
@@ -2894,6 +2915,7 @@ class H(BaseHTTPRequestHandler):
                 item = {"id": rid, "slide": b.get("slide"),
                         "element": b.get("element"), "text": text[:2000], "status": st, "reply": "",
                         "created": dt.datetime.now().isoformat(timespec="seconds")}
+                reqlive.stamp_sent(item, None, st, item["created"])
                 if isinstance(b.get("region"), dict):  # 그리기 모드 영역 {kind: rect|pen|pin, box:[x,y,w,h], points:[[x,y]…]}
                     item["region"] = b["region"]
                 rg = str(b.get("range") or "").strip().upper().replace("$", "")
@@ -2916,6 +2938,7 @@ class H(BaseHTTPRequestHandler):
                 for r in items:
                     if r.get("status") == "draft" and (not b.get("slide") or r.get("slide") == b.get("slide")):
                         r["status"], r["updated"] = "open", dt.datetime.now().isoformat(timespec="seconds")
+                        reqlive.stamp_sent(r, "draft", "open", r["updated"])
             elif act == "discard":  # 초안 지우기(현재 슬라이드 또는 전체) - 첨부도 같이
                 gone = [r for r in items if r.get("status") == "draft" and (not b.get("slide") or r.get("slide") == b.get("slide"))]
                 for r in gone:
@@ -2926,9 +2949,19 @@ class H(BaseHTTPRequestHandler):
                     if r.get("id") == b.get("id"):
                         self._drop_attachments(i, r)
                 items = [r for r in items if r.get("id") != b.get("id")]
+                ended.append(b.get("id"))
+            elif act == "delivered":  # 상태 · updated 는 그대로 - 착수(working)와 구분한다
+                import request_status
+                if not request_status.stamp_delivered(items, [x for x in (b.get("ids") or []) if isinstance(x, str)], to):
+                    return self.send_json(self._with_live(i, items))  # 찍을 것이 없으면 파일(판)을 바꾸지 않는다
             elif act == "update":
                 for r in items:
                     if r.get("id") == b.get("id"):
+                        if "status" in b:  # 단계 시각은 서버가 전이를 보고 찍는다(보낸 값은 받지 않는다)
+                            reqlive.stamp_sent(r, r.get("status"), b["status"])
+                            reqlive.stamp_status(r, r.get("status"), b["status"])
+                            if b["status"] != "working":
+                                ended.append(r.get("id"))
                         for k in ("status", "reply", "text"):
                             if k in b:
                                 r[k] = b[k]
@@ -2945,10 +2978,12 @@ class H(BaseHTTPRequestHandler):
                             self._drop_attachments(i, {"attachments": [a for a in (r.get("attachments") or []) if Path(str(a.get("path") or "")).name not in keep]})  # 빠진 첨부 파일은 지운다
                             r["attachments"] = new
             else:
-                return self.err(400, "action = add|update|delete|send|discard")
+                return self.err(400, "action = add|update|delete|send|discard|delivered")
             with REQ_IO:
                 atomic_write(req_path(i), dumps(items))
-        self.send_json(items)
+        if ended:
+            reqlive.clear(requests_core.LIVE, [requests_core.live_key(i, x) for x in ended])
+        self.send_json(self._with_live(i, items))
 
     # ---------- 요청 첨부(클립보드 그림·파일) - out/attach/<덱>/<id>.<확장자>, 편집기는 /out/attach/… 로 보고 세션은 작업 공간 안 경로로 Read ----------
     ATTACH_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "image/svg+xml": ".svg", "application/pdf": ".pdf",

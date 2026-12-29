@@ -3,7 +3,9 @@
 docs/dev/engine-request-design.md. 큐는 사용자 설정 폴더 hub/engine/requests.json(저장소 밖) - 여러 프로세스가 쓰므로 잠금 + 원자적 쓰기.
 
 항목  {id, status, title, body, from: {kind: user|session|cli, ws, wsId, user, request, deck, slide}, evidence: [경로…], priority,
-       created, updated, reply, branch, commit, test, appliedCommit, appliedAt, engineVersion, history: [{t, status, by}]}
+       created, updated, reply, branch, commit, test, appliedCommit, appliedAt, engineVersion, history: [{t, status, by}],
+       deliveredAt?, deliveredTo?: {kind: manual|web, label}, startedAt?, doneAt?}  - 단계 시각(reqlive.py). 다시 open 이 되면 지운다(이전 값은 history)
+진행  처리 중 메모는 큐가 아니라 곁 파일 .studio/live.json(progress · reqlive.py)
 상태  triage(세션이 넣음 - 관리자 승인 대기) → open → working → done → applied · rejected
       사람·CLI 가 넣은 것은 바로 open. 개발 세션이 꺼내면 working, 끝내면 done(+reply·commit) 또는 rejected. 관리자가 병합·재시작 뒤 applied.
 """
@@ -15,6 +17,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import reqlive  # noqa: E402
 from filelock import FileLock  # noqa: E402
 from paths import user_dir  # noqa: E402
 
@@ -28,6 +31,8 @@ MAX_BODY = 4000
 ATTACH_DIR = ENGINE_DIR / "attach"  # 요청 첨부(허브 화면에서 올린 그림·파일) - <요청 id>/<파일>, 올리는 중에는 _new/<파일>
 START_REQ = ENGINE_DIR / "start-request.json"  # 일반 사용자가 관리자에게 엔진 세션 시작을 요청한 기록 {at, by: [이름…], count}
 HEARTBEAT = ENGINE_DIR / ".studio" / "session.json"  # 엔진 개발 세션(웹·수동)의 하트비트
+LIVE = HEARTBEAT.with_name("live.json")  # 처리 중 요청의 진행 메모(reqlive) - 키 = 요청 번호
+MARK_FIELDS = ("deliveredAt", "deliveredTo")  # mark() 로만 쓰는 필드
 
 
 def _now():
@@ -50,7 +55,9 @@ def _write(d):
     fd, tmp = tempfile.mkstemp(prefix="requests.", suffix=".tmp", dir=str(ENGINE_DIR))
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
         json.dump(d, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, QUEUE)
+    import procutil
+    if not procutil.replace_retry(tmp, QUEUE):  # Windows 는 읽는 쪽과 겹치면 PermissionError - 잠깐 뒤 다시
+        raise PermissionError(f"엔진 요청 큐를 쓰지 못했다: {QUEUE}")
 
 
 def session_state():
@@ -283,6 +290,7 @@ def update(rid, status=None, by=None, **fields):
         if status:
             if status != x["status"]:
                 changed = status
+                reqlive.stamp_status(x, x["status"], status, now)  # startedAt · doneAt · 다시 열리면 단계 시각을 지움
                 x["status"] = status
                 x["history"].append({"t": now, "status": status, "by": by or "?"})
                 if status == "applied":
@@ -300,9 +308,57 @@ def update(rid, status=None, by=None, **fields):
                 x["evidence"] = [str(e) for e in v][:20]
         x["updated"] = now
         _write(d)
+    if status and status != "working":  # 끝났거나 되돌아간 요청의 진행 메모는 지운다
+        reqlive.clear(LIVE, [x["id"]])
     if changed in ("done", "applied", "rejected"):  # 잠금 밖에서 - 원 요청(작업 공간)에 알리거나 다시 연다
         resume_origin(x, changed)
     return x
+
+
+def mark(rid, **fields):
+    """상태가 아닌 표시(MARK_FIELDS)만 적는다 - updated · history · awaiting 을 건드리지 않는다.
+    update() 를 쓰면 updated 가 바뀌어 수동 감시가 같은 요청을 다시 내보내고, awaiting 이 지워져 세션이 되돌린 요청이 다시 돈다."""
+    bad = [k for k in fields if k not in MARK_FIELDS]
+    if bad:
+        raise ValueError(f"mark 로 쓸 수 없는 필드: {', '.join(bad)}")
+    with FileLock(LOCK):
+        d = _read()
+        x = next((x for x in d["items"] if x.get("id") == int(rid)), None)
+        if not x:
+            raise ValueError(f"없는 요청: {rid}")
+        for k, v in fields.items():
+            if v is None:
+                x.pop(k, None)
+            else:
+                x[k] = v
+        _write(d)
+        return x
+
+
+def mark_delivered(ids, kind, label, at=None):
+    """감시·웹 세션이 요청을 세션에 넘긴 직후 - deliveredAt · deliveredTo(다시 넘기면 새 값). 표시는 부가 정보라 실패해도 예외를 내지 않는다(감시가 멈추지 않게)."""
+    ok = []
+    for rid in ids:
+        try:
+            mark(rid, deliveredAt=at or _now(), deliveredTo=reqlive.delivered_to(kind, label))
+            ok.append(rid)
+        except (OSError, ValueError) as e:
+            print(f"전달 표시 실패(계속) #{rid}: {e}", file=sys.stderr, flush=True)
+    return ok
+
+
+def progress(rid, text, step=None, total=None, by=None):
+    """처리 중 메모 한 줄(live.json) - 큐 파일(상태 · reply · updated)은 바꾸지 않는다. 끝난 요청에는 적지 않는다."""
+    active = {str(x.get("id")) for x in load() if x.get("status") in reqlive.ACTIVE}
+    if str(int(rid)) not in active:
+        x = get(rid)
+        raise ValueError(f"없는 요청: {rid}" if not x else f"#{rid} 은 처리 중이 아니다(지금 {x.get('status')}) - 진행 메모는 open · working 에만")
+    return reqlive.set_(LIVE, int(rid), text, step, total, by, keep=lambda k: k in active)
+
+
+def with_live(items):
+    """API 용 - 항목에 live(진행 메모)를 합친 목록."""
+    return reqlive.attach(items, LIVE, lambda x: x.get("id"))
 
 
 # ---------- 원 요청(작업 공간 requests.json) 연결·재개 - from.ws·from.deck·from.request 가 있는 세션 요청만
@@ -324,6 +380,9 @@ def _origin_update(ws, deck, rid, fields):
         hit = False
         for r in items:
             if r.get("id") == rid:
+                if fields.get("status"):  # 서버가 찍는 것과 같은 규칙(server.api_post_requests update)
+                    reqlive.stamp_sent(r, r.get("status"), fields["status"])
+                    reqlive.stamp_status(r, r.get("status"), fields["status"])
                 for k, v in fields.items():
                     if v is None:
                         r.pop(k, None)
@@ -399,6 +458,7 @@ def remove(rid):
         _write(d)
     import shutil
     shutil.rmtree(ATTACH_DIR / str(int(rid)), ignore_errors=True)  # 첨부도 같이(남으면 고아)
+    reqlive.clear(LIVE, [int(rid)])
 
 
 def tidy_scan(new_age_hours=24):

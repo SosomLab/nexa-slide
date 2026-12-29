@@ -1,0 +1,156 @@
+# -*- coding: utf-8 -*-
+"""요청 수명 주기 - 단계 시각의 규칙과 진행 메모 곁 파일(live.json). 엔진 요청 큐(engine_requests)와 작업 공간 요청(server · request_status · wsession)이 같이 쓴다.
+
+단계  접수(created · sentAt) → 전달(deliveredAt · deliveredTo) → 착수(startedAt) → 진행(live.json) → 완료(doneAt)
+시각  요청 레코드에 영구 기록 - 상태가 실제로 바뀔 때 쓰는 쪽(서버·도구)이 스스로 찍는다(클라이언트가 보낸 값은 받지 않는다).
+진행  자주 바뀌므로 요청 파일이 아니라 곁 파일에 - 엔진 hub/engine/.studio/live.json · 작업 공간 out/.studio/live.json
+      {"<키>": {"text", "step", "total", "t", "by"}} - 키는 엔진 = 요청 번호, 작업 공간 = "<덱>/<요청 id>". 지금 처리 중인 요청 것만 남는다.
+작업 공간(common)을 불러오지 않는다 - 엔진 큐는 작업 공간 없이 돈다.
+"""
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import procutil  # noqa: E402
+from filelock import FileLock  # noqa: E402
+
+STAGE_FIELDS = ("deliveredAt", "deliveredTo", "startedAt", "doneAt")  # 다시 열리면 지우는 것(sentAt 은 처음 보낸 때라 남는다)
+ACTIVE = ("open", "working")  # 진행 메모를 받고 보여 주는 상태
+MAX_TEXT = 200
+STEP_RX = re.compile(r"^\s*(\d{1,3})\s*/\s*(\d{1,3})(?:\s*[·:|–]\s*|\s+-\s+|\s*$)")  # "2/3 · 검사 중" - 구분자가 있어야 단계로 본다("12/25 회의록" 은 글)
+
+
+def now():
+    return dt.datetime.now().isoformat(timespec="seconds")
+
+
+# ---------- 단계 시각 ----------
+def stamp_status(rec, old, new, t=None):
+    """상태가 old → new 로 바뀐 레코드에 시각을 찍는다(status 자체는 부르는 쪽이 쓴다). 바뀌지 않았으면 아무것도 하지 않는다."""
+    if new == old:
+        return
+    t = t or now()
+    if new == "working":
+        rec["startedAt"] = t
+        rec.pop("doneAt", None)
+    elif new == "done":
+        rec["doneAt"] = t
+    elif new in ("open", "triage", "draft"):
+        for k in STAGE_FIELDS:
+            rec.pop(k, None)
+
+
+def stamp_sent(rec, old, new, t=None):
+    """작업 공간 요청만 - 초안(draft)이거나 새로 만든(None) 것이 대기(open)가 된 때."""
+    if new == "open" and old in (None, "draft"):
+        rec["sentAt"] = t or now()
+
+
+def delivered_to(kind, label):
+    """deliveredTo 값 {kind: manual|web, label}."""
+    if kind not in ("manual", "web"):
+        raise ValueError("kind = manual|web")
+    return {"kind": kind, "label": " ".join(str(label or "").split())[:80]}
+
+
+# ---------- 진행 메모(live.json) ----------
+def read(path):
+    """{키: 진행} - 없거나 못 읽으면 {}."""
+    try:
+        d = procutil.read_json(path)
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in d.items() if isinstance(v, dict)} if isinstance(d, dict) else {}
+
+
+def _write(path, d):
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(d, f, ensure_ascii=False)
+    if not procutil.replace_retry(tmp, path):
+        raise OSError(f"진행 메모를 쓰지 못했다: {path}")
+
+
+def _lock(path):
+    return FileLock(path.with_name("live.lock"))
+
+
+def parse(text, step=None, total=None):
+    """(글, step, total) - step·total 을 따로 주지 않았으면 글 앞의 "n/N ·" 을 단계로 읽는다."""
+    text = " ".join(str(text or "").split())
+    if step is None and total is None:
+        m = STEP_RX.match(text)
+        if m and 0 < int(m.group(2)) and int(m.group(1)) <= int(m.group(2)):
+            step, total, text = int(m.group(1)), int(m.group(2)), text[m.end():]
+    if step is not None and step < 0 or total is not None and total < 1 or step is not None and total is not None and step > total:
+        raise ValueError("--step 은 0 이상, --total 은 1 이상이고 step 은 total 을 넘지 않는다")
+    if not text and step is None:
+        raise ValueError("진행 글을 준다")
+    return text[:MAX_TEXT], step, total
+
+
+def set_(path, key, text, step=None, total=None, by=None, keep=None):
+    """진행 한 줄을 적는다(앞의 것을 바꾼다) → 적은 값. keep(키) 가 거짓인 다른 키(없어졌거나 끝난 요청)는 이때 청소한다."""
+    path, key = Path(path), str(key)
+    text, step, total = parse(text, step, total)
+    rec = {"text": text, "step": step, "total": total, "t": now(), "by": str(by or "session")[:80]}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _lock(path):
+        d = {k: v for k, v in read(path).items() if k != key and (keep is None or keep(k))}
+        d[key] = rec
+        _write(path, d)
+    return rec
+
+
+def clear(path, keys):
+    """키들을 지운다 - 진행 메모는 부가 정보라 실패해도 예외를 내지 않는다(보여 줄 때도 처리 중인 요청 것만 보인다)."""
+    path, keys = Path(path), {str(k) for k in keys}
+    try:
+        if not path.is_file() or not keys & set(read(path)):
+            return False
+        with _lock(path):
+            d = read(path)
+            left = {k: v for k, v in d.items() if k not in keys}
+            if len(left) == len(d):
+                return False
+            _write(path, left)
+        return True
+    except OSError as e:
+        print(f"진행 메모 지우기 실패(계속): {e}", file=sys.stderr)
+        return False
+
+
+def attach(items, path, key):
+    """항목마다 live 를 합친 새 목록 - key(항목) 의 진행이 있고 처리 중(open · working)일 때만. 원래 항목은 바꾸지 않는다(파일에 다시 쓰일 수 있다)."""
+    d = read(path) if items else {}
+    if not d:
+        return items
+    out = []
+    for x in items:
+        v = d.get(str(key(x))) if isinstance(x, dict) and x.get("status") in ACTIVE else None
+        out.append({**x, "live": v} if v else x)
+    return out
+
+
+_SEEN = {}  # 파일 → (판, 내용) - 0.5초마다 보는 SSE 가 바뀌었을 때만 읽게
+
+
+def version(path, prefix=""):
+    """prefix 로 시작하는 키들의 판(짧은 해시) - 하나도 없으면 "0". 다른 덱의 진행이 바뀌어도 이 값은 그대로다."""
+    path = Path(path)
+    try:
+        st = path.stat()
+    except OSError:
+        return "0"
+    sig = (st.st_mtime_ns, st.st_size, st.st_ino)
+    seen = _SEEN.get(str(path))
+    if not seen or seen[0] != sig:
+        seen = _SEEN[str(path)] = (sig, read(path))
+    mine = {k: v for k, v in seen[1].items() if k.startswith(prefix)}
+    return hashlib.sha1(json.dumps(mine, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:12] if mine else "0"

@@ -21,6 +21,7 @@
 연결 상태: 확인할 때마다 <out>/.studio/session.json 에 하트비트를 쓴다. 서버(/api/session)가 이것으로
 편집기 머리줄에 "세션 연결됨 / 처리 중 n / 연결 없음"을 표시한다. 감시가 멈추면(세션 종료·Monitor 만료)
 하트비트가 끊겨 몇 초 안에 "연결 없음"으로 바뀐다.
+전달 표시: 내보낸 직후 요청에 deliveredAt · deliveredTo 를 남긴다(request_status.mark_delivered - 상태·updated 는 그대로, 다시 내보내지 않는다).
 
 판정 규칙·하트비트는 requests_core.py 에 있다(웹 세션 관리자와 공유). 세션 쪽 처리 순서(요청 1건): request_status working → 덱 사본 수정 → save_deck → request_status done --reply (docs/claude-session.md).
 """
@@ -33,6 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import DECKS  # noqa: E402
+import request_status  # noqa: E402
 from requests_core import FLUSH, SESSION, STALE_FACTOR, RequestTracker, all_requests, brief, heartbeat, now, open_requests, session_status  # noqa: E402,F401 - 예전처럼 여기서도 가져다 쓴다(server·status·save_deck)
 
 
@@ -106,6 +108,8 @@ def main():
                                       "items": [brief(r) for r in batch]}, ensure_ascii=False), flush=True)
                 else:
                     print(json.dumps(batch, ensure_ascii=False, indent=1), flush=True)
+                request_status.mark_delivered(batch, "manual", a.label)
+                if not a.stream:
                     return
             if t_end and time.time() >= t_end:
                 print(json.dumps({"event": "ttl", "seconds": ttl, "message": "감시 시간이 끝나 스스로 종료 — 같은 명령으로 다시 건다"},

@@ -8,6 +8,8 @@
     python3 studio/engine_request.py show <id>
     python3 studio/engine_request.py status <id> <상태> [--reply "…"|--reply-file <파일>] [--commit <해시>] [--branch <이름>] [--test "…"] [--by <이름>]
         working → done 은 개발 세션이, done → applied 는 관리자가(병합·재시작 뒤 - --applied-commit <main 병합 커밋>, 옛 --commit 도 같은 뜻)
+    python3 studio/engine_request.py progress <id> "<글>" [--step n --total N] [--by <이름>]
+        처리 중 메모 한 줄(200자) - 상태·답은 그대로. 글 앞의 "2/3 · " 은 단계로 읽는다. 끝나거나 되돌리면 저절로 지워진다
     python3 studio/engine_request.py approve <id> [--by <이름>]            승인 대기(triage) → open. 수동 세션에서 **사용자가 확인한 뒤**에만(기록에 '수동 세션 승인' 으로 남는다)
     python3 studio/engine_request.py reject <id> --reply "이유" [--by <이름>]   승인 대기 요청을 거절
         approve · reject 는 작업 공간 세션(웹 세션) 안에서는 거부된다 - 제가 넣은 요청을 스스로 승인하지 못하게
@@ -101,6 +103,12 @@ def main():
     stt.add_argument("--branch")
     stt.add_argument("--test")
     stt.add_argument("--by", default=os.environ.get("NEXA_SLIDE_USER") or os.environ.get("NEXA_SLIDE_SESSION") or "cli")
+    pg = sub.add_parser("progress")
+    pg.add_argument("id", type=int)
+    pg.add_argument("text", help='진행 한 줄 - 예: "2/3 · 검사 중"')
+    pg.add_argument("--step", type=int)
+    pg.add_argument("--total", type=int)
+    pg.add_argument("--by", default=os.environ.get("NEXA_SLIDE_SESSION") or os.environ.get("NEXA_SLIDE_USER") or "cli")
     args = ap.parse_args()
     try:
         if args.cmd == "add":
@@ -167,6 +175,10 @@ def main():
             x = q.update(args.id, status="open" if args.cmd == "approve" else "rejected", by=f"{args.by} (수동 세션 {'승인' if args.cmd == 'approve' else '거절'})", reply=reply)
             print(f"#{x['id']} → {x['status']}")
             return
+        if args.cmd == "progress":
+            r = q.progress(args.id, text_arg(args.text, None, "text"), args.step, args.total, args.by)
+            print(f"#{args.id} 진행: " + (f"{r['step']}/{r['total'] or '?'} · " if r["step"] is not None else "") + r["text"])
+            return
         if args.cmd == "status":
             if os.environ.get("NEXA_SLIDE_WORKSPACE") and (q.get(args.id) or {}).get("status") == "triage" and args.status != "triage":
                 sys.exit("승인 대기 요청의 상태는 작업 공간 세션 안에서 바꿀 수 없다 - 관리자(허브 카드) 또는 수동 엔진 세션의 사용자가 정한다")  # approve 를 status 로 돌아가지 못하게
@@ -178,6 +190,10 @@ def main():
             print(f"#{x['id']} → {x['status']}")
     except ValueError as e:
         sys.exit(str(e))
+    except OSError as e:
+        if args.cmd != "progress":
+            raise
+        sys.exit(f"진행 메모를 쓰지 못했다(요청 처리는 계속한다): {e}")
 
 
 if __name__ == "__main__":

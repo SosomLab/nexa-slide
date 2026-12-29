@@ -53,6 +53,17 @@
 - `done` 뒤 **적용 전까지** 작업 공간 세션은 옛 엔진으로 돈다 — 원 요청은 `open` 에 "엔진 적용 대기 중" reply 로 남겨 사용자가 상태를 안다.
 - 요청 항목에 남기는 것: `from`(작업 공간 id·사용자·원 요청 id·덱·슬라이드), `text`, `evidence`(덱 조각 JSON·스크린샷 파일 경로 — 작업 공간 밖으로 복사하지 않고 **경로만**, 개발 세션은 읽기 전용으로 본다), `reply`, `branch`, `commit`, `test`(실행한 검증), 시각들.
 
+### 3.1 단계 시각과 진행 메모
+
+접수(`created`) → 전달(`deliveredAt`·`deliveredTo {kind: manual|web, label}`) → 착수(`startedAt`) → 진행(`live`) → 완료(`doneAt`). 공용 규칙은 `studio/reqlive.py`(작업 공간 요청과 같이 쓴다).
+
+- `startedAt`·`doneAt` 은 `update()` 가 전이 때 찍고, 다시 `open` 이 되면 네 필드를 지운다(이전 값은 `history`).
+- 전달 표시는 `mark()`/`mark_delivered()` 로만 쓴다 - `updated`·`history`·`awaiting` 을 건드리지 않는다. `update()` 를 쓰면 `updated` 가 바뀌어 수동 감시가 같은 요청을 다시 내보내고,
+  `awaiting` 이 지워져 세션이 되돌린 요청이 다시 돈다. 웹 엔진 세션은 큐가 꺼내면서 바로 `working` 이 되므로 `deliveredAt` = `startedAt`.
+- 진행 메모: `engine_request.py progress <id> "2/3 · 검사 중" [--step n --total N]` → `hub/engine/.studio/live.json`(큐 파일은 그대로). `open`·`working` 에만 적히고, 끝나거나 되돌리면 지워진다.
+- API: `GET /api/engine` 의 `recent` 와 `GET /api/engine/requests` 의 항목에 위 필드와 `live {text, step, total, t, by}`(있을 때만).
+- 남은 것: 웹 엔진 세션이 Codex 면 샌드박스 밖인 `live.json` 에 쓰지 못할 수 있다(`status` 는 `.nexa/outbox/` 로 우회하지만 `progress` 는 바로 쓴다).
+
 ## 4. 어디에 두나
 
 | 것 | 위치 | 이유 |

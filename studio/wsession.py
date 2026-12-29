@@ -30,6 +30,7 @@ from paths import ENGINE, user_dir  # noqa: E402
 import agents  # noqa: E402
 import requests_core as rc  # noqa: E402
 import procutil  # noqa: E402
+import reqlive  # noqa: E402
 
 REGISTRY = user_dir() / "hub" / ".studio" / "wsessions"
 SETTINGS_DIR = user_dir() / "hub" / ".studio" / "wsettings"  # 웹 세션 권한 파일 - 작업 공간 밖(세션의 쓰기 범위 밖)에 둔다. 전에는 out/.studio/sessions/ 라 세션이 제 권한을 고칠 수 있었다
@@ -97,6 +98,10 @@ class WorkspaceProfile:
 
     def ids(self, batch):
         return [r["id"] for r in batch]
+
+    def mark_delivered(self, batch, label):
+        import request_status
+        request_status.mark_delivered(batch, "web", label)  # 자기 서버의 POST(WRITE_LOCK 안) - 이 스레드는 잠금을 쥐고 있지 않다
 
     WEB_NOTE = ("\n웹 검색 허용 세션(관리자가 켬) - WebSearch·WebFetch 를 쓸 수 있다. 웹에서 얻은 내용은 **출처 URL** 을 적고(슬라이드 각주 또는 reply), "
                 "수집 자료를 별도 문서로 보관하라는 요청이면 작업 공간 **루트**의 `research/<주제>.md` 에 정리한다(`content/` 안이 아님 - 거기는 덱 원본 폴더. Write 범위). "
@@ -225,11 +230,13 @@ class WorkspaceProfile:
             changed = False
             for q in rs:
                 if q.get("id") in ids and (q.get("status") == "working" or (q.get("status") == "open" and not (q.get("reply") or "").strip())):
+                    reqlive.stamp_status(q, q.get("status"), "open")
                     q["status"], q["reply"] = "open", f"세션이 처리하지 못했습니다: {note}"
                     unhandled.append(q["id"])
                     changed = True
             if changed:
                 rc.write_json(p, rs)
+                reqlive.clear(rc.LIVE, [rc.live_key(deck, i) for i in unhandled])
         if unhandled:
             emit("warn", message=f"처리되지 않은 요청 {len(unhandled)}건 - reply 에 사유를 적고 open 으로 두었다", ids=unhandled)
         asked = [q["id"] for q in rc.all_requests() if q.get("id") in ids and q.get("status") == "done" and QUESTION_RX.search(str(q.get("reply") or ""))]
@@ -361,6 +368,11 @@ class EngineProfile:
 
     def ids(self, batch):
         return [x["id"] for x in batch]
+
+    def mark_delivered(self, batch, label):
+        import engine_requests
+        for x in batch:  # 큐가 꺼내면서 이미 working(startedAt) - 전달이 착수보다 늦어 보이지 않게 같은 시각으로
+            engine_requests.mark_delivered([x["id"]], "web", label, at=x.get("startedAt"))
 
     def req_cli(self):
         """큐 CLI - worktree 안의 실행 파일(.nexa/engine_request.py → 허브 엔진의 studio/engine_request.py). cwd 밖 경로는 --restricted 가 거부하고,
@@ -820,6 +832,7 @@ class WebSession:
         max_turns = self.limits.get("engineMaxTurns" if eng else "sessionMaxTurns")
         cont_max = int(self.limits.get("engineContinue") or 0) if eng and hasattr(self.p, "continue_prompt") else 0
         self.emit("turn.start", turn=n, count=len(batch), reason=reason, ids=self.p.ids(batch), model=self.model)
+        self.p.mark_delivered(batch, (self._hb or {}).get("label") or f"{self.p.kind}:{self.agent}")
         env = {**os.environ, **ag.env(), **self.p.env(self)}
         procutil.with_py_shims(env)  # 세션의 python3·python = 이 서버의 파이썬(Windows 스토어 대리 실행기가 PATH 앞에 있어도)
         kw = {}

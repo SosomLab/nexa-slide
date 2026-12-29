@@ -104,6 +104,8 @@ def main():
                 show = {k: x.get(k) for k in ("id", "title", "body", "from", "evidence", "priority", "created", "reply")}
                 show["attachments"] = [f["path"] for f in q.attach_files(x["id"])]
                 print(json.dumps({"event": "request", "item": show, "open": c.get("open", 0), "triage": c.get("triage", 0)}, ensure_ascii=False), flush=True)
+            if fresh:  # 내보낸 직후 '전달됨' - updated 를 바꾸지 않는 길이라 다시 내보내지 않는다
+                q.mark_delivered([x["id"] for x in fresh], "manual", a.label)
             if a.stream and not a.no_triage:  # 승인 대기 - 수동 세션이 연결돼 있으니 사용자가 여기서 확인·승인할 수 있게 알린다(승인은 사용자가 정한다)
                 for x in all_items:
                     if x.get("status") == "triage" and asked.get(x["id"]) != x.get("updated"):

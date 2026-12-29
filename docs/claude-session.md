@@ -96,6 +96,22 @@ Word(.docx)·Excel(.xlsx/.xlsm)·PDF 첨부는 `nexa.py import_doc <파일>` —
 
 요청 파일은 서버도 쓰므로, 읽고-고치고-쓰기 사이가 길지 않게 한다(편집기가 그사이 새 요청을 추가했을 수 있다 — 쓰기 직전에 다시 읽어 합친다).
 
+### 3.1 단계 시각과 진행 메모
+
+요청 한 건이 어느 단계인지 요청 항목에 남는다. 시각은 쓰는 쪽(서버·도구)이 상태가 바뀔 때 스스로 찍는다 - `POST update` 로 보낸 값은 버린다.
+
+| 필드 | 언제 |
+|---|---|
+| `sentAt` | 초안 → 대기, 또는 처음부터 대기로 추가 |
+| `deliveredAt` · `deliveredTo {kind: manual\|web, label}` | 감시(수동)·웹 세션이 세션에 넘긴 직후. `status` 와 `updated` 는 그대로다(착수와 구분). 다시 넘기면 새 값 |
+| `startedAt` · `doneAt` | `working` · `done` 이 된 때 |
+
+다시 `open` 이 되면 `sentAt` 만 남기고 지운다. 이 필드들은 재전송 지문(`request_key`)에 들어가지 않는다.
+
+처리 중 메모는 `python3 nexa.py request_status <deck> <요청 id> --progress "2/3 · 검사 중"`(또는 `--step 2 --total 3`)로 남긴다 - 200자 한 줄, 상태·답은 바뀌지 않는다.
+요청 파일이 아니라 `out/.studio/live.json` 에 쓰고, `done`·`open` 이 되면 지워진다. `GET /api/requests/<덱>` 의 항목에 `live {text, step, total, t, by}` 로 합쳐 나오고,
+`/api/version/<덱>` 과 SSE `version` 의 `live` 값이 바뀐다(`requests` 판은 그대로라 요청 목록을 다시 읽을 신호가 따로 있다).
+
 ## 4. 편집기 표시
 
 | 위치 | 표시 |
