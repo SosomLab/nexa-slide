@@ -1,0 +1,23 @@
+/* nexa-slide 요청 단계 줄(nexa-reqstage.js) - 접수 → 전달 → 착수 → 완료 점과 지금 상태 · 경과. 세 편집기 · 시작 페이지 · 서버 작업 목록이 같이 쓴다.
+   요청 카드 자체의 모양은 nexa-requests.css(DP-P82) - 여기는 단계 줄만. 색은 화면의 변수를 따르고, 없는 화면(engine.html 의 --info)만 기본값 */
+.nxst { font-size: 11px; line-height: 1.5; color: var(--ink2, #534343); margin: 3px 0; min-width: 0; }
+.nxst-dots { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; }
+.nxst-p { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.nxst-p + .nxst-p::before { content: ""; width: 8px; height: 1px; background: var(--line, #D8C2C0); margin-right: 1px; }
+.nxst-p > i { width: 7px; height: 7px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid currentColor; flex: none; }
+.nxst-p.todo { opacity: .55; }
+.nxst-p.done > i { background: currentColor; }
+.nxst-p.now { color: var(--info, #0B4A9E); font-weight: 700; }
+.nxst-p.now > i { background: currentColor; box-shadow: 0 0 0 2px var(--infoc, #D6E3FF); }
+.nxst-p > em { font-style: normal; font-weight: 400; opacity: .8; font-variant-numeric: tabular-nums; }
+.nxst-now { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.nxst-now > b { font-weight: 600; color: var(--ink, #1F1B1B); font-variant-numeric: tabular-nums; }
+.nxst.s-working .nxst-now > b, .nxst.s-delivered .nxst-now > b { color: var(--info, #0B4A9E); }
+.nxst.s-asked .nxst-now > b { color: var(--warn, #7D5700); }
+.nxst.s-done .nxst-now > b, .nxst.s-rejected .nxst-now > b, .nxst.s-draft .nxst-now > b { font-weight: 400; color: inherit; }
+.nxst-sig { font-variant-numeric: tabular-nums; }
+.nxst-sig.warn { color: var(--warn, #7D5700); font-weight: 600; }
+.nxst-bar { width: 60px; height: 4px; border-radius: 999px; background: var(--infoc, #D6E3FF); overflow: hidden; flex: none; }
+.nxst-bar > i { display: block; height: 100%; background: var(--info, #0B4A9E); }
+.nxst-n { margin-left: -4px; }
+.nxst-sub { overflow-wrap: anywhere; }

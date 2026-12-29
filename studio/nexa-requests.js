@@ -8,7 +8,7 @@
        target: { key(r) 대상 묶음(장·탭 id), current() 지금 묶음, label(r) 링크 글, num(r) #N 찾기 번호, scope "슬라이드"|"탭",
                  goto(r) 그 대상으로 이동, extra(r) 카드에 덧붙일 html(선택) },
        att: { boxes: {슬롯: 선택자}, onRender(슬롯)(선택) }, fileInput: "#attFile" })
-   카드 CSS 는 nexa-requests.css. */
+   카드 CSS 는 nexa-requests.css · 카드의 단계 줄(접수 → 전달 → 착수 → 완료 · 경과)은 nexa-reqstage.js/.css. */
 (function () {
   "use strict";
   const ST = { draft: "초안", open: "대기", working: "처리 중", done: "완료" };
@@ -129,6 +129,19 @@
     const attButton = (w) => `<button class="att-btn" data-attach="${w}" title="그림 붙여넣기(Ctrl+V) · 끌어다 놓기 · 파일 고르기">${CLIP}＋ 첨부</button>`;
 
     // ---------------------------------------------------------------- 카드
+    const STG = window.NexaReqStage; if (STG) STG.startTicker();
+    /** 카드의 단계 줄 - 기다리는 까닭(세션 없음 · 앞 요청 처리 중)은 지금 세션 상태로 */
+    function stageLine(r) {
+      if (!STG) return "";
+      const st = o.session && o.session.state(), act = o.session && o.session.activity && o.session.activity(), w = act && act.watcher;
+      return STG.stageHtml(r, { kind: "B", session: st ? { connected: !!st.connected, kind: st.kind, state: st.state, busy: o.session.busy() || !!(st.connected && w && w.state === "busy") } : null });
+    }
+    /** 세션 상태만 바뀌었을 때 - 카드는 두고 단계 줄만 바꾼다(목록을 다시 그리면 후속 입력칸에 치던 글 · 제안에서 고른 것이 풀린다) */
+    function refreshStages() {
+      for (const el of document.querySelectorAll("#reqList .req[data-rid] > .nxst, #reqHist .req[data-rid] > .nxst")) {
+        const r = reqs().find((x) => x.id === el.parentElement.dataset.rid); if (r) el.outerHTML = stageLine(r);
+      }
+    }
     function fuFormHtml(r) {  // 마지막 요청 아래 인라인 입력칸 - 앞선 답은 접어서 인용
       return `<div class="fu-form">${r.reply ? `<details><summary>앞선 답 보기</summary><div class="quote">${esc(r.reply)}</div></details>` : ""}
         <textarea id="fuText" placeholder="이어서 묻거나 답하기 (Enter = 보내기, Shift+Enter = 줄바꿈 · 그림은 Ctrl+V)"></textarea><div class="att" id="fuAtt"></div>
@@ -139,7 +152,7 @@
       const hl = (opt && opt.hl) || esc, withFu = !opt || opt.fu !== false;
       const eng = r.engineRequest ? `<a class="fu-tag" href="${esc(BASE.startsWith("/w/") ? `/engine?q=%23${r.engineRequest}` : "#")}" ${BASE.startsWith("/w/") ? 'target="_blank"' : ""} title="${esc(r.engineNote || "엔진 변경 요청으로 넘긴 요청 - 관리자 승인·처리·적용 뒤 자동으로 다시 열린다")}" style="text-decoration:none">엔진 요청 #${r.engineRequest}</a>` : "";
       return `<div class="req ${r.status === "done" ? "done" : ""}${k ? " fu" : ""}" data-rid="${esc(r.id)}">
-        <div class="meta"><span class="st ${esc(r.status || "open")}">${r.status === "working" ? `<span class="spin"></span> ` : ""}${ST[r.status] || "대기"}</span>${k ? `<span class="fu-tag">후속</span>` : `<a href="#" data-goto="${esc(r.id)}">${esc(T.label(r))}</a>`}<span>${esc((r.created || "").replace("T", " "))}</span>${r.updated && r.updated !== r.created ? `<span title="마지막 진행">↻ ${esc(r.updated.replace("T", " "))}</span>` : ""}${eng}</div>${r.engineNote ? `<div class="hint" style="margin:2px 0 4px">${esc(r.engineNote)}</div>` : ""}
+        <div class="meta"><span class="st ${esc(r.status || "open")}">${r.status === "working" ? `<span class="spin"></span> ` : ""}${ST[r.status] || "대기"}</span>${k ? `<span class="fu-tag">후속</span>` : `<a href="#" data-goto="${esc(r.id)}">${esc(T.label(r))}</a>`}${eng}</div>${stageLine(r)}${r.engineNote ? `<div class="hint" style="margin:2px 0 4px">${esc(r.engineNote)}</div>` : ""}
         <div class="txt">${hl(r.text)}</div>${T.extra ? T.extra(r) : ""}${propHtml(r)}${attListHtml(r.attachments, r.id)}${r.reply ? `<div class="reply${r.status !== "done" ? " ask" : ""}"><b>${agentName()}</b> ${hl(r.reply)}</div>` : ""}
         <div class="acts">${r.status === "draft" ? "" : `<button class="chip sm" data-rs="${r.status === "done" ? "open" : "done"}" ${r.status === "done" ? 'title="같은 요청을 세션에 다시 보냅니다(답을 달려면 후속 요청)"' : ""}>${r.status === "done" ? "다시 열기" : "완료로 표시"}</button>`}${withFu && last && r.status !== "draft" ? `<button class="chip sm primary" data-fu="1" title="이 요청에 이어서 묻거나 답합니다 - 앞선 요청과 답이 함께 세션에 전달됩니다">후속 요청</button>` : ""}<button class="chip sm" data-rdel="1">삭제</button></div>
         ${withFu && last && fu === r.id ? fuFormHtml(r) : ""}</div>`;
@@ -352,7 +365,7 @@
       let body = null;
       if (b.dataset.rs) body = { action: "update", id: rid, status: b.dataset.rs };
       if (b.dataset.rdel) { if (!(await (window.NexaDialog ? NexaDialog.confirm("이 요청을 지울까요?", { ok: "지우기", danger: true }) : Promise.resolve(confirm("이 요청을 지울까요?"))))) return true; body = { action: "delete", id: rid }; }
-      if (body) { await post(body, { err: "요청을 바꾸지 못했습니다" }); return true; }
+      if (body) { await post(body, { err: "요청을 바꾸지 못했습니다", flush: b.dataset.rs === "open" }); return true; }  // 다시 열기 = 새 요청처럼 바로 전달(신호가 없으면 감시가 조용해질 때까지 8초 기다린다)
       return false;
     }
     /** 요청 패널의 키 - 후속 입력칸 Enter = 보내기 · Esc = 닫기 */
@@ -364,7 +377,7 @@
     }
 
     return {
-      ST, load, sync, post, add, threads, threadsHtml, cardHtml, recent, rootOf, agentName, sessionHint, afterRender, click, keydown,
+      ST, load, sync, post, add, threads, threadsHtml, cardHtml, recent, rootOf, agentName, sessionHint, refreshStages, afterRender, click, keydown,
       openHist, closeHist, renderHist, fuSend, setFu, fu: () => fu, connected, attButton,
       att: { store, slot, render: attRender, upload: attUpload, fromClipboard: attFromClipboard, wire: attWire, pick: attPick, listHtml: attListHtml, lbItems, lightbox: attLightbox, url: attUrl },
     };

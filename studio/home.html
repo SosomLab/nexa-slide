@@ -260,10 +260,12 @@
 <script src="i18n.js"></script>
 <script src="menu.js"></script>
 <script src="wsession.js"></script><!-- 접속 프로필 고르기 칸(NexaSession.profiles - 편집기와 같은 것) -->
+<script src="nexa-reqstage.js"></script><!-- 요청 단계 줄(접수 → 전달 → 착수 → 완료 · 경과 - 편집기 요청 카드와 같은 것) -->
 <script src="nexa-dialog.js"></script><!-- 확인·입력 대화 상자 공용(편집기와 같은 것) -->
 <script src="lightbox.js"></script>
 <script src="render.js"></script>
 <link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="nexa-reqstage.css">
 <style id="rs-css"></style>
 </head>
 <body>
@@ -1063,7 +1065,7 @@
       + (["triage", "open", "working", "done", "rejected", "applied"].filter((k) => c[k]).map((k) => `<span class="badge ${k === "working" ? "run" : k === "done" ? "ok" : ""}">${ST_KO[k]} ${c[k]}</span>`).join("") || `<span class="badge">처리할 요청 없음</span>`);
     // 4줄 세션 상태 + 마지막 요약 + 오른쪽 끝 버튼(최근 작업과 같은 .svc)
     let line, btn = "";
-    if (s.state === "manual") line = `<span class="badge run" title="터미널의 Claude Code 세션이 watch_engine_requests 로 큐를 맡고 있다(pid ${esc(String(s.pid || ""))})">수동 세션</span> ${esc(s.label || "")}${s.agent || s.model ? ` · ${esc([s.agent, s.model].filter(Boolean).join(" "))}` : ""}${s.entry ? ` <span class="badge" title="세션을 연 곳">${esc(s.entry)}</span>` : ""}${s.startedBy ? ` · ${esc(s.startedBy)}` : ""}${s.cwd ? ` <span class="hint" title="${esc(s.cwd)}">· ${esc(String(s.cwd).split(/[\\/]/).pop())}</span>` : ""} ${sidBadge(s.sessionId, s.cwd, 1)}`;
+    if (s.state === "manual") line = `<span class="badge run" title="터미널의 Claude Code 세션이 watch_engine_requests 로 큐를 맡고 있다(pid ${esc(String(s.pid || ""))})">수동 세션</span>${c.working ? ` <span class="badge run" title="이 세션이 처리하고 있는 요청 수">처리 중 ${c.working}건</span>` : ""} ${esc(s.label || "")}${s.agent || s.model ? ` · ${esc([s.agent, s.model].filter(Boolean).join(" "))}` : ""}${s.entry ? ` <span class="badge" title="세션을 연 곳">${esc(s.entry)}</span>` : ""}${s.startedBy ? ` · ${esc(s.startedBy)}` : ""}${s.cwd ? ` <span class="hint" title="${esc(s.cwd)}">· ${esc(String(s.cwd).split(/[\\/]/).pop())}</span>` : ""} ${sidBadge(s.sessionId, s.cwd, 1)}`;
     else if (on) line = `<span class="badge run">엔진 세션 ${esc(s.state)}</span> ${esc(s.agent || "")} · ${esc(s.model || "")}${s.startedBy ? ` · ${esc(s.startedBy)}` : ""} · 턴 ${s.turns || 0} ${sidBadge(s.sessionId, s.cwd, s.turns)}${s.lastError ? ` · <span style="color:var(--err)">${esc(s.lastError.slice(0, 80))}</span>` : ""}${s.pulse && s.pulse.turn ? `<br>${pulseHtml(s.pulse)}` : ""}`;
     else line = `<span class="badge">세션 없음</span>${s.last && s.last.startedAt ? ` <span class="hint">· 마지막 · ${esc(s.last.agent || "")} ${esc(s.last.model || "")} · ${fmtT(s.last.stoppedAt || s.last.startedAt)}${s.last.reason ? ` · ${reasonKo(s.last.reason)}` : ""}</span>` : ""}`;
     const sr = d.startRequest, banner = !on && (pending || sr);  // 세션이 꺼진 채 할 일이 있으면 배너 - 그때 [세션 시작]은 배너에만(버튼이 두 개가 되지 않게)
@@ -1088,7 +1090,7 @@
       : "";
     renderDeploy(admin, g, c);
     if (admin && d.deploy && d.deploy.state === "running" && !DEP.timer) pollDeploy();  // 다른 창에서 시작한 배포도 따라간다
-    const items = d.recent || [];
+    const items = d.recent || [], stageCtx = { kind: "A", session: NexaReqStage.engineSession(s, c.working || 0) };
     $("#engList").innerHTML = items.length ? items.map((x) => {
       const f = x.from || {};
       const acts = admin ? [x.status === "triage" ? `<button type="button" class="chip sm" data-er="open" data-id="${x.id}">승인</button>` : "",
@@ -1098,7 +1100,7 @@
         ["rejected", "applied"].includes(x.status) ? `<button type="button" class="ib" data-er="remove" data-id="${x.id}" title="목록에서 지우기">${icon("x", 13)}</button>` : ""].join("") : "";
       const att = (x.attachments || []).map((a, i) => `<a class="a" href="${esc(a.url)}" data-lb="${x.id}:${i}" title="${esc(a.name)}">${/\.(png|jpe?g|gif|webp|svg)$/i.test(a.name) ? `<img src="${esc(a.url)}" alt="" loading="lazy">` : "📄"}<span class="n">${esc(a.name)}</span></a>`).join("");
       return `<div class="ritem" style="padding:6px 8px"><div class="rb"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="badge ${x.status === "working" ? "run" : x.status === "done" ? "ok" : ""}">${ST_KO[x.status] || x.status}</span><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(x.body || "")}">#${x.id} ${esc(x.title)}</b><span style="display:flex;gap:4px;flex:none">${acts}</span></div>
-        <small class="hint" style="display:block">${esc(f.kind === "session" ? "세션" : f.kind || "")}${f.user ? ` · ${esc(f.user)}` : ""}${f.wsId ? ` · ${esc(f.wsId)}` : ""}${x.commit ? ` · ${esc(x.commit)}` : ""} · ${fmtT(x.updated)}${x.reply ? ` — ${esc(x.reply.slice(0, 120))}` : ""}</small>${att ? `<div class="att ro">${att}</div>` : ""}</div></div>`;
+        <small class="hint" style="display:block">${esc(f.kind === "session" ? "세션" : f.kind || "")}${f.user ? ` · ${esc(f.user)}` : ""}${f.wsId ? ` · ${esc(f.wsId)}` : ""}${x.commit ? ` · ${esc(x.commit)}` : ""} · ${fmtT(x.updated)}${x.reply ? ` — ${esc(x.reply.slice(0, 120))}` : ""}</small>${NexaReqStage.stageHtml(x, stageCtx)}${att ? `<div class="att ro">${att}</div>` : ""}</div></div>`;
     }).join("") + (d.total > items.length ? `<div class="row" style="justify-content:center;padding:6px 0 2px"><a class="chip sm" href="/engine" title="전체 목록 · 검색 · 상태별 조회">더 보기 (전체 ${d.total}건)</a></div>` : "") : `<div class="empty">엔진 변경 요청이 없습니다. 작업 공간 세션이 엔진 한계를 만나면 여기로 넘기고, 직접 적을 수도 있습니다.</div>`;
   }
   // 배포(관리자) - 완료된 엔진 요청(engine-dev)을 main 병합·시험·재시작·push·적용됨까지 한 번에(engine_deploy.py, docs/dev/engine-deploy-design.md)
@@ -2139,6 +2141,7 @@
   $("#hMark").innerHTML = mark(24);
   window.addEventListener("hashchange", route);
   route();
+  NexaReqStage.startTicker();
   loadEngine();  // 서버 요청 카드는 /api/home 을 기다리지 않고 먼저 채운다(관리자 버튼은 load 뒤 다시 그릴 때 붙는다)
   load().catch((e) => { toast("시작 정보를 읽지 못했습니다: " + e.message, 6000); $$("[data-boot]").forEach((el) => { el.lastElementChild.textContent = "불러오지 못했습니다 - 서버가 켜져 있는지 확인한 뒤 새로 고침하세요"; el.firstElementChild.remove(); delete el.dataset.boot; }); clearInterval(BOOT.timer); $("#where").textContent = "시작 정보를 읽지 못했습니다"; });
 })();
