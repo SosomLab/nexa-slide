@@ -50,12 +50,12 @@
       const ta = $("#reqText"), text = ta.value.trim();
       if (!text && !RQ.att.slot("tab").length) { ta.focus(); return; }
       if (o.beforeSend) await o.beforeSend();
-      const r = await RQ.add({ action: "add", status: now ? "open" : "draft", ...(o.buildBody ? o.buildBody() : {}), text: text || "(첨부 참고)" }, "tab", { flush: !!now });
+      const r = await RQ.add({ action: "add", status: now ? "open" : "draft", ...(o.buildBody ? o.buildBody() : {}), text: text || "(첨부 참고)" }, "tab");
       if (!r) return;
-      ta.value = ""; if (o.typed) o.typed.set("");
+      ta.value = ""; if (o.typed) o.typed.set(""); ta.focus();  // 받아들여졌으면 바로 비운다 - 전달 신호(파일 쓰기)를 기다리지 않는다
+      if (now && SESS) await SESS.flush(true);
       if (now) o.toast(RQ.connected() ? "요청을 세션에 보냈습니다" : "요청을 남겼습니다 - 세션이 연결되면 전달됩니다");
       else o.toast(`모아 두었습니다(${drafts().length}개) - [요청 ${drafts().length}개 보내기]로 한꺼번에 보냅니다`, 3500);
-      ta.focus();
     }
     const send = () => put(true), hold = () => put(false);
     /** 모아 둔 요청을 한꺼번에 보낸다(초안 → 대기 · 세션에 전달) */
