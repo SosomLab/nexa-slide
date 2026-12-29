@@ -26,7 +26,7 @@ API
   GET  /api/reqdiff/<id>?request=<요청> 그 요청으로 AI 가 저장한 변경 - 시트면 바뀐 셀 {cells: [{tab, name, key, before, after}], count}.
                                      원장에서 그 요청의 첫 저장 직전 백업 ↔ 마지막 저장 직후(다음 원장 줄의 직전 백업 또는 지금 파일)를 비교한다
   POST /api/presence/<id>            {tab, where, editing, user?} → 함께 보는 사람(메모리, 15초) · {leave: true} 로 뺀다. 응답 {color, list}
-  GET  /api/requests/<id>            요청 메모 목록 - 단계 시각(sentAt · deliveredAt · deliveredTo · startedAt · doneAt · reopenedAt · askedAt)과 처리 중이면 live {text, step, total, t, by}
+  GET  /api/requests/<id>            요청 메모 목록 - 단계 시각(sentAt · deliveredAt · deliveredTo · startedAt · doneAt · reopenedAt · askedAt)과 처리 중이면 live {text, step, total, t, by, act?{name, summary, t}}
   POST /api/requests/<id>            {"action": "add"|"update"|"delete"|"send"|"discard", ...} — add 는 status draft(초안)·region(영역)·attachments 가능
                                      update 의 by: "session" = 세션 도구(request_status) - 답을 적어 open 으로 두면 되물음(askedAt), 아니면 [다시 열기](reopenedAt)
                                      {action: delivered, ids, to: {kind: manual|web, label}} - 감시·웹 세션이 넘긴 직후(로컬만). 시각은 늘 서버가 찍는다
@@ -2965,6 +2965,8 @@ class H(BaseHTTPRequestHandler):
                             reqlive.stamp_open(r, r.get("status"), b["status"], session=b.get("by") == "session", reply=b.get("reply"))
                             if b["status"] != "working":
                                 ended.append(r.get("id"))
+                        if "text" in b:
+                            reqlive.text_edited(r, b["text"])
                         for k in ("status", "reply", "text"):
                             if k in b:
                                 r[k] = b[k]

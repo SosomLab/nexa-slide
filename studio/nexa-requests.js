@@ -155,7 +155,7 @@
     function stageLine(r) {
       if (!STG) return "";
       const st = o.session && o.session.state(), act = o.session && o.session.activity && o.session.activity(), w = act && act.watcher;
-      return STG.stageHtml(r, { kind: "B", session: st ? { connected: !!st.connected, kind: st.kind, state: st.state, busy: o.session.busy() || !!(st.connected && w && w.state === "busy") } : null });
+      return STG.stageHtml(r, { kind: "B", session: st ? { connected: !!st.connected, kind: st.kind, state: st.state, busy: o.session.busy() || !!(st.connected && w && w.state === "busy"), hook: st.kind !== "web" && w ? w.state : undefined } : null });
     }
     /** 세션 상태만 바뀌었을 때 - 카드는 두고 단계 줄만 바꾼다(목록을 다시 그리면 후속 입력칸에 치던 글 · 제안에서 고른 것이 풀린다) */
     function refreshStages() {
@@ -394,7 +394,7 @@
       let body = null;
       if (b.dataset.rs) body = { action: "update", id: rid, status: b.dataset.rs };
       if (b.dataset.rdel) { if (!(await (window.NexaDialog ? NexaDialog.confirm("이 요청을 지울까요?", { ok: "지우기", danger: true }) : Promise.resolve(confirm("이 요청을 지울까요?"))))) return true; body = { action: "delete", id: rid }; }
-      if (body) { await post(body, { err: "요청을 바꾸지 못했습니다", flush: b.dataset.rs === "open" }); return true; }  // 다시 열기 = 새 요청처럼 바로 전달(신호가 없으면 감시가 조용해질 때까지 8초 기다린다)
+      if (body) { await post(body, { err: "요청을 바꾸지 못했습니다", flush: b.dataset.rs === "open" }); return true; }  // 다시 열기 = 새 요청처럼 바로 전달(신호가 없으면 감시가 조용해질 때까지 3초 기다린다)
       return false;
     }
     /** 요청 패널의 키 - 후속 입력칸 Enter = 보내기 · Esc = 닫기 */

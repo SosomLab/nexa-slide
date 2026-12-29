@@ -114,6 +114,18 @@ def engine(env):
     rc, o, e = tool(env, "engine_request.py", "progress", str(b), "x")
     check("A CLI progress - 끝난 요청 거부", rc != 0 and "처리 중이 아니다" in e, (o, e))
 
+    # 웹 엔진 세션의 도구 신호 - 허브가 적는다(세션의 progress 없이)
+    e1 = q.add("도구 신호", kind="cli")["id"]
+    q.update(e1, status="working", by="engine-session")
+    seen = {}
+    prof = wsession.EngineProfile()
+    prof.reconcile = lambda *a: []
+    fake_turn(wsession.WebSession(prof), [q.get(e1)], [("Bash", "python3 studio/check_parity.py")], lambda: seen.update(x=next(i for i in q.with_live(q.load()) if i["id"] == e1)))
+    check("A 턴의 도구 → live.act · 턴이 끝나면 지움 · 큐 상태 그대로", ((seen["x"].get("live") or {}).get("act") or {}).get("summary") == "python3 studio/check_parity.py"
+          and str(e1) not in reqlive.read(q.LIVE) and q.get(e1)["status"] == "working", (seen, reqlive.read(q.LIVE)))
+    q.update(e1, status="done", by="t")
+    check("A 끝난 요청에는 도구 신호를 안 적음", q.act([e1], "Read", "x") == [] and str(e1) not in reqlive.read(q.LIVE))
+
     # 수동 감시 실물 - 전달 표시(큐 쓰기) 뒤에도 같은 요청을 한 번만 내보낸다
     c = q.add("셋째", kind="cli")["id"]
     poke(c, updated=OLD)
@@ -139,9 +151,74 @@ def side_file(tmp):
     check("live - 쓸 때 없어진 요청의 키 청소", set(reqlive.read(p)) == {"d1/r1", "d1/r2"}, reqlive.read(p))
     reqlive.clear(p, ["d1/r1", "d1/r2"])
     check("live clear - 비면 version 0 · 임시 파일 없음", reqlive.version(p, "d1/") == "0" and not list(p.parent.glob("*.tmp")))
+    # 도구 신호(act) - 세션이 적은 글은 그대로, 마지막 신호만 새로
+    reqlive.set_(p, "d1/r1", "2/3 · 검사 중")
+    hit = reqlive.set_act(p, ["d1/r1", "d1/r2", "d1/끝남"], "Bash", "\ncat > a.txt <<EOF\n본문 원문\nEOF" + "가" * 300, t="2099-01-01T00:00:00", keep=lambda k: k != "d1/끝남")
+    d = reqlive.read(p)
+    check("act - 글 · 단계는 그대로 · t 는 새 신호 · 요약은 첫 줄만", (d["d1/r1"]["text"], d["d1/r1"]["step"], d["d1/r1"]["total"], d["d1/r1"]["t"]) == ("검사 중", 2, 3, "2099-01-01T00:00:00")
+          and d["d1/r1"]["act"] == {"name": "Bash", "summary": "cat > a.txt <<EOF", "t": "2099-01-01T00:00:00"}, d)
+    check("act - 글이 없던 요청에도 · 끝난 요청에는 안 적음", hit == ["d1/r1", "d1/r2"] and d["d1/r2"]["text"] == "" and d["d1/r2"]["act"]["name"] == "Bash" and "d1/끝남" not in d, d)
+    reqlive.set_act(p, ["d1/r1"], "Read", "나" * 500, t="2000-01-01T00:00:00")
+    d = reqlive.read(p)["d1/r1"]
+    check("act - 요약 200자 · 늦게 온 옛 신호가 t 를 되돌리지 않음", len(d["act"]["summary"]) == 200 and d["t"] == "2099-01-01T00:00:00", d)
+    reqlive.set_(p, "d1/r1", "새 글")
+    check("세션이 글을 적어도 act 는 남음", reqlive.read(p)["d1/r1"].get("act") and reqlive.read(p)["d1/r1"]["text"] == "새 글")
+    v0 = p.stat().st_mtime_ns
+    check("act - 적을 요청이 없으면 파일을 안 씀", reqlive.set_act(p, ["d1/x"], "Read", keep=lambda k: False) == [] and p.stat().st_mtime_ns == v0)
+    reqlive.clear(p, ["d1/r1", "d1/r2"])
     check("진행 글 해석 - '12/25 회의록' · '5/3 · x' 는 글 그대로 · '2/3' 만도 단계", reqlive.parse("12/25 회의록") == ("12/25 회의록", None, None)
           and reqlive.parse("5/3 · x") == ("5/3 · x", None, None) and reqlive.parse("2/3") == ("", 2, 3), reqlive.parse("5/3 · x"))
     check("진행 글 - 빈 글 거부", raises(reqlive.parse, "  "))
+
+
+def act_writer():
+    """턴의 도구 신호 스레드 - 간격마다 마지막 하나만 · 쓰기가 막히거나 실패해도 put 은 막히지 않음 · stop 뒤에는 쓰지 않음."""
+    import time
+    import wsession
+    got = []
+
+    def write(name, summary, t):
+        got.append((name, time.time()))
+        if len(got) == 1:
+            raise OSError("잠깐 못 씀")
+    w = wsession.ActWriter(write, every=0.4)
+    t0 = time.time()
+    while time.time() - t0 < 1.0:
+        w.put(f"t{len(got)}", "")
+        time.sleep(0.02)
+    gaps = [b[1] - a[1] for a, b in zip(got, got[1:])]
+    check("act 스레드 - 1초에 50번 불러도 0.4초에 한 번 이하 · 실패해도 계속", 2 <= len(got) <= 4 and all(g >= 0.35 for g in gaps), (got, gaps))
+    w.stop()
+    n = len(got)
+    w.put("늦음", "")
+    time.sleep(0.6)
+    check("act 스레드 - stop 뒤에는 쓰지 않음 · 스레드 끝남", len(got) == n and not w._th.is_alive(), got[n:])
+    slow = wsession.ActWriter(lambda *a: time.sleep(0.5), every=0.1)
+    slow.put("a", "")
+    time.sleep(0.1)
+    t0 = time.time()
+    slow.put("b", "")
+    fast = time.time() - t0
+    slow.stop()
+    check("act 스레드 - 쓰는 중에도 put 은 바로 돌아옴 · stop 은 쓰던 것을 기다림", fast < 0.1 and not slow._th.is_alive(), fast)
+
+
+def fake_turn(sess, batch, tools, during):
+    """_turn 을 에이전트 프로세스 없이 - 도구 이벤트를 넣고 신호가 적히기를 기다렸다가 during() 을 부른다."""
+    import time
+
+    def run_once(ag, n, prompt, max_turns, env, kw):
+        for name, summary in tools:
+            sess._acts.put(name, summary)
+        time.sleep(0.5)
+        during()
+        return {"ok": True, "text": "끝"}, 0
+    sess._run_once = run_once
+    sess.p.prompt = lambda *a: "p"
+    sess.agent, sess.model = "claude", "m"
+    sess._log_dir = sess.p.state_dir / "sessions" / "t"
+    sess._log_dir.mkdir(parents=True, exist_ok=True)
+    sess._turn(batch, "quiet")
 
 
 def workspace(ws, env):
@@ -320,6 +397,28 @@ def workspace(ws, env):
     check("B 수동 감시 --stream 4초 - 묶음 한 번", len(ev) == 1 and [i["id"] for i in ev[0]["items"]] == [b], (o, e))
     check("B 수동 감시 - deliveredTo 감시 이름(파일 길)", c.get("deliveredTo") == {"kind": "manual", "label": "감시 B"} and c["status"] == "open", (c, e))
 
+    # 대기 중 요청의 글을 고치면 다시 내보내고 전달 시각도 새로
+    k0 = rc.request_key({"deck": "d1", **cur()[b]})
+    post({"action": "update", "id": b, "text": cur()[b]["text"]})
+    check("B 같은 글로 update - 전달 표시 그대로", cur()[b].get("deliveredAt"), cur()[b])
+    poke(b, deliveredAt=OLD)
+    post({"action": "update", "id": b, "text": "고친 글"})
+    c = cur()[b]
+    check("B 글을 고치면 deliveredAt · deliveredTo 지움 · 지문이 바뀜(다시 내보냄)", "deliveredAt" not in c and "deliveredTo" not in c and rc.request_key({"deck": "d1", **c}) != k0, c)
+    rs.mark_delivered([{"deck": "d1", "id": b}], "manual", "감시 B")
+    check("B 다시 전달되면 새 deliveredAt", cur()[b].get("deliveredAt") not in (None, OLD), cur()[b])
+
+    # 웹 세션 턴의 도구 신호 - open 인 채여도 보이고, 끝난 요청에는 안 적고, 턴이 끝나면 지운다
+    post({"action": "update", "id": a, "status": "done"})
+    poke(b, reply="물어 둔 답")
+    p = wsession.WorkspaceProfile()
+    p.mark_delivered = lambda *x: None
+    seen = {}
+    fake_turn(wsession.WebSession(p), [{"deck": "d1", "id": a}, {"deck": "d1", "id": b}], [("Read", "decks/d1.json"), ("Edit", "out/.studio/draft-d1.json")], lambda: seen.update({r["id"]: r for r in get()}))
+    check("B 턴의 도구 → open 요청의 live.act · 끝난 요청에는 없음", seen[b]["status"] == "open" and ((seen[b].get("live") or {}).get("act") or {}).get("name") in ("Read", "Edit") and "live" not in seen[a], seen)
+    check("B 턴이 끝나면 손대지 않은 open 요청의 신호도 지움", server.live_ver("d1") == "0" and cur()[b]["status"] == "open")
+    check("감시 기본 대기 3초 - 수동 · 웹 같은 값", rc.QUIET == 3 and rc.RequestTracker().quiet == 3 and wsession.WorkspaceProfile().source().quiet == 3)
+
     # 적용된 엔진 요청이 원 요청을 다시 연다(서버 꺼짐 - 파일 직접)
     import engine_requests as q
     poke(a, reopenedAt=OLD)
@@ -340,6 +439,7 @@ def main():
         eng_env = dict(os.environ)
         os.environ["NEXA_SLIDE_WORKSPACE"] = str(ws)
         side_file(t)
+        act_writer()
         engine(eng_env)
         workspace(ws, dict(os.environ))
     print(f"\n{'통과' if not FAILS else '실패 ' + str(len(FAILS)) + ': ' + ' / '.join(FAILS)}", flush=True)

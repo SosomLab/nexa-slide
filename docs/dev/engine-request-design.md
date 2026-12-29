@@ -63,8 +63,10 @@
 - 전달 표시는 `mark()`/`mark_delivered()` 로만 쓴다 - `updated`·`history`·`awaiting` 을 건드리지 않는다. `update()` 를 쓰면 `updated` 가 바뀌어 수동 감시가 같은 요청을 다시 내보내고,
   `awaiting` 이 지워져 세션이 되돌린 요청이 다시 돈다. 웹 엔진 세션은 큐가 꺼내면서 바로 `working` 이 되므로 `deliveredAt` = `startedAt`.
 - 진행 메모: `engine_request.py progress <id> "2/3 · 검사 중" [--step n --total N]` → `hub/engine/.studio/live.json`(큐 파일은 그대로). `open`·`working` 에만 적히고, 끝나거나 되돌리면 지워진다.
-- API: `GET /api/engine` 의 `recent` 와 `GET /api/engine/requests` 의 항목에 위 필드와 `live {text, step, total, t, by}`(있을 때만).
-- 남은 것: 웹 엔진 세션이 Codex 면 샌드박스 밖인 `live.json` 에 쓰지 못할 수 있다(`status` 는 `.nexa/outbox/` 로 우회하지만 `progress` 는 바로 쓴다).
+- API: `GET /api/engine` 의 `recent` 와 `GET /api/engine/requests` 의 항목에 위 필드와 `live {text, step, total, t, by, act?}`(있을 때만).
+- 웹 엔진 세션은 `progress` 를 부르지 않는다(프롬프트에 넣지 않았다) - 샌드박스 안에서는 `live.json` 에 쓰지 못할 수 있다(`status` 는 `.nexa/outbox/` 로 우회한다). 대신 허브가 턴의 도구 실행을
+  `live.act {name, summary, t}` 로 적는다(`wsession.ActWriter` → `engine_requests.act` · 3초에 한 번까지 · 턴이 끝나면 지움). 작업 공간 웹 세션도 같은 길이고, 세션이 적은 글이 있으면 화면은 그것을 먼저 보인다.
+- 수동 엔진 세션은 받으면 먼저 `working`, 단계가 바뀔 때와 30초 넘게 걸릴 일 앞에서 `progress` 한 줄(`.claude/commands/nexa-slide-server.md`).
 
 ## 4. 어디에 두나
 

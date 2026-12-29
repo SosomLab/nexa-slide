@@ -55,6 +55,26 @@ eq("처리 중 · 오래 걸려도 진행 글이 새로우면 괜찮다", B({ st
 m = B({ status: "done", sentAt: at(-100), deliveredAt: at(-98), startedAt: at(-72), doneAt: at(0) });
 eq("완료 - 총 소요 · 구간 · 흐르지 않음", [m.headline, m.since, m.signal, states(m), deltas(m)], ["접수 → 완료 1분 40초", null, null, "done done done done", [null, 2, 26, 72]]);
 
+// ---- 도구 신호(live.act) · 수동 세션의 활동(hook) · 엔진 요청으로 넘긴 것
+const ACT = { name: "Bash", summary: "python3 nexa.py save_deck <d> · 완료", t: at(-2) };
+m = B({ status: "working", startedAt: at(-900), live: { text: "", step: null, total: null, t: at(-2), act: ACT } });
+eq("도구 신호 - 글이 없으면 도구 이름 · 요약, 신호는 live.t", [m.sub, m.act, m.signal, m.warn, m.progress], ["", "Bash · python3 nexa.py save_deck <d> · 완료", NOW - 2e3, false, null]);
+eq("세션이 적은 글이 먼저", [B({ status: "working", startedAt: at(-9), live: { text: "검사 중", t: at(-2), act: ACT } })].map((x) => [x.sub, x.act]), [["검사 중", ""]]);
+eq("도구 신호 - 아직 open(전달됨)인 요청에도", B({ status: "open", sentAt: at(-9), deliveredAt: at(-8), live: { text: "", t: at(-2), act: ACT } }).act.slice(0, 4), "Bash");
+const actHtml = R.stageHtml({ status: "working", startedAt: at(-9), live: { text: "", t: at(-2), act: ACT } }, { now: NOW });
+ok("도구 신호 HTML - 흐리게(act) · code(번역하지 않음) · 이스케이프", /class="nxst-sub act"><code title="Bash · [^"]*&lt;d&gt;/.test(actHtml) && !/<d>/.test(actHtml), actHtml);
+const HOOK = (hook) => ({ connected: true, kind: "manual", busy: true, hook }), OLDW = { status: "working", startedAt: at(-900) };
+eq("수동 세션 작업 중 - 오래된 신호여도 색을 안 바꾼다", [B(OLDW, HOOK("busy")).warn, B(OLDW, HOOK("busy")).busy], [false, true]);
+eq("훅 없음 · 대기 · 모름 · 연결 끊김 - 지금 그대로 5분 색", [HOOK(undefined), HOOK("idle"), HOOK("unknown"), { ...HOOK("busy"), connected: false }].map((s) => B(OLDW, s).warn), [true, true, true, true]);
+const busyHtml = R.stageHtml(OLDW, { now: NOW, kind: "B", session: HOOK("busy") });
+ok("수동 세션 작업 중 HTML - '세션 작업 중' · 타이머가 색을 바꾸지 않게 data-warn 없음", /마지막 신호 15분 전 · 세션 작업 중</.test(busyHtml) && !/data-warn/.test(busyHtml), busyHtml);
+const ENG = { status: "open", engineRequest: 12, reply: "엔진 요청 #12 으로 넘김", sentAt: at(-90), askedAt: at(-5), updated: at(-5) };
+m = B(ENG);
+eq("엔진 요청으로 넘긴 것", [m.stage, m.headline, states(m)], ["engine", "엔진 반영 대기 · 서버 작업 #12", "done done now todo"]);
+eq("처리됨(적용 전)은 아직 대기", B({ ...ENG, engineNote: "엔진 요청 #12 처리됨 - 운영 서버에 적용(재시작)되면 다시 처리합니다." }).stage, "engine");
+eq("거절 · 적용 뒤의 되물음은 보통 되물음 · 앞 번호의 알림은 상관없다", ["엔진 요청 #12 거절됨 - 이유", "엔진 요청 #12 적용됨 - 다시 처리합니다.", "엔진 요청 #1 적용됨 - 다시 처리합니다."].map((engineNote) => B({ ...ENG, engineNote }).stage), ["asked", "asked", "engine"]);
+eq("적용되어 다시 열린 것은 전달 대기 · 전달됨", [B({ ...ENG, askedAt: undefined }).stage, B({ ...ENG, askedAt: undefined, deliveredAt: at(-1) }).stage], ["received", "delivered"]);
+
 // ---- 다시 열기 · 되물음(새 칸)
 m = B({ status: "working", created: at(-9000), sentAt: at(-9000), reopenedAt: at(-50), deliveredAt: at(-40), startedAt: at(-30) });
 eq("다시 연 요청(B) - 구간은 다시 연 때부터", [m.steps[0].t, deltas(m)], [at(-50), [null, 10, 10, null]]);
@@ -127,14 +147,15 @@ load("i18n.js");
   const t = win.I18N.t, left = [];
   const items = [[{ status: "draft" }], [{ status: "open", sentAt: at(-72) }, WEB], [{ status: "open", sentAt: at(-72) }, BUSY], [{ status: "open" }, OFF], [{ status: "triage" }, WEB], [{ status: "open", reply: "x" }, WEB],
     [{ status: "open", deliveredAt: at(-4), deliveredTo: { kind: "web" } }, WEB], [{ status: "open", deliveredAt: at(-4), deliveredTo: { kind: "manual", label: "Claude Code" } }, WEB], [{ status: "open", deliveredAt: at(-4) }, WEB],
-    [{ status: "working", startedAt: at(-7500) }, WEB], [{ status: "done", doneAt: at(0) }], [{ status: "rejected", updated: at(0) }]];
+    [{ status: "working", startedAt: at(-7500) }, WEB], [{ status: "done", doneAt: at(0) }], [{ status: "rejected", updated: at(0) }],
+    [ENG, WEB], [OLDW, HOOK("busy")]];
   for (const [x, session] of items) {
     const html = R.stageHtml({ created: at(-100), ...x }, { now: NOW, kind: "B", session });
     for (const [, a, b] of html.matchAll(/title="([^"]*)"|>([^<]+)</g)) { const s = a || b; if (s && /[가-힣]/.test(t(s))) left.push([s, t(s)]); }
   }
   if (/[가-힣]/.test(t("처리 중 2건"))) left.push(["처리 중 2건", t("처리 중 2건")]);
   eq("영어로 모두 바뀐다", left, []);
-  eq("영어 표본", [t("앞 요청 처리 중 · 대기 1분 12초"), t("전달됨 · 웹 세션이 읽는 중 4초"), t("접수 → 완료 1분 40초")], ["Working on an earlier request · Waiting 1m 12s", "Delivered · Web session is reading 4s", "Received → Done 1m 40s"]);
+  eq("영어 표본", [t("앞 요청 처리 중 · 대기 1분 12초"), t("전달됨 · 웹 세션이 읽는 중 4초"), t("접수 → 완료 1분 40초"), t("엔진 반영 대기 · 서버 작업 #12"), t("마지막 신호 15분 전 · 세션 작업 중")], ["Working on an earlier request · Waiting 1m 12s", "Delivered · Web session is reading 4s", "Received → Done 1m 40s", "Waiting for the engine change · Server work #12", "Last signal 15m ago · session is working"]);
   eq("경과 패턴이 다른 화면의 글을 건드리지 않는다", [t("12초"), t("1분 12초"), t("2시간 5분")], ["12초", "1분 12초", "2시간 5분"]);
 }
 
@@ -159,6 +180,13 @@ load("wsession.js"); load("nexa-requests.js");
   const RQ = win.NexaRequests.create({ api, toast() {}, esc, deckId: () => "d", session: SESS, getReqs: () => LIST, setReqs() {}, target: { key: (r) => r.slide, current: () => "", label: () => "대상", num: () => 1, scope: "슬라이드", goto() {} } });
   const card = RQ.cardHtml(LIST[1], 0, true);
   ok("카드에 단계 줄 · 옛 시각 줄은 없음", /class="nxst s-received"/.test(card) && /세션 없음 · 연결되면/.test(card) && !card.includes("↻") && !card.includes(LIST[1].created.replace("T", " ") + "</span>"), card);
+  {
+    SESS.render(st({ kind: "manual", state: undefined, working: 1 }), { watcher: { state: "busy" } });
+    const w = { id: "r3", status: "working", text: "x", created: at(-9000), startedAt: at(-9000) }, manual = RQ.cardHtml(w, 0, true);
+    SESS.render(st({ kind: "manual", state: undefined, working: 1 }), null); const none = RQ.cardHtml(w, 0, true);
+    SESS.render(st({ working: 1 }), { watcher: { state: "busy" } }); const web = RQ.cardHtml(w, 0, true);
+    eq("카드 - 수동 세션의 훅만 '세션 작업 중'(훅 없음 · 웹 세션은 아니다)", [manual, none, web].map((h) => h.includes("세션 작업 중")), [true, false, false]);
+  }
   const btn = (rs, id) => ({ dataset: { rs }, closest: (q) => (q === ".req" ? { dataset: { rid: id } } : null) });
   const press = async (rs, id) => { posts.length = 0; const b = btn(rs, id); await RQ.click({ target: { closest: (q) => (q === "button, a" ? b : null) }, preventDefault() {} }); return posts.map((p) => p[0].split("/")[2]); };
   eq("[다시 열기] = 바꾸기 + 보내기 신호", await press("open", "r1"), ["requests", "flush"]);

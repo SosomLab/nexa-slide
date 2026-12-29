@@ -25,6 +25,9 @@ LIVE = STATE / "live.json"  # 처리 중 요청의 진행 메모(reqlive) - 키 
 STALE_FACTOR = 4  # 하트비트가 interval × 4 (+2초) 넘게 끊기면 연결 없음
 
 
+QUIET = 3.0  # 마지막 변경 뒤 이만큼(초) 조용하면 내보낸다 - 수동 감시(watch_requests --quiet)와 웹 세션이 같이 쓴다
+
+
 def now():
     return dt.datetime.now().isoformat(timespec="seconds")
 
@@ -181,7 +184,7 @@ class RequestTracker:
     """요청 묶음 판정 - 주기마다 poll() 을 부르면 보낼 묶음이 있을 때 (목록, 이유) 를, 없으면 (None, None) 을 돌려준다.
     이유: "flush"(지금 보내기) · "quiet"(마지막 변경 뒤 quiet 초 조용함)."""
 
-    def __init__(self, quiet=8.0):
+    def __init__(self, quiet=QUIET):
         self.quiet = quiet
         self.emitted = {}  # 요청 id → 보낸 내용 키
         self.last_key, self.since = None, None

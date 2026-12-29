@@ -363,6 +363,17 @@ def progress(rid, text, step=None, total=None, by=None):
     return reqlive.set_(LIVE, int(rid), text, step, total, by, keep=lambda k: k in active)
 
 
+def act(ids, name, summary="", t=None):
+    """웹 엔진 세션의 턴이 지금 쓰는 도구(live.json 의 act) - 세션 프로세스 밖(허브)에서 적으므로 샌드박스와 상관없다. 큐 파일은 바꾸지 않는다."""
+    active = []
+
+    def keep(k):  # 잠금 안에서 처음 물을 때 큐를 읽는다(reqlive.set_act)
+        if not active:
+            active.append({str(x.get("id")) for x in load() if x.get("status") in reqlive.ACTIVE})
+        return k in active[0]
+    return reqlive.set_act(LIVE, [int(i) for i in ids], name, summary, t, keep=keep)
+
+
 def with_live(items):
     """API 용 - 항목에 live(진행 메모)를 합친 목록."""
     return reqlive.attach(items, LIVE, lambda x: x.get("id"))

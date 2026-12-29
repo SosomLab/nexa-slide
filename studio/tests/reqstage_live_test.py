@@ -3,7 +3,7 @@
     python studio/tests/reqstage_live_test.py
 smoke.js 시나리오로 하지 않는 까닭: 화면을 연 채 밖에서 도구로 상태를 바꾸고 감시를 끊었다 거는 것이 시험 내용이라 파이썬이 단계마다 페이지를 몬다(cdp_bridge.js).
   작업 공간(5667) ① 후속 입력칸의 글 · 커서 · 포커스가 밖의 상태 변경 뒤에도 남는다 ② 진행 메모 → 단계 줄만 바뀐다(카드 노드는 그대로)
-    ③ [다시 열기] → reopenedAt · 전달 신호로 감시가 바로(조용함 8초 대기 없이) 내보낸다 · 소요는 다시 연 때부터 ④ 되물음 → 답을 기다리는 중 → 후속 요청을 보내면 사라진다
+    ③ [다시 열기] → reopenedAt · 전달 신호로 감시가 바로(조용함 3초 대기 없이) 내보낸다 · 소요는 다시 연 때부터 ④ 되물음 → 답을 기다리는 중 → 후속 요청을 보내면 사라진다
     ⑤ 감시를 끊고 다시 걸어도 deliveredAt 유지 · 다시 한 번만 내보냄 ⑦ 세 편집기 카드의 단계 줄 · 1초 타이머가 단계 줄 밖을 건드리지 않음 · 영어 · 콘솔 오류 없음
   허브(격리 5799) ⑥ 시작 페이지 카드 · /engine 목록의 진행 글 · 막대 · 저절로 갱신 · 수동 세션 줄 '처리 중 n건'"""
 import datetime as dt
@@ -258,7 +258,7 @@ def watch_flow(ws, pg):
         pg.ev("document.querySelector('#reqList .req[data-rid=q_done] [data-rs=open]').click();")
         got, _ = until(lambda: w.sent("q_done"), 15, 0.1)
         sec = got[0][0] - t0 if got else None
-        check("③ [다시 열기] → 감시가 신호(flush)로 바로 내보냄(5초 안 - 조용함 대기 8초가 아니다)", got and got[0][1] == "flush" and sec < 5, {"sent": got, "sec": sec})
+        check("③ [다시 열기] → 감시가 신호(flush)로 바로 내보냄(5초 안 · 이유 = flush, 조용함 대기가 아니다)", got and got[0][1] == "flush" and sec < 5, {"sent": got, "sec": sec})
         x = ws.reqs()["q_done"]
         check("③   reopenedAt 이 찍히고 앞 차례의 startedAt · doneAt 은 지워짐", x.get("reopenedAt") and x["status"] == "open" and not x.get("startedAt") and not x.get("doneAt"), x)
         ws.rs("rldeck", "q_done", "working")
@@ -273,7 +273,7 @@ def watch_flow(ws, pg):
         check("⑤   감시를 끊으면 연결 없음", off)
         w = Watch("watch_requests.py", ws.env, ws.dir)
         got, _ = until(lambda: w.sent("q_open"), 25)
-        time.sleep(10)  # 조용함 기준(8초)보다 길게 - 전달 표시가 또 한 번의 전송을 부르지 않는지
+        time.sleep(6)  # 조용함 기준(3초)보다 길게 - 전달 표시가 또 한 번의 전송을 부르지 않는지
         n, at2 = w.sent("q_open"), ws.reqs()["q_open"].get("deliveredAt")
         check("⑤   다시 건 감시는 한 번만 내보냄 · deliveredAt 은 첫 전달 그대로", len(n) == 1 and at and at2 == at, {"sent": n, "at": [at, at2]})
 
