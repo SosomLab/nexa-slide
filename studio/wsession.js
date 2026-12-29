@@ -2,7 +2,8 @@
      칩 문구(연결·처리 중·활동 훅·웹 세션 턴) · 칩 메뉴 · 웹 세션 시작 창 · 모델 바꾸기 · 진행 패널(SSE /api/wsession/events) · 턴 로그 · 보내기 신호(/api/flush)
    쓰는 쪽이 둘 것: 칩 단추(#sessChip, class chip) · 대화 상자(#sessDlg > .box)와 그 CSS(index.html·sheet.html 의 #sessDlg 규칙)
      const SESS = NexaSession.create({ api, toast, openMenu, esc, base, deckId: () => id, onChange(st, changed) })
-     SESS.render(st, act)  SESS.menu(btn)  SESS.startDlg()  SESS.close()  SESS.flush(quiet)  SESS.offNote()  SESS.state()
+     SESS.render(st, act)  SESS.menu(btn)  SESS.startDlg()  SESS.close()  SESS.flush(quiet)  SESS.offNote()  SESS.state()  SESS.activity()
+       onChange 의 changed = 화면에 보이는 세션 상태가 달라졌는가(연결 · 에이전트 · 종류 · 실행 중 · 턴 · 처리 중 건수 · 활동), 셋째 인자 who = 연결 여부나 에이전트가 달라졌는가
    openMenu(anchor, items, opts) 은 {h} · {html} · {icon, label, act} · "-" 항목을 받는다. */
 (function () {
   "use strict";
@@ -82,6 +83,7 @@
     const { api, toast, openMenu, esc } = o, BASE = o.base || "";
     const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
     let cur = null;  // 마지막 세션 상태(/api/session · /api/version 의 session)
+    let curAct = null;  // 마지막 활동(/api/version 의 activity)
     const WSS = { src: null, events: [], agent: null, logTurn: 1 };
 
     // 세션이 없을 때 마지막 웹 세션이 왜 끝났는지(서버 재시작·유휴·사용자 중지) - /api/session 의 last
@@ -92,9 +94,11 @@
     }
     function render(st, act) {
       const key = (x) => x && (x.connected + "/" + (x.agent || x.label || ""));
-      const changed = key(cur) !== key(st);
-      cur = st;
-      if (o.onChange) o.onChange(st, changed);
+      const more = (x, a) => x && [x.kind, x.state, x.turn, x.working, (x.last || {}).stoppedAt, a && a.watcher && a.watcher.state].map((v) => (v == null ? "" : v)).join("/");
+      const nextAct = act === undefined ? curAct : act;  // 활동 없이 부르는 곳(보내기 신호 · 시작 직후)은 앞의 것을 그대로
+      const who = key(cur) !== key(st), changed = who || more(cur, curAct) !== more(st, nextAct);
+      cur = st; curAct = nextAct;
+      if (o.onChange) o.onChange(st, changed, who);
       const c = $("#sessChip"); if (!c) return;
       // 활동(Claude Code 훅 - 작업 공간 .claude/settings.json): 감시 담당 세션이 대화 입력을 처리 중인지·요청 처리 중인지·대기인지
       const w = act && act.watcher;
@@ -246,7 +250,7 @@
       if (!r.ok) { if (!quiet) toast("보내기 신호를 쓰지 못했습니다"); return; }
       if (r.data && r.data.session) render(r.data.session);
     }
-    return { render, menu, startDlg, close, flush, offNote, busy, state: () => cur };
+    return { render, menu, startDlg, close, flush, offNote, busy, state: () => cur, activity: () => curAct };
   }
   window.NexaSession = { create, profiles: PROFILES };
 })();
