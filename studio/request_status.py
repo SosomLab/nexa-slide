@@ -115,8 +115,8 @@ def stamp_delivered(items, ids, to):
     return n
 
 
-def progress(deck, rid, text, step=None, total=None, by=None):
-    """처리 중 메모 한 줄(live.json) - 요청 파일은 건드리지 않는다. 없어졌거나 끝난 요청의 메모는 이때 청소한다."""
+def active_keys():
+    """live.json 의 키("<덱>/<요청 id>")가 아직 처리 중인 요청 것인가를 답하는 함수 - 덱마다 처음 물을 때 요청 파일을 한 번 읽는다."""
     seen = {}
 
     def active(key):
@@ -129,7 +129,12 @@ def progress(deck, rid, text, step=None, total=None, by=None):
             except (OSError, ValueError):
                 seen[d] = None  # 지금 못 읽음 - 지우지 않는다
         return seen[d] is None or i in seen[d]
-    return reqlive.set_(LIVE, live_key(deck, rid), text, step, total, by, keep=active)
+    return active
+
+
+def progress(deck, rid, text, step=None, total=None, by=None):
+    """처리 중 메모 한 줄(live.json) - 요청 파일은 건드리지 않는다. 없어졌거나 끝난 요청의 메모는 이때 청소한다."""
+    return reqlive.set_(LIVE, live_key(deck, rid), text, step, total, by, keep=active_keys())
 
 
 def main():

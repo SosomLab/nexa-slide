@@ -4,7 +4,8 @@
 단계  접수(created · sentAt) → 전달(deliveredAt · deliveredTo) → 착수(startedAt) → 진행(live.json) → 완료(doneAt)
 시각  요청 레코드에 영구 기록 - 상태가 실제로 바뀔 때 쓰는 쪽(서버·도구)이 스스로 찍는다(클라이언트가 보낸 값은 받지 않는다).
 진행  자주 바뀌므로 요청 파일이 아니라 곁 파일에 - 엔진 hub/engine/.studio/live.json · 작업 공간 out/.studio/live.json
-      {"<키>": {"text", "step", "total", "t", "by"}} - 키는 엔진 = 요청 번호, 작업 공간 = "<덱>/<요청 id>". 지금 처리 중인 요청 것만 남는다.
+      {"<키>": {"text", "step", "total", "t", "by", "act"?}} - 키는 엔진 = 요청 번호, 작업 공간 = "<덱>/<요청 id>". 지금 처리 중인 요청 것만 남는다.
+      text·step·total = 세션이 적은 글, act {name, summary, t} = 웹 세션의 턴이 지금 쓰는 도구(wsession 이 저절로 적는다), t = 둘 가운데 마지막 신호 시각
 작업 공간(common)을 불러오지 않는다 - 엔진 큐는 작업 공간 없이 돈다.
 """
 import datetime as dt
@@ -72,6 +73,13 @@ def settle_ask(rec):
         rec.setdefault("sentAt", rec["created"])
 
 
+def text_edited(rec, text):
+    """작업 공간 요청만 - 대기 중 요청의 글을 고치면 감시가 다시 내보낸다(지문이 바뀐다). 앞 글의 전달 표시를 지워 다음 전달 때 새로 찍히게. 글을 쓰기 전에 부른다."""
+    if rec.get("status") == "open" and text != rec.get("text"):
+        rec.pop("deliveredAt", None)
+        rec.pop("deliveredTo", None)
+
+
 def set_delivered(rec, to, t=None):
     """전달 표시 - 첫 전달 시각은 그대로 둔다(감시는 약 30분마다 다시 걸리며 열린 요청을 다시 내보낸다). 받은 세션이 바뀌었으면 deliveredTo 만. 바뀐 것이 있으면 True."""
     if rec.get("deliveredAt") and rec.get("deliveredTo") == to:
@@ -131,10 +139,33 @@ def set_(path, key, text, step=None, total=None, by=None, keep=None):
     rec = {"text": text, "step": step, "total": total, "t": now(), "by": str(by or "session")[:80]}
     path.parent.mkdir(parents=True, exist_ok=True)
     with _lock(path):
-        d = {k: v for k, v in read(path).items() if k != key and (keep is None or keep(k))}
+        was = read(path)
+        d = {k: v for k, v in was.items() if k != key and (keep is None or keep(k))}
+        if (was.get(key) or {}).get("act"):
+            rec["act"] = was[key]["act"]
         d[key] = rec
         _write(path, d)
     return rec
+
+
+def set_act(path, keys, name, summary="", t=None, keep=None):
+    """지금 쓰는 도구를 여러 요청에 한 번에 적는다 - 세션이 적은 글·단계는 그대로 두고 act 와 t(마지막 신호)만. → 적은 키 목록.
+    keep(키) 가 거짓인 키는 적지 않고 청소한다 - 잠금 안에서 보므로, 그 사이 끝난 요청에 다시 적어 남기지 않는다(끝내는 쪽은 상태를 쓴 뒤 clear 한다).
+    요약은 첫 줄만 200자 - 여러 줄 명령(heredoc)의 본문을 싣지 않는다."""
+    path, t = Path(path), t or now()
+    line = next((x for x in str(summary or "").splitlines() if x.strip()), "")
+    act = {"name": " ".join(str(name or "").split())[:80], "summary": " ".join(line.split())[:MAX_TEXT], "t": t}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _lock(path):
+        d = {k: v for k, v in read(path).items() if keep is None or keep(k)}
+        hit = [k for k in map(str, keys) if keep is None or keep(k)]
+        if not hit:
+            return []
+        for k in hit:
+            old = d.get(k) or {"text": "", "step": None, "total": None, "by": "tool"}
+            d[k] = {**old, "act": act, "t": max(str(old.get("t") or ""), t)}
+        _write(path, d)
+    return hit
 
 
 def clear(path, keys):

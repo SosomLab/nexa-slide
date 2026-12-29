@@ -3,7 +3,7 @@
 
     python3 studio/watch_requests.py --workspace <작업 공간> --stream   # 상시 감시(권장 — Monitor 도구용)
     python3 studio/watch_requests.py --workspace <작업 공간>            # 1회: 요청이 생기면 출력하고 끝(이전 방식)
-    옵션: --quiet 8 (마지막 변경 뒤 조용히 기다릴 초) · --interval 1 (확인 주기 초) · --label <세션 이름>
+    옵션: --quiet 3 (마지막 변경 뒤 조용히 기다릴 초) · --interval 1 (확인 주기 초) · --label <세션 이름>
           --force (이 작업 공간을 이미 다른 감시가 맡고 있어도 시작 — 기본은 거부)
           --takeover (살아 있는 이전 감시를 끝내고 넘겨받기 — Monitor 를 다시 걸 때)
           --ttl 1780 (이 초가 지나면 {"event":"ttl"} 한 줄을 내고 스스로 끝남. --stream 기본 1780 = Monitor 최대 30분보다 조금 짧게.
@@ -35,7 +35,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import DECKS  # noqa: E402
 import request_status  # noqa: E402
-from requests_core import FLUSH, SESSION, STALE_FACTOR, RequestTracker, all_requests, brief, heartbeat, now, open_requests, session_status  # noqa: E402,F401 - 예전처럼 여기서도 가져다 쓴다(server·status·save_deck)
+from requests_core import FLUSH, QUIET, SESSION, STALE_FACTOR, RequestTracker, all_requests, brief, heartbeat, now, open_requests, session_status  # noqa: E402,F401 - 예전처럼 여기서도 가져다 쓴다(server·status·save_deck)
 
 
 def _kill(pid):
@@ -50,7 +50,7 @@ def _kill(pid):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stream", action="store_true", help="끝나지 않고 요청 묶음마다 JSON 한 줄을 출력")
-    ap.add_argument("--quiet", type=float, default=8.0)
+    ap.add_argument("--quiet", type=float, default=QUIET)
     ap.add_argument("--interval", type=float, default=1.0)
     ap.add_argument("--label", default=os.environ.get("NEXA_SLIDE_SESSION", "Claude Code"))
     ap.add_argument("--force", action="store_true", help="다른 감시가 살아 있어도 시작")

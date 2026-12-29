@@ -1,11 +1,12 @@
 /* nexa-slide 요청 단계 줄 - 요청 하나가 지금 어디까지 왔는지(접수 → 전달 → 착수 → 완료)와 흐르는 경과 시간.
      세 편집기의 요청 카드(nexa-requests.js cardHtml) · 시작 페이지의 서버 작업 카드(home.html) · 서버 작업 목록(engine.html)이 같이 쓴다. 모양 = nexa-reqstage.css
-     NexaReqStage.stageModel(item, ctx)  순수 함수 → {stage, steps:[{key,label,t,delta,state}], headline, sub, since, warn, signal, progress, pre, post}
+     NexaReqStage.stageModel(item, ctx)  순수 함수 → {stage, steps:[{key,label,t,delta,state}], headline, sub, act, since, warn, signal, busy, progress, pre, post}
      NexaReqStage.stageHtml(item, ctx)   그것을 HTML 로(글은 모두 이스케이프)
      NexaReqStage.engineSession(s, n)    허브 /api/engine 의 session 과 처리 중 건수 → ctx.session
      NexaReqStage.startTicker()          문서에 1초 타이머 하나 - [data-since] 의 글만 고친다(여러 번 불러도 하나)
-   ctx = {now(ms), kind: "A"(서버 작업 요청) | "B"(편집기 요청), session: {connected, kind, state, busy}} - session 을 모르면 비운다("세션 없음"이라고 쓰지 않는다)
-   항목의 칸(시각 = created 와 같은 ISO): created · updated · sentAt(B) · deliveredAt · deliveredTo{kind,label} · startedAt · doneAt · reopenedAt(다시 연 때) · askedAt(B - 세션이 되물은 때) · live{text,step,total,t} · history(A) · awaiting(A).
+   ctx = {now(ms), kind: "A"(서버 작업 요청) | "B"(편집기 요청), session: {connected, kind, state, busy, hook}} - session 을 모르면 비운다("세션 없음"이라고 쓰지 않는다)
+     hook = 수동 세션의 훅이 알린 활동("busy" | "idle" | "unknown") - 훅이 없으면 비운다. busy 면 신호가 오래돼도 색을 바꾸지 않고 "세션 작업 중"
+   항목의 칸(시각 = created 와 같은 ISO): created · updated · sentAt(B) · deliveredAt · deliveredTo{kind,label} · startedAt · doneAt · reopenedAt(다시 연 때) · askedAt(B - 세션이 되물은 때) · live{text,step,total,t,act{name,summary,t}} · engineRequest · engineNote(B - 엔진 요청으로 넘긴 것) · history(A) · awaiting(A).
      옛 항목에는 새 칸이 없다 - A 는 history 에서 되살리고, B 는 created · updated · status 로 아는 것만 그린다(모르는 시각은 비운다). */
 (function (root) {
   "use strict";
@@ -48,6 +49,8 @@
     // 답을 기다리는가 - A 는 awaiting, B 는 askedAt. 새 칸(askedAt · reopenedAt · sentAt)이 하나도 없는 옛 B 항목만 끝나지 않은 요청의 답을 질문으로 짐작한다(전달 뒤에 적힌 답만)
     const old = !x.askedAt && !x.reopenedAt && !x.sentAt;
     const asked = status === "open" && (A ? !!x.awaiting : !!x.askedAt || (old && !!x.reply && (!x.deliveredAt || (ms(x.updated) || 0) > ms(x.deliveredAt))));
+    // 세션이 엔진 요청으로 넘기고 기다리는 것 - 사용자의 답이 아니라 서버 작업을 기다린다. 그 요청이 적용·거절됐으면(engineNote - engine_requests.resume_origin) 보통의 되물음
+    const eng = asked && !A && Number(x.engineRequest) > 0 && !new RegExp(`^엔진 요청 #${Number(x.engineRequest)} (적용됨|거절됨)`).test(x.engineNote || "") ? Number(x.engineRequest) : 0;
     // 단계별 시각
     // 접수 = 만든 때 · 보낸 때 · 다시 연 때 가운데 가장 늦은 것 - 다시 연 요청의 구간과 총 소요는 이번 차례만
     const received = status === "draft" ? null : [x.created, A ? h.received : x.sentAt, x.reopenedAt].reduce((a, t) => (ms(t) !== null && (ms(a) === null || ms(t) > ms(a)) ? t : a), null);
@@ -58,8 +61,8 @@
       ended = status === "rejected" ? h.rejected || x.doneAt : x.doneAt || h.done || h.applied;
       ended = ended || x.updated || null;
     }
-    const stage = status === "draft" ? "draft" : over ? (status === "rejected" ? "rejected" : "done") : working ? "working" : asked ? "asked" : delivered ? "delivered" : "received";
-    const at = { draft: -1, received: 0, delivered: 1, asked: 2, working: 2, done: 3, rejected: 3 }[stage];  // 지금 와 있는 단계
+    const stage = status === "draft" ? "draft" : over ? (status === "rejected" ? "rejected" : "done") : working ? "working" : eng ? "engine" : asked ? "asked" : delivered ? "delivered" : "received";
+    const at = { draft: -1, received: 0, delivered: 1, asked: 2, engine: 2, working: 2, done: 3, rejected: 3 }[stage];  // 지금 와 있는 단계
     let prev = null;
     const steps = [["received", "접수", received], ["delivered", "전달", delivered], ["started", "착수", started], ["done", stage === "rejected" ? "거절" : "완료", ended]].map(([key, label, t], i) => {
       const v = i <= at ? ms(t) : null, known = v !== null;
@@ -69,7 +72,7 @@
       return st;
     });
 
-    const m = { stage, steps, headline: "", sub: "", since: null, warn: false, signal: null, progress: null, pre: "", post: "" };
+    const m = { stage, steps, headline: "", sub: "", act: "", since: null, warn: false, signal: null, busy: false, progress: null, pre: "", post: "" };
     const flow = (pre, t, post) => {  // 흐르는 글 - since 를 모르면 경과 없이
       m.pre = pre; m.post = post || ""; m.since = ms(t);
       m.headline = m.since === null ? pre : `${pre} ${dur(now - m.since)}${m.post}`;
@@ -77,6 +80,7 @@
     const live = x.live && typeof x.live === "object" ? x.live : null;
     if (live && (working || stage === "delivered")) {
       m.sub = String(live.text || "");
+      if (!m.sub && live.act) m.act = [live.act.name, live.act.summary].filter(Boolean).join(" · ");  // 세션이 적은 글이 없으면 지금 쓰는 도구
       const n = Number(live.step), N = Number(live.total);
       if (live.step != null && N > 0 && Number.isFinite(n)) m.progress = { step: n, total: N, pct: Math.round(Math.min(1, Math.max(0, n / N)) * 100) };
     }
@@ -87,8 +91,10 @@
     } else if (working) {
       flow("처리 중", started);
       const sig = Math.max(ms(live && live.t) || 0, ms(started) || 0) || null;  // 신호 = 진행 메모, 없으면 착수
-      if (sig) { m.signal = sig; m.warn = now - sig > SIGNAL_WARN; }
-    } else if (asked) m.headline = "답을 기다리는 중";
+      m.busy = !!(s && s.connected && s.hook === "busy");
+      if (sig) { m.signal = sig; m.warn = !m.busy && now - sig > SIGNAL_WARN; }
+    } else if (eng) m.headline = `엔진 반영 대기 · 서버 작업 #${eng}`;
+    else if (asked) m.headline = "답을 기다리는 중";
     else if (stage === "delivered") flow(`전달됨 · ${subj(whoName(x.deliveredTo))} 읽는 중`, delivered);
     else if (status === "triage") flow("승인 대기", received);
     else {
@@ -106,8 +112,10 @@
     const dots = m.steps.map((p) => `<span class="nxst-p ${p.state}"${p.t ? ` title="${esc(`${p.label} ${absT(p.t)}`)}"` : ""}><i></i><span>${p.label}</span>${p.delta !== null ? `<em>+${dur(p.delta)}</em>` : ""}</span>`).join("");
     const head = m.since !== null ? `<b data-since="${m.since}" data-pre="${esc(m.pre)}" data-post="${esc(m.post)}">${esc(m.headline)}</b>` : `<b>${esc(m.headline)}</b>`;
     const bar = m.progress ? `<span class="nxst-bar" title="${m.progress.step}/${m.progress.total}"><i style="width:${m.progress.pct}%"></i></span><span class="nxst-n">${m.progress.step}/${m.progress.total}</span>` : "";
-    const sig = m.signal ? `<span class="nxst-sig${m.warn ? " warn" : ""}" data-since="${m.signal}" data-pre="마지막 신호" data-post=" 전" data-warn="${SIGNAL_WARN}">마지막 신호 ${dur(c.now - m.signal)} 전</span>` : "";
-    return `<div class="nxst s-${m.stage}"><div class="nxst-dots">${dots}</div><div class="nxst-now">${head}${bar}${sig}</div>${m.sub ? `<div class="nxst-sub">${esc(m.sub)}</div>` : ""}</div>`;
+    const post = m.busy ? " 전 · 세션 작업 중" : " 전";  // 세션이 일하는 중이면 data-warn 을 주지 않는다(타이머가 색을 바꾸지 않게)
+    const sig = m.signal ? `<span class="nxst-sig${m.warn ? " warn" : ""}" data-since="${m.signal}" data-pre="마지막 신호" data-post="${post}"${m.busy ? "" : ` data-warn="${SIGNAL_WARN}"`}>마지막 신호 ${dur(c.now - m.signal)}${post}</span>` : "";
+    const sub = m.sub ? `<div class="nxst-sub">${esc(m.sub)}</div>` : m.act ? `<div class="nxst-sub act"><code title="${esc(m.act)}">${esc(m.act)}</code></div>` : "";  // code = 번역하지 않는 글(경로 · 명령)
+    return `<div class="nxst s-${m.stage}"><div class="nxst-dots">${dots}</div><div class="nxst-now">${head}${bar}${sig}</div>${sub}</div>`;
   }
 
   function engineSession(s, workingCount) {

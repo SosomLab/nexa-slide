@@ -196,7 +196,7 @@ sequenceDiagram
     U->>ST: 요소 선택 · 메모 → "요청 1개 보내기"
     ST->>WB: POST /api/requests/research {action send}
     WB->>F: research.requests.json - draft → open
-    WR->>F: poll → 8초 조용(quiet) 또는 flush
+    WR->>F: poll → 3초 조용(quiet) 또는 flush
     WR-->>CC: 한 줄 JSON {event requests, items}
     CC->>F: status = working
     CC->>F: 수정본 out/.studio/draft-research.json
@@ -239,7 +239,7 @@ sequenceDiagram
     loop 1초마다 (_loop)
         WS->>F: RequestTracker.poll
     end
-    Note over WS: 묶음 발생 (quiet 8초 또는 flush)
+    Note over WS: 묶음 발생 (quiet 3초 또는 flush)
     WS->>AG: turn_cmd(model, resume id, 권한 JSON)
     AG-->>WS: claude -p --restricted --settings … --permission-mode dontAsk --permission-prompts none --strict-mcp-config --output-format stream-json [--resume id]
     WS->>CL: 실행 (cwd = B, 새 프로세스 그룹 · 창 없음) + stdin 프롬프트 (turn_prompt.md + 요청 JSON)

@@ -1122,6 +1122,7 @@
   Object.assign(en.dict, {
     "접수": "Received", "전달": "Delivered", "전달 대기": "Waiting for delivery", "착수": "Started", "아직 보내지 않음": "not sent yet", "연결되면 전달됩니다": "delivered once connected",
     "답을 기다리는 중": "Waiting for your answer", "앞 요청 처리 중": "Working on an earlier request", "이 세션이 처리하고 있는 요청 수": "Requests this session is working on",
+    "엔진 반영 대기": "Waiting for the engine change", "세션 작업 중": "session is working",
   });
   {
     const DU = "\\d+(?:초|분|시간|일)(?: \\d+(?:초|분|시간))?", UN = { 초: "s", 분: "m", 시간: "h", 일: "d" };
@@ -1129,6 +1130,7 @@
     en.patterns.push(
       [new RegExp(`^\\+(${DU})$`), (m, a) => `+${du(a)}`],
       [new RegExp(`^(처리 중|전달 대기|승인 대기|대기) (${DU})$`), (m, a, b) => `${t(a)} ${du(b)}`],
+      [/^서버 작업 #(\d+)$/, "Server work #$1"],
       [/^처리 중 (\d+)건$/, "Working on $1"],  // 시작 페이지 수동 세션 줄
       [new RegExp(`^전달됨 · (.+)[이가] 읽는 중(?: (${DU}))?$`), (m, a, b) => `Delivered · ${a === "세션" ? "session" : t(a)} is reading${b ? ` ${du(b)}` : ""}`, "whole"],  // 가운데는 세션 이름(사용자 글)
       [new RegExp(`^마지막 신호 (${DU}) 전$`), (m, a) => `Last signal ${du(a)} ago`],
