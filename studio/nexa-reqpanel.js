@@ -1,5 +1,5 @@
 // nexa-reqpanel.js - AI 요청 패널의 배선(공용 컴포넌트) - 공용 요청 모듈(nexa-requests.js)과 세션 표시(wsession.js)를 화면의 패널에 붙인다.
-//   시트 · 페이지 편집기가 같이 쓴다(슬라이드 편집기는 초안·메모 흐름이 달라 SESS/RQ 만 같은 모듈을 쓴다 - docs/dev/page-editor/design.md 10-5).
+//   세 편집기(슬라이드 studio.js · 시트 · 페이지)가 같이 쓴다. 슬라이드에만 있는 것은 메모 팝오버(att.boxes.memo)와 세션 칩을 스스로 배선하는 것(chip: false).
 //   패널의 DOM 은 화면이 둔다(같은 id): #sessChip · #reqText · #reqSend · #reqAtt · #reqHint · #reqFilter · #reqList · #attFile, 묶는 틀 = opts.compose(기본 "#side .compose")
 //     세 화면 같은 뼈대 · 모양 = nexa-requests.css 의 "요청 탭"(h3.req-head → .compose[.tgt · #reqText · #reqAtt · .row.req-acts([＋ 첨부] #reqHold #reqSend) · #reqHint] → #reqFilter → #reqList)
 //   요청 방식(세 편집기 같은 기준 - 사용자 결정 2026-12-04): **기본 = 모아 두기**(초안 - 보내기 전에 여러 개를 적어 두고 한꺼번에) · 바로 보내기는 한 번 더 고르는 길.
@@ -27,9 +27,12 @@
     const ready = () => (o.ready ? o.ready() : true);
     let RQ = null;
     const SESS = root.NexaSession ? root.NexaSession.create({ api: o.api, toast: o.toast, openMenu: o.openMenu, esc: o.esc, base: o.base, deckId: o.deckId,
-      onChange: (s, changed) => { st.session = s; if (changed && ready()) render(); } }) : null;
+      onChange: (s, changed, who) => { st.session = s; if (!changed || !ready()) return; if (who) render(); else refreshSession(); } }) : null;
+    /** 세션이 실행 중 ↔ 대기로 바뀌거나 처리 중 건수가 달라짐 - 안내 줄과 카드의 단계 줄만(목록을 통째로 그리지 않는다 - 후속 입력칸에 치던 글이 남게) */
+    function refreshSession() { if (!RQ) return; $("#reqHint").innerHTML = RQ.sessionHint(); RQ.refreshStages(); }
     function render() {
       if (!RQ || !ready()) return;
+      RQ.beforeRender();
       const recent = st.reqs.filter(RQ.recent), older = st.reqs.length - recent.length, list = o.filter ? recent.filter(o.filter.test) : recent;
       $("#reqFilter").innerHTML = (o.filter ? o.filter.html(recent) : `<span class="hint">최근 요청 ${recent.length}건</span>`)
         + `<span style="flex:1"></span><button class="chip sm" id="reqMore" title="이전 요청까지 모두 찾아보기(편집 화면 위에 뜹니다)">더보기${older ? ` · 이전 ${older}` : ""}</button>`;
@@ -47,12 +50,12 @@
       const ta = $("#reqText"), text = ta.value.trim();
       if (!text && !RQ.att.slot("tab").length) { ta.focus(); return; }
       if (o.beforeSend) await o.beforeSend();
-      const r = await RQ.add({ action: "add", status: now ? "open" : "draft", ...(o.buildBody ? o.buildBody() : {}), text: text || "(첨부 참고)" }, "tab", { flush: !!now });
+      const r = await RQ.add({ action: "add", status: now ? "open" : "draft", ...(o.buildBody ? o.buildBody() : {}), text: text || "(첨부 참고)" }, "tab");
       if (!r) return;
-      ta.value = ""; if (o.typed) o.typed.set("");
+      ta.value = ""; if (o.typed) o.typed.set(""); ta.focus();  // 받아들여졌으면 바로 비운다 - 전달 신호(파일 쓰기)를 기다리지 않는다
+      if (now && SESS) await SESS.flush(true);
       if (now) o.toast(RQ.connected() ? "요청을 세션에 보냈습니다" : "요청을 남겼습니다 - 세션이 연결되면 전달됩니다");
       else o.toast(`모아 두었습니다(${drafts().length}개) - [요청 ${drafts().length}개 보내기]로 한꺼번에 보냅니다`, 3500);
-      ta.focus();
     }
     const send = () => put(true), hold = () => put(false);
     /** 모아 둔 요청을 한꺼번에 보낸다(초안 → 대기 · 세션에 전달) */

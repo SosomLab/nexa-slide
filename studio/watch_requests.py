@@ -3,7 +3,7 @@
 
     python3 studio/watch_requests.py --workspace <작업 공간> --stream   # 상시 감시(권장 — Monitor 도구용)
     python3 studio/watch_requests.py --workspace <작업 공간>            # 1회: 요청이 생기면 출력하고 끝(이전 방식)
-    옵션: --quiet 8 (마지막 변경 뒤 조용히 기다릴 초) · --interval 1 (확인 주기 초) · --label <세션 이름>
+    옵션: --quiet 3 (마지막 변경 뒤 조용히 기다릴 초) · --interval 1 (확인 주기 초) · --label <세션 이름>
           --force (이 작업 공간을 이미 다른 감시가 맡고 있어도 시작 — 기본은 거부)
           --takeover (살아 있는 이전 감시를 끝내고 넘겨받기 — Monitor 를 다시 걸 때)
           --ttl 1780 (이 초가 지나면 {"event":"ttl"} 한 줄을 내고 스스로 끝남. --stream 기본 1780 = Monitor 최대 30분보다 조금 짧게.
@@ -21,6 +21,7 @@
 연결 상태: 확인할 때마다 <out>/.studio/session.json 에 하트비트를 쓴다. 서버(/api/session)가 이것으로
 편집기 머리줄에 "세션 연결됨 / 처리 중 n / 연결 없음"을 표시한다. 감시가 멈추면(세션 종료·Monitor 만료)
 하트비트가 끊겨 몇 초 안에 "연결 없음"으로 바뀐다.
+전달 표시: 내보낸 직후 요청에 deliveredAt · deliveredTo 를 남긴다(request_status.mark_delivered - 상태·updated 는 그대로, 다시 내보내지 않는다).
 
 판정 규칙·하트비트는 requests_core.py 에 있다(웹 세션 관리자와 공유). 세션 쪽 처리 순서(요청 1건): request_status working → 덱 사본 수정 → save_deck → request_status done --reply (docs/claude-session.md).
 """
@@ -33,7 +34,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import DECKS  # noqa: E402
-from requests_core import FLUSH, SESSION, STALE_FACTOR, RequestTracker, all_requests, brief, heartbeat, now, open_requests, session_status  # noqa: E402,F401 - 예전처럼 여기서도 가져다 쓴다(server·status·save_deck)
+import request_status  # noqa: E402
+from requests_core import FLUSH, QUIET, SESSION, STALE_FACTOR, RequestTracker, all_requests, brief, heartbeat, now, open_requests, session_status  # noqa: E402,F401 - 예전처럼 여기서도 가져다 쓴다(server·status·save_deck)
 
 
 def _kill(pid):
@@ -48,7 +50,7 @@ def _kill(pid):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stream", action="store_true", help="끝나지 않고 요청 묶음마다 JSON 한 줄을 출력")
-    ap.add_argument("--quiet", type=float, default=8.0)
+    ap.add_argument("--quiet", type=float, default=QUIET)
     ap.add_argument("--interval", type=float, default=1.0)
     ap.add_argument("--label", default=os.environ.get("NEXA_SLIDE_SESSION", "Claude Code"))
     ap.add_argument("--force", action="store_true", help="다른 감시가 살아 있어도 시작")
@@ -106,6 +108,8 @@ def main():
                                       "items": [brief(r) for r in batch]}, ensure_ascii=False), flush=True)
                 else:
                     print(json.dumps(batch, ensure_ascii=False, indent=1), flush=True)
+                request_status.mark_delivered(batch, "manual", a.label)
+                if not a.stream:
                     return
             if t_end and time.time() >= t_end:
                 print(json.dumps({"event": "ttl", "seconds": ttl, "message": "감시 시간이 끝나 스스로 종료 — 같은 명령으로 다시 건다"},

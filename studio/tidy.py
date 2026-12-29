@@ -31,7 +31,7 @@ TIDY_DIR = OUT / ".tidy"  # 정리로 옮긴 파일(되돌릴 수 있게) - purg
 IMG_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"}
 CATEGORIES = ("output", "backup", "image", "attach", "log")
 CAT_KO = {"output": "산출물(다시 만들 수 있음)", "backup": "백업·휴지통", "image": "참조 없는 그림", "attach": "고아 첨부", "log": "세션 로그"}
-STATE_KEEP = {"server.json", "server.log", "start.lock", "session.json", "flush.json", "activity.json", "wsession.json", "hub-key"}  # 실행 중 상태 - 지우지 않는다(server.log 는 log 범주로만)
+STATE_KEEP = {"server.json", "server.log", "start.lock", "session.json", "flush.json", "activity.json", "wsession.json", "live.json", "live.lock", "hub-key"}  # 실행 중 상태 - 지우지 않는다(server.log 는 log 범주로만)
 
 
 def _rel(p):

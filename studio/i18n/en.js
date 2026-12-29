@@ -1118,6 +1118,26 @@
   // ---- 0.26.65 내보내기 알림 - 흐림 톤 그림(DOCX · XLSX 에 톤 없이 · shape_style.export_notes → 응답 warnings → nexa-export.js 가 끝 알림 뒤에 ' - ' 로)
   en.patterns.push([/^내보냈습니다: (.+) - 흐림 톤 그림 (\d+)개는 톤 없이 내보냈습니다$/, "Exported: $1 - $2 picture(s) with the blur tone were exported without the tone", "whole"]);  // 파일 이름(사용자 글)이 든 끝 알림 - 조각 번역보다 먼저
   en.patterns.push([/^흐림 톤 그림 (\d+)개는 톤 없이 내보냈습니다$/, "$1 picture(s) with the blur tone were exported without the tone"]);
+  // ---- 요청 단계 줄(nexa-reqstage.js) - 접수 → 전달 → 착수 → 완료 · 경과. 경과가 든 패턴은 앞 낱말(또는 +)을 못박아 화면의 다른 "3분" 을 건드리지 않는다
+  Object.assign(en.dict, {
+    "접수": "Received", "전달": "Delivered", "전달 대기": "Waiting for delivery", "착수": "Started", "아직 보내지 않음": "not sent yet", "연결되면 전달됩니다": "delivered once connected",
+    "답을 기다리는 중": "Waiting for your answer", "앞 요청 처리 중": "Working on an earlier request", "이 세션이 처리하고 있는 요청 수": "Requests this session is working on",
+    "엔진 반영 대기": "Waiting for the engine change", "세션 작업 중": "session is working",
+  });
+  {
+    const DU = "\\d+(?:초|분|시간|일)(?: \\d+(?:초|분|시간))?", UN = { 초: "s", 분: "m", 시간: "h", 일: "d" };
+    const du = (s) => s.replace(/(\d+)(초|분|시간|일)/g, (m, n, u) => n + UN[u]);
+    en.patterns.push(
+      [new RegExp(`^\\+(${DU})$`), (m, a) => `+${du(a)}`],
+      [new RegExp(`^(처리 중|전달 대기|승인 대기|대기) (${DU})$`), (m, a, b) => `${t(a)} ${du(b)}`],
+      [/^서버 작업 #(\d+)$/, "Server work #$1"],
+      [/^처리 중 (\d+)건$/, "Working on $1"],  // 시작 페이지 수동 세션 줄
+      [new RegExp(`^전달됨 · (.+)[이가] 읽는 중(?: (${DU}))?$`), (m, a, b) => `Delivered · ${a === "세션" ? "session" : t(a)} is reading${b ? ` ${du(b)}` : ""}`, "whole"],  // 가운데는 세션 이름(사용자 글)
+      [new RegExp(`^마지막 신호 (${DU}) 전$`), (m, a) => `Last signal ${du(a)} ago`],
+      [new RegExp(`^접수 → (완료|거절) (${DU})$`), (m, a, b) => `Received → ${t(a)} ${du(b)}`],
+      [/^(접수|전달|착수|완료|거절) (\d{4}-\d\d-\d\d \d\d:\d\d(?::\d\d)?)$/, (m, a, b) => `${t(a)} ${b}`],
+    );
+  }
   // ---- 0.26.71 영어 화면에 남던 UI 문구(i18n_scan) - 사전에 없던 글 · 변하는 부분이 든 글. 패턴은 낱말을 못박아 다른 문구의 번역을 가리지 않는다
   Object.assign(en.dict, {
     "커밋": "Commit",  // 엔진 세션 시작 창의 할 수 있는 것(agents ENGINE_PROFILE_INFO caps) · 배포 계획 머리

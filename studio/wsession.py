@@ -30,6 +30,7 @@ from paths import ENGINE, user_dir  # noqa: E402
 import agents  # noqa: E402
 import requests_core as rc  # noqa: E402
 import procutil  # noqa: E402
+import reqlive  # noqa: E402
 
 REGISTRY = user_dir() / "hub" / ".studio" / "wsessions"
 SETTINGS_DIR = user_dir() / "hub" / ".studio" / "wsettings"  # 웹 세션 권한 파일 - 작업 공간 밖(세션의 쓰기 범위 밖)에 둔다. 전에는 out/.studio/sessions/ 라 세션이 제 권한을 고칠 수 있었다
@@ -93,10 +94,21 @@ class WorkspaceProfile:
             raise ValueError(f"수동 감시({st.get('label') or '?'}, pid {st.get('pid')})가 이 작업 공간을 맡고 있다 - 그 세션의 감시를 끝낸 뒤 시작한다")
 
     def source(self):
-        return rc.RequestTracker(quiet=8.0)
+        return rc.RequestTracker()
 
     def ids(self, batch):
         return [r["id"] for r in batch]
+
+    def mark_delivered(self, batch, label):
+        import request_status
+        request_status.mark_delivered(batch, "web", label)  # 자기 서버의 POST(WRITE_LOCK 안) - 이 스레드는 잠금을 쥐고 있지 않다
+
+    def live_act(self, batch, name, summary, t):
+        import request_status
+        reqlive.set_act(rc.LIVE, [rc.live_key(r["deck"], r["id"]) for r in batch], name, summary, t, keep=request_status.active_keys())
+
+    def live_clear(self, batch):
+        reqlive.clear(rc.LIVE, [rc.live_key(r["deck"], r["id"]) for r in batch])
 
     WEB_NOTE = ("\n웹 검색 허용 세션(관리자가 켬) - WebSearch·WebFetch 를 쓸 수 있다. 웹에서 얻은 내용은 **출처 URL** 을 적고(슬라이드 각주 또는 reply), "
                 "수집 자료를 별도 문서로 보관하라는 요청이면 작업 공간 **루트**의 `research/<주제>.md` 에 정리한다(`content/` 안이 아님 - 거기는 덱 원본 폴더. Write 범위). "
@@ -225,11 +237,14 @@ class WorkspaceProfile:
             changed = False
             for q in rs:
                 if q.get("id") in ids and (q.get("status") == "working" or (q.get("status") == "open" and not (q.get("reply") or "").strip())):
+                    reqlive.stamp_status(q, q.get("status"), "open")
+                    reqlive.settle_ask(q)  # 방치 사유는 질문이 아니다
                     q["status"], q["reply"] = "open", f"세션이 처리하지 못했습니다: {note}"
                     unhandled.append(q["id"])
                     changed = True
             if changed:
                 rc.write_json(p, rs)
+                reqlive.clear(rc.LIVE, [rc.live_key(deck, i) for i in unhandled])
         if unhandled:
             emit("warn", message=f"처리되지 않은 요청 {len(unhandled)}건 - reply 에 사유를 적고 open 으로 두었다", ids=unhandled)
         asked = [q["id"] for q in rc.all_requests() if q.get("id") in ids and q.get("status") == "done" and QUESTION_RX.search(str(q.get("reply") or ""))]
@@ -361,6 +376,19 @@ class EngineProfile:
 
     def ids(self, batch):
         return [x["id"] for x in batch]
+
+    def mark_delivered(self, batch, label):
+        import engine_requests
+        for x in batch:  # 큐가 꺼내면서 이미 working(startedAt) - 전달이 착수보다 늦어 보이지 않게 같은 시각으로
+            engine_requests.mark_delivered([x["id"]], "web", label, at=x.get("startedAt"))
+
+    def live_act(self, batch, name, summary, t):
+        import engine_requests
+        engine_requests.act(self.ids(batch), name, summary, t)
+
+    def live_clear(self, batch):
+        import engine_requests
+        reqlive.clear(engine_requests.LIVE, self.ids(batch))
 
     def req_cli(self):
         """큐 CLI - worktree 안의 실행 파일(.nexa/engine_request.py → 허브 엔진의 studio/engine_request.py). cwd 밖 경로는 --restricted 가 거부하고,
@@ -529,6 +557,40 @@ class EngineProfile:
 
 
 # ---------- 세션 ----------
+class ActWriter:
+    """턴이 쓰는 도구를 그 턴 요청들의 진행 신호(live.json 의 act)로 - 자기 스레드에서 every 초에 한 번까지, 그 사이 것은 마지막 하나만.
+    파일 잠금을 기다려도 턴의 출력 읽기가 막히지 않는다. 부가 정보라 실패는 조용히 넘긴다."""
+
+    def __init__(self, write, every=3.0):
+        self.write, self.every, self.last = write, every, None
+        self._new, self._end = threading.Event(), threading.Event()
+        self._th = threading.Thread(target=self._run, name="wsession-act", daemon=True)
+        self._th.start()
+
+    def put(self, name, summary):
+        self.last = (name, summary, reqlive.now())
+        self._new.set()
+
+    def _run(self):
+        while True:
+            self._new.wait()
+            if self._end.is_set():
+                return
+            self._new.clear()
+            try:
+                self.write(*self.last)
+            except Exception:  # noqa: BLE001
+                pass
+            if self._end.wait(self.every):
+                return
+
+    def stop(self):
+        """더 쓰지 않는다 - 쓰던 것이 있으면 끝나기를 기다린다(그 뒤의 지우기보다 늦게 쓰지 않게)."""
+        self._end.set()
+        self._new.set()
+        self._th.join(timeout=4)
+
+
 class WebSession:
     def __init__(self, profile=None):
         self.p = profile or WorkspaceProfile()
@@ -556,6 +618,7 @@ class WebSession:
         self._turn_log = None
         self._settings_path = None
         self._pulse = {}  # 처리 중 턴의 맥박 {turn, t0, out, tool, toolT, open, tools} - 긴 도구(시험 몇 분) 동안 이벤트가 없어도 살아 있는지 보이게(#9)
+        self._acts = None  # 도는 턴의 ActWriter
         self.sess_file =self.p.state_dir / "wsession.json"  # 마지막 세션 정보(서버 재시작 뒤에도 "마지막" 표시용)
         self.log_root = self.p.state_dir / "sessions"
         self.last = self._read_json(self.sess_file)
@@ -820,6 +883,7 @@ class WebSession:
         max_turns = self.limits.get("engineMaxTurns" if eng else "sessionMaxTurns")
         cont_max = int(self.limits.get("engineContinue") or 0) if eng and hasattr(self.p, "continue_prompt") else 0
         self.emit("turn.start", turn=n, count=len(batch), reason=reason, ids=self.p.ids(batch), model=self.model)
+        self.p.mark_delivered(batch, (self._hb or {}).get("label") or f"{self.p.kind}:{self.agent}")
         env = {**os.environ, **ag.env(), **self.p.env(self)}
         procutil.with_py_shims(env)  # 세션의 python3·python = 이 서버의 파이썬(Windows 스토어 대리 실행기가 PATH 앞에 있어도)
         kw = {}
@@ -828,15 +892,21 @@ class WebSession:
         else:
             kw["start_new_session"] = True
         prompt_text, attempt, cost = self.p.prompt(batch, reason, self, ag), 0, 0.0
-        while True:  # 도구 한도로 끊기면(error_max_turns) 같은 대화(--resume)로 이어서 - 엔진 세션만, engineContinue 번까지
-            result, rc_code = self._run_once(ag, n, prompt_text, max_turns, env, kw)
-            cost += float((result or {}).get("costUsd") or 0)
-            if (result or {}).get("subtype") == "error_max_turns" and attempt < cont_max and not self._stop.is_set() and self.session_id:
-                attempt += 1
-                self.emit("warn", turn=n, message=f"도구 사용 한도({max_turns}회)에 걸려 같은 대화로 이어서 처리한다({attempt}/{cont_max})")
-                prompt_text = self.p.continue_prompt(batch, max_turns)
-                continue
-            break
+        self._acts = acts = ActWriter(lambda name, summary, t: self.p.live_act(batch, name, summary, t))
+        try:
+            while True:  # 도구 한도로 끊기면(error_max_turns) 같은 대화(--resume)로 이어서 - 엔진 세션만, engineContinue 번까지
+                result, rc_code = self._run_once(ag, n, prompt_text, max_turns, env, kw)
+                cost += float((result or {}).get("costUsd") or 0)
+                if (result or {}).get("subtype") == "error_max_turns" and attempt < cont_max and not self._stop.is_set() and self.session_id:
+                    attempt += 1
+                    self.emit("warn", turn=n, message=f"도구 사용 한도({max_turns}회)에 걸려 같은 대화로 이어서 처리한다({attempt}/{cont_max})")
+                    prompt_text = self.p.continue_prompt(batch, max_turns)
+                    continue
+                break
+        finally:
+            self._acts = None
+            acts.stop()
+            self.p.live_clear(batch)  # 턴이 끝났다 - 손대지 않아 open 그대로인 요청에 도구 신호가 남지 않게
         if result is not None and attempt:
             result = {**result, "costUsd": round(cost, 4), "continued": attempt, "maxTurns": max_turns}
         elif result is not None:
@@ -899,6 +969,9 @@ class WebSession:
                                                        tools=self._pulse.get("tools", 0) + 1)
                                 elif kind == "tool_result":
                                     self._pulse["open"] = max(0, self._pulse.get("open", 0) - 1)
+                            acts = self._acts
+                            if kind == "tool" and acts:
+                                acts.put(e.get("tool"), e.get("summary", ""))
                             if kind == "init":
                                 with self.lock:
                                     self.session_id = e.get("sessionId") or self.session_id

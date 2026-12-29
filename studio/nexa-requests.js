@@ -8,43 +8,64 @@
        target: { key(r) 대상 묶음(장·탭 id), current() 지금 묶음, label(r) 링크 글, num(r) #N 찾기 번호, scope "슬라이드"|"탭",
                  goto(r) 그 대상으로 이동, extra(r) 카드에 덧붙일 html(선택) },
        att: { boxes: {슬롯: 선택자}, onRender(슬롯)(선택) }, fileInput: "#attFile" })
-   카드 CSS 는 nexa-requests.css. */
+   카드 CSS 는 nexa-requests.css · 카드의 단계 줄(접수 → 전달 → 착수 → 완료 · 경과)은 nexa-reqstage.js/.css. */
 (function () {
   "use strict";
   const ST = { draft: "초안", open: "대기", working: "처리 중", done: "완료" };
   const DAY_MS = 864e5;
   const CLIP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.5 8.5a5 5 0 0 1-7-7l9-9a3.3 3.3 0 0 1 4.7 4.7l-9 9a1.6 1.6 0 0 1-2.3-2.3l8-8"/></svg>';
 
+  /** 입력칸 하나의 글 · 포커스 · 커서 - 목록을 다시 그리기 전에 담아 두었다가 새로 그린 칸에 되돌린다 */
+  const inputs = {
+    keep: (el, active) => ({ value: el.value, focus: el === active, start: el.selectionStart, end: el.selectionEnd, dir: el.selectionDirection, top: el.scrollTop }),
+    /** free = 지금 다른 칸에 포커스가 없다(그 사이 다른 곳을 누른 사람의 포커스를 빼앗지 않는다) */
+    restore(el, k, free) {
+      el.value = k.value;
+      if (k.focus && free) el.focus();
+      try { el.setSelectionRange(k.start, k.end, k.dir || "none"); } catch (e) { /* 커서를 둘 수 없는 칸 */ }
+      el.scrollTop = k.top || 0;
+    },
+  };
+
   function create(o) {
     const { api, toast, esc } = o, BASE = o.base || "", T = o.target;
     const $ = (s) => document.querySelector(s);
     const reqs = () => o.getReqs() || [];
     const url = () => `/api/requests/${encodeURIComponent(o.deckId())}`;
-    let fu = null, version = null;  // 후속 요청 입력칸이 열린 요청 id · 요청 파일 버전
+    let fu = null, version = null, live = null, listSeq = 0;  // 후속 요청 입력칸이 열린 요청 id · 요청 파일 버전 · 진행 메모 버전 · 목록 읽기 차례(늦게 온 옛 목록을 버린다)
+    const kept = new Map();  // 요청 id → 후속 입력칸에 치던 것(inputs.keep)
+    let fuNew = false;  // 방금 연 입력칸 - 그린 뒤 포커스
     let props = {};  // AI 제안(동시 편집 3단계 첫 조각) - 요청 id → {items}
 
     // ---------------------------------------------------------------- 읽기·동기화
     async function load() {
       // 판을 **먼저** 읽는다 - 목록을 읽은 뒤에 판을 읽으면, 그 사이에 요청이 바뀌었을 때(추가 직후 working 으로) 옛 목록에 새 판이 붙어
       // 뒤따라 온 판 알림이 "이미 본 판"으로 걸러지고 화면이 옛 상태(처리 중 표시 없음)로 남는다. 먼저 읽으면 최악이 한 번 더 읽는 것이다
-      const v = await api("GET", `/api/version/${encodeURIComponent(o.deckId())}`); if (v.ok) version = v.data.requests;
+      const v = await api("GET", `/api/version/${encodeURIComponent(o.deckId())}`); if (v.ok) { version = v.data.requests; live = v.data.live; }
+      listSeq++;
       const r = await api("GET", url());
       o.setReqs(r.ok && Array.isArray(r.data) ? r.data : []);
       const pr = await api("GET", `/api/proposals/${encodeURIComponent(o.deckId())}`);  // 제안은 요청과 함께 바뀐다(save_deck --propose 뒤 세션이 요청을 done 으로)
       props = {}; if (pr.ok && Array.isArray(pr.data)) for (const x of pr.data) props[x.request] = x;
       o.onChange && o.onChange();
     }
-    /** /api/version 응답을 받아 요청 파일이 바뀌었으면 다시 읽는다(편집기·시트의 2초 폴링이 부른다) */
+    /** /api/version 응답(폴링 · 실시간 연결)을 받아 요청 파일이 바뀌었으면 다시 읽는다. 진행 메모(live)만 바뀌었으면 목록만 읽어 단계 줄만 고친다 */
     async function sync(v) {
-      if (!v || v.requests === undefined || v.requests === version) return false;
-      version = v.requests; await load(); return true;
+      if (!v || v.requests === undefined) return false;
+      if (v.requests !== version) { version = v.requests; await load(); return true; }
+      if (v.live === undefined || v.live === live) return false;
+      const was = live, n = ++listSeq; live = v.live;
+      const r = await api("GET", url());
+      if (n !== listSeq) return false;  // 그 사이 더 새로 읽었거나 바꿨다
+      if (!r.ok || !Array.isArray(r.data)) { live = was; return false; }  // 다음 확인 때 다시
+      o.setReqs(r.data); refreshStages(); return true;
     }
     /** 요청 API - 성공하면 목록을 바꾸고 화면을 다시 그린다. flush 면 세션에 보내기 신호 */
     async function post(body, opts = {}) {
       // 요청을 만들거나 보내기 전에 화면의 고친 내용을 먼저 저장한다(o.beforeSend - 편집 끝내기 + 저장). 세션이 저장 전의 옛 내용을 읽고 고치면
       // 그 뒤에 들어온 내 저장과 엇갈린다(서버 보호가 사람 것을 남기지만, 처음부터 지금 화면을 보고 고치게 한다). 세 편집기 · 후속 요청 공통
       if (o.beforeSend && body && (body.action === "add" || body.action === "send")) { try { await o.beforeSend(); } catch (e) { /* 저장 실패는 저장 쪽이 알린다 - 요청은 보낸다 */ } }
-      const r = await api("POST", url(), body);
+      const r = await api("POST", url(), body); listSeq++;
       if (!r.ok) { if (opts.err !== false) toast((opts.err || "요청을 처리하지 못했습니다") + ": " + ((r.data && r.data.error) || r.status), 5000); return null; }
       if (Array.isArray(r.data)) o.setReqs(r.data); else await load();
       o.onChange && o.onChange();
@@ -129,6 +150,19 @@
     const attButton = (w) => `<button class="att-btn" data-attach="${w}" title="그림 붙여넣기(Ctrl+V) · 끌어다 놓기 · 파일 고르기">${CLIP}＋ 첨부</button>`;
 
     // ---------------------------------------------------------------- 카드
+    const STG = window.NexaReqStage; if (STG) STG.startTicker();
+    /** 카드의 단계 줄 - 기다리는 까닭(세션 없음 · 앞 요청 처리 중)은 지금 세션 상태로 */
+    function stageLine(r) {
+      if (!STG) return "";
+      const st = o.session && o.session.state(), act = o.session && o.session.activity && o.session.activity(), w = act && act.watcher;
+      return STG.stageHtml(r, { kind: "B", session: st ? { connected: !!st.connected, kind: st.kind, state: st.state, busy: o.session.busy() || !!(st.connected && w && w.state === "busy"), hook: st.kind !== "web" && w ? w.state : undefined } : null });
+    }
+    /** 세션 상태만 바뀌었을 때 - 카드는 두고 단계 줄만 바꾼다(목록을 다시 그리면 후속 입력칸에 치던 글 · 제안에서 고른 것이 풀린다) */
+    function refreshStages() {
+      for (const el of document.querySelectorAll("#reqList .req[data-rid] > .nxst, #reqHist .req[data-rid] > .nxst")) {
+        const r = reqs().find((x) => x.id === el.parentElement.dataset.rid); if (r) el.outerHTML = stageLine(r);
+      }
+    }
     function fuFormHtml(r) {  // 마지막 요청 아래 인라인 입력칸 - 앞선 답은 접어서 인용
       return `<div class="fu-form">${r.reply ? `<details><summary>앞선 답 보기</summary><div class="quote">${esc(r.reply)}</div></details>` : ""}
         <textarea id="fuText" placeholder="이어서 묻거나 답하기 (Enter = 보내기, Shift+Enter = 줄바꿈 · 그림은 Ctrl+V)"></textarea><div class="att" id="fuAtt"></div>
@@ -139,7 +173,7 @@
       const hl = (opt && opt.hl) || esc, withFu = !opt || opt.fu !== false;
       const eng = r.engineRequest ? `<a class="fu-tag" href="${esc(BASE.startsWith("/w/") ? `/engine?q=%23${r.engineRequest}` : "#")}" ${BASE.startsWith("/w/") ? 'target="_blank"' : ""} title="${esc(r.engineNote || "엔진 변경 요청으로 넘긴 요청 - 관리자 승인·처리·적용 뒤 자동으로 다시 열린다")}" style="text-decoration:none">엔진 요청 #${r.engineRequest}</a>` : "";
       return `<div class="req ${r.status === "done" ? "done" : ""}${k ? " fu" : ""}" data-rid="${esc(r.id)}">
-        <div class="meta"><span class="st ${esc(r.status || "open")}">${r.status === "working" ? `<span class="spin"></span> ` : ""}${ST[r.status] || "대기"}</span>${k ? `<span class="fu-tag">후속</span>` : `<a href="#" data-goto="${esc(r.id)}">${esc(T.label(r))}</a>`}<span>${esc((r.created || "").replace("T", " "))}</span>${r.updated && r.updated !== r.created ? `<span title="마지막 진행">↻ ${esc(r.updated.replace("T", " "))}</span>` : ""}${eng}</div>${r.engineNote ? `<div class="hint" style="margin:2px 0 4px">${esc(r.engineNote)}</div>` : ""}
+        <div class="meta"><span class="st ${esc(r.status || "open")}">${r.status === "working" ? `<span class="spin"></span> ` : ""}${ST[r.status] || "대기"}</span>${k ? `<span class="fu-tag">후속</span>` : `<a href="#" data-goto="${esc(r.id)}">${esc(T.label(r))}</a>`}${eng}</div>${stageLine(r)}${r.engineNote ? `<div class="hint" style="margin:2px 0 4px">${esc(r.engineNote)}</div>` : ""}
         <div class="txt">${hl(r.text)}</div>${T.extra ? T.extra(r) : ""}${propHtml(r)}${attListHtml(r.attachments, r.id)}${r.reply ? `<div class="reply${r.status !== "done" ? " ask" : ""}"><b>${agentName()}</b> ${hl(r.reply)}</div>` : ""}
         <div class="acts">${r.status === "draft" ? "" : `<button class="chip sm" data-rs="${r.status === "done" ? "open" : "done"}" ${r.status === "done" ? 'title="같은 요청을 세션에 다시 보냅니다(답을 달려면 후속 요청)"' : ""}>${r.status === "done" ? "다시 열기" : "완료로 표시"}</button>`}${withFu && last && r.status !== "draft" ? `<button class="chip sm primary" data-fu="1" title="이 요청에 이어서 묻거나 답합니다 - 앞선 요청과 답이 함께 세션에 전달됩니다">후속 요청</button>` : ""}<button class="chip sm" data-rdel="1">삭제</button></div>
         ${withFu && last && fu === r.id ? fuFormHtml(r) : ""}</div>`;
@@ -245,11 +279,18 @@
       if (action === "accept" && o.onDeckChanged) o.onDeckChanged();  // 화면이 곧 다시 읽게(실시간 연결·폴링도 알아챈다)
     }
     const threadsHtml = (list, opt) => threads(list).map((g) => `<div class="thread${g.length > 1 ? " multi" : ""}">${g.map((r, k) => cardHtml(r, k, k === g.length - 1, opt)).join("")}</div>`).join("");
+    /** 카드 목록을 다시 그리기 **전** - 후속 입력칸에 치던 글 · 포커스 · 커서를 담아 둔다(afterRender 가 되돌린다) */
+    function beforeRender() { const el = fu && $("#fuText"), c = el && el.closest(".req"); if (c && c.dataset.rid === fu) kept.set(fu, inputs.keep(el, document.activeElement)); }
     /** 카드 목록을 그린 뒤 - 첨부 상자·후속 입력칸 배선 */
     function afterRender() {
       attRender("tab");
-      if (fu && $("#fuText")) { attRender("fu"); attWire($("#fuText"), "fu"); $("#fuText").focus(); }
+      if (fu && $("#fuText")) { attRender("fu"); attWire($("#fuText"), "fu"); fuRestore($("#fuText")); }
       if ($("#reqHist")) renderHist();
+    }
+    function fuRestore(el) {
+      const k = kept.get(fu), a = document.activeElement;
+      if (k) inputs.restore(el, k, !a || a === document.body); else if (fuNew) el.focus();
+      fuNew = false;
     }
     /** 세션 안내 - 연결 상태와 "대기 n건이 처리되지 않음 → 웹 세션 시작" */
     function sessionHint() {
@@ -271,12 +312,13 @@
     async function fuSend(parentId) {
       const t = ($("#fuText") && $("#fuText").value.trim()) || ""; if (!t && !slot("fu").length) return;
       if (store.busy) { toast("첨부를 올리는 중입니다"); return; }
-      const parent = fu; fu = null;
+      beforeRender(); const parent = fu; fu = null;
       const r = await add({ action: "add", status: "open", parent: parentId, text: t || "(첨부 참고)" }, "fu", { flush: true });
-      if (!r) { fu = parent; return; }
+      if (!r) { if (fu === null) { fu = parent; if (!$("#fuText") && o.onChange) o.onChange(); } return; }  // 보내는 사이 다시 그려졌으면 치던 글로 되돌린다
+      kept.delete(parent);
       toast(connected() ? "후속 요청을 세션에 보냈습니다" : "후속 요청을 남겼습니다 - 세션이 연결되면 전달됩니다");
     }
-    function setFu(id) { fu = id; store.fu = []; o.onChange && o.onChange(); }
+    function setFu(id) { fu = id; fuNew = !!id; kept.clear(); store.fu = []; o.onChange && o.onChange(); }
 
     // ---------------------------------------------------------------- 요청 기록·찾기 창([더보기]) - 편집 화면 위에 겹쳐 뜬다. 대상 링크를 누르면 닫고 그 대상으로
     const RH = { q: "", scope: "all", st: "", tg: null };
@@ -352,7 +394,7 @@
       let body = null;
       if (b.dataset.rs) body = { action: "update", id: rid, status: b.dataset.rs };
       if (b.dataset.rdel) { if (!(await (window.NexaDialog ? NexaDialog.confirm("이 요청을 지울까요?", { ok: "지우기", danger: true }) : Promise.resolve(confirm("이 요청을 지울까요?"))))) return true; body = { action: "delete", id: rid }; }
-      if (body) { await post(body, { err: "요청을 바꾸지 못했습니다" }); return true; }
+      if (body) { await post(body, { err: "요청을 바꾸지 못했습니다", flush: b.dataset.rs === "open" }); return true; }  // 다시 열기 = 새 요청처럼 바로 전달(신호가 없으면 감시가 조용해질 때까지 3초 기다린다)
       return false;
     }
     /** 요청 패널의 키 - 후속 입력칸 Enter = 보내기 · Esc = 닫기 */
@@ -364,10 +406,10 @@
     }
 
     return {
-      ST, load, sync, post, add, threads, threadsHtml, cardHtml, recent, rootOf, agentName, sessionHint, afterRender, click, keydown,
+      ST, load, sync, post, add, threads, threadsHtml, cardHtml, recent, rootOf, agentName, sessionHint, refreshStages, beforeRender, afterRender, click, keydown,
       openHist, closeHist, renderHist, fuSend, setFu, fu: () => fu, connected, attButton,
       att: { store, slot, render: attRender, upload: attUpload, fromClipboard: attFromClipboard, wire: attWire, pick: attPick, listHtml: attListHtml, lbItems, lightbox: attLightbox, url: attUrl },
     };
   }
-  window.NexaRequests = { create };
+  window.NexaRequests = { create, inputs };
 })();

@@ -53,6 +53,21 @@
 - `done` 뒤 **적용 전까지** 작업 공간 세션은 옛 엔진으로 돈다 — 원 요청은 `open` 에 "엔진 적용 대기 중" reply 로 남겨 사용자가 상태를 안다.
 - 요청 항목에 남기는 것: `from`(작업 공간 id·사용자·원 요청 id·덱·슬라이드), `text`, `evidence`(덱 조각 JSON·스크린샷 파일 경로 — 작업 공간 밖으로 복사하지 않고 **경로만**, 개발 세션은 읽기 전용으로 본다), `reply`, `branch`, `commit`, `test`(실행한 검증), 시각들.
 
+### 3.1 단계 시각과 진행 메모
+
+접수(`created`) → 전달(`deliveredAt`·`deliveredTo {kind: manual|web, label}`) → 착수(`startedAt`) → 진행(`live`) → 완료(`doneAt`). 공용 규칙은 `studio/reqlive.py`(작업 공간 요청과 같이 쓴다).
+
+- `startedAt`·`doneAt` 은 `update()` 가 전이 때 찍고, 다시 `open` 이 되면 네 필드를 지운다(이전 값은 `history`).
+- `reopenedAt` = 끝난 요청(`done`·`rejected`)을 사람이 다시 연 때 - 지우지 않고 다음에 다시 열 때 덮어쓴다. 세션의 되물음은 기존 `awaiting` 그대로다(작업 공간 요청은 `askedAt`).
+- 첫 전달 시각을 지킨다: 감시를 다시 걸어 열린 요청이 또 나가도 `deliveredAt` 은 그대로, 받은 세션이 바뀌면 `deliveredTo` 만 고친다(값이 같으면 큐 파일을 쓰지 않는다).
+- 전달 표시는 `mark()`/`mark_delivered()` 로만 쓴다 - `updated`·`history`·`awaiting` 을 건드리지 않는다. `update()` 를 쓰면 `updated` 가 바뀌어 수동 감시가 같은 요청을 다시 내보내고,
+  `awaiting` 이 지워져 세션이 되돌린 요청이 다시 돈다. 웹 엔진 세션은 큐가 꺼내면서 바로 `working` 이 되므로 `deliveredAt` = `startedAt`.
+- 진행 메모: `engine_request.py progress <id> "2/3 · 검사 중" [--step n --total N]` → `hub/engine/.studio/live.json`(큐 파일은 그대로). `open`·`working` 에만 적히고, 끝나거나 되돌리면 지워진다.
+- API: `GET /api/engine` 의 `recent` 와 `GET /api/engine/requests` 의 항목에 위 필드와 `live {text, step, total, t, by, act?}`(있을 때만).
+- 웹 엔진 세션은 `progress` 를 부르지 않는다(프롬프트에 넣지 않았다) - 샌드박스 안에서는 `live.json` 에 쓰지 못할 수 있다(`status` 는 `.nexa/outbox/` 로 우회한다). 대신 허브가 턴의 도구 실행을
+  `live.act {name, summary, t}` 로 적는다(`wsession.ActWriter` → `engine_requests.act` · 3초에 한 번까지 · 턴이 끝나면 지움). 작업 공간 웹 세션도 같은 길이고, 세션이 적은 글이 있으면 화면은 그것을 먼저 보인다.
+- 수동 엔진 세션은 받으면 먼저 `working`, 단계가 바뀔 때와 30초 넘게 걸릴 일 앞에서 `progress` 한 줄(`.claude/commands/nexa-slide-server.md`).
+
 ## 4. 어디에 두나
 
 | 것 | 위치 | 이유 |

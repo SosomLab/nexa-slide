@@ -24,7 +24,9 @@
 - 글꼴을 바꿔 달라는 요청은 `python3 nexa.py set_fonts`(목록) → `set_fonts <세트>`. 사용자가 작업 공간 `fonts/` 에 글꼴 파일(.ttf·.otf)을 넣어 두었으면 `set_fonts <세트 이름> --from <보통 굵기 파일> --bold <굵은 파일>` 로 세트를 만들어 고른다(`nexa-slide.json` 을 직접 고치지 않는다).
 {web}
 요청 1건마다 (덱 전체를 새로 쓰지 않는다 — 수천 줄이다)
-1. `python3 nexa.py request_status <deck> <id> working` 으로 처리 시작을 알린다(요청 파일을 직접 고치지 않는다).
+1. **가장 먼저**(첨부·덱을 읽기 전에) `python3 nexa.py request_status <deck> <id> working` 으로 처리 시작을 알린다(요청 파일을 직접 고치지 않는다). 묶음이면 요청마다.
+   - 단계가 바뀔 때, 그리고 30초 넘게 걸릴 일 앞에서 한 번 `python3 nexa.py request_status <deck> <id> --progress "2/4 · 표 고치는 중"` 으로 한 줄 알린다 — `n/N · 지금 하는 일`, 상태·답은 바뀌지 않는다.
+   - 작은 수정이면 한두 번이면 된다. 진행 알림만을 위해 일을 잘게 나누지 않는다.
 2. `python3 nexa.py draft_deck <deck> --element <element>`(요소가 없으면 `--slide <slide>`; `elements` 가 있으면 그 요소 **모두**가 대상 — `--element e03,e05` 처럼 쉼표로) → 사본 `out/.studio/draft-<deck>.json` 이 만들어지고 고칠 줄 번호가 나온다.
 3. 사본에서 **필요한 줄만** Edit 도구로 고친다 — 요소 `id` 유지, 대상은 `slide`·`element` 로 찾는다(`region` 이 있으면 그 좌표와 겹치는 요소들). 큰 수정도 사본 안에서 Edit 를 여러 번.
 4. `python3 nexa.py save_deck <deck> --from out/.studio/draft-<deck>.json --request <id> --note "무엇을 했는지 한 줄"` 로 저장한다. 사본을 만든 뒤 사용자가 같은 덱을 저장했으면 save_deck 이 **병합**한다 — 같은 곳을 사용자와 다르게 고쳤으면 사용자의 값이 남고 "충돌 n건" 이 출력되니, 그 내용을 reply 에 알린다(필요하면 다시 고칠지 묻는다). 종료 코드 2(병합할 수 없음)면 덮어쓰지 말고 2 번(draft_deck)부터 다시 해 사용자의 변경 위에 같은 수정을 한다.
